@@ -1,0 +1,178 @@
+// THE SETTINGS DIALOG: Controls, Teams and Advanced rules, three tabs of one card.
+//
+// Opened from the home screen's Settings button, the rules panel's "More
+// rules…", and the pause dialog. Everything it changes goes through the
+// settings store (src/ui/store.ts), which saves it and tells the home screen,
+// so the two always show the same thing. Keys change at once, even mid-match;
+// rules and teams are what the NEXT match is built from.
+//
+// Modal, keyboard first: Tab stays inside, the tabs are a tablist (arrows,
+// Home, End), Esc or Done closes it and focus goes back to the button that
+// opened it. It hears every key before anything else on the page does (the
+// window's capture phase), so its Esc never also pauses or backs out of a
+// menu screen, and a key being bound never reaches the match.
+
+import { part, trapTab } from './dom.js'
+import { createKeysPanel } from './settingsKeys.js'
+import { createRulesPanel } from './settingsRules.js'
+import { createTeamsPanel } from './settingsTeams.js'
+import type { SettingsStore } from './store.js'
+
+export type SettingsTab = 'controls' | 'teams' | 'rules'
+
+export interface SettingsShowOptions {
+  /** Which tab to open on. Default: the last one shown. */
+  tab?: SettingsTab
+  /** Opened over a match: say that rules and teams wait for the next one. */
+  inMatch?: boolean
+}
+
+export interface SettingsDialog {
+  readonly open: boolean
+  /** Open it; `opener` gets focus back when it closes. */
+  show(opener: HTMLElement | null, options?: SettingsShowOptions): void
+  /** Close it. `refocus` false leaves focus where it is (the caller moves it). */
+  hide(refocus?: boolean): void
+  /** A line under the tabs: what just changed, or what went wrong. */
+  status(text: string, error?: boolean): void
+  destroy(): void
+}
+
+const TABS: readonly SettingsTab[] = ['controls', 'teams', 'rules']
+
+export function createSettings(root: HTMLElement, store: SettingsStore): SettingsDialog {
+  const doc = root.ownerDocument
+  const win = doc.defaultView ?? window
+  const card = part(root, '.settings-card', HTMLElement)
+  const done = part(root, '#settings-done', HTMLButtonElement)
+  const note = part(root, '#settings-note', HTMLElement)
+  const statusLine = part(root, '#settings-status', HTMLElement)
+  const tabs = Object.fromEntries(TABS.map((tab) => [tab, part(root, `#settings-tab-${tab}`, HTMLButtonElement)])) as Record<
+    SettingsTab,
+    HTMLButtonElement
+  >
+  const panels = Object.fromEntries(TABS.map((tab) => [tab, part(root, `#settings-${tab}`, HTMLElement)])) as Record<
+    SettingsTab,
+    HTMLElement
+  >
+
+  let current: SettingsTab = 'controls'
+  let opener: HTMLElement | null = null
+
+  function status(text: string, error = false): void {
+    statusLine.textContent = text
+    statusLine.classList.toggle('is-error', error)
+  }
+
+  const keys = createKeysPanel(panels.controls, store, status)
+  const teams = createTeamsPanel(panels.teams, store, (text) => status(text))
+  const rules = createRulesPanel(panels.rules, store, (text) => status(text))
+
+  const unsubscribe = store.subscribe((what) => {
+    if (what === 'keys') keys.refresh()
+    if (what === 'teams' || what === 'rules') teams.refresh()
+    if (what === 'rules') rules.refresh()
+  })
+
+  function select(tab: SettingsTab, focus = false): void {
+    if (tab !== current) {
+      keys.cancel()
+      status('')
+    }
+    current = tab
+    for (const name of TABS) {
+      const on = name === tab
+      tabs[name].setAttribute('aria-selected', String(on))
+      tabs[name].tabIndex = on ? 0 : -1
+      tabs[name].classList.toggle('is-current', on)
+      panels[name].hidden = !on
+    }
+    panels[tab].scrollTop = 0
+    if (focus) tabs[tab].focus()
+  }
+
+  TABS.forEach((tab, index) => {
+    tabs[tab].addEventListener('click', () => select(tab))
+    tabs[tab].addEventListener('keydown', (event) => {
+      let next = -1
+      if (event.key === 'ArrowRight') next = (index + 1) % TABS.length
+      else if (event.key === 'ArrowLeft') next = (index - 1 + TABS.length) % TABS.length
+      else if (event.key === 'Home') next = 0
+      else if (event.key === 'End') next = TABS.length - 1
+      if (next < 0) return
+      event.preventDefault()
+      select(TABS[next]!, true)
+    })
+  })
+
+  done.addEventListener('click', () => hide())
+
+  // A click on the dimmed backdrop, outside the card, closes it too.
+  root.addEventListener('pointerdown', (event) => {
+    if (event.target === root) hide()
+  })
+
+  /** Every key, first: see the header. */
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (root.hidden) return
+    if (keys.onKey(event)) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      hide()
+    } else if (event.key === 'Tab') {
+      // Kept to this dialog: the pause card or the menu may be under it.
+      event.stopPropagation()
+      trapTab(card, event)
+    }
+  }
+  const onKeyUp = (event: KeyboardEvent): void => {
+    if (!root.hidden) keys.onKeyUp(event)
+  }
+  win.addEventListener('keydown', onKeyDown, true)
+  win.addEventListener('keyup', onKeyUp, true)
+
+  function hide(refocus = true): void {
+    if (root.hidden) return
+    keys.cancel()
+    root.hidden = true
+    status('')
+    const back = opener
+    opener = null
+    if (refocus && back && back.isConnected && !back.closest('[hidden]')) back.focus()
+  }
+
+  select(current)
+
+  return {
+    get open() {
+      return !root.hidden
+    },
+
+    show(from, options = {}) {
+      opener = from
+      const notes = [
+        options.inMatch ? 'Keys change at once. Rules and teams are used from the next match.' : '',
+        store.persistent ? '' : 'This browser is not keeping settings: they will last only until you close this tab.',
+      ].filter(Boolean)
+      note.hidden = notes.length === 0
+      note.textContent = notes.join(' ')
+      note.classList.toggle('is-warning', !store.persistent)
+      status('')
+      keys.refresh()
+      teams.refresh()
+      rules.refresh()
+      root.hidden = false
+      select(options.tab ?? current, true)
+    },
+
+    hide,
+    status,
+
+    destroy() {
+      unsubscribe()
+      win.removeEventListener('keydown', onKeyDown, true)
+      win.removeEventListener('keyup', onKeyUp, true)
+    },
+  }
+}

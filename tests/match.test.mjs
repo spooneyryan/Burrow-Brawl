@@ -8,7 +8,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createMatch, expectHealthy } from '@ccllc/coop-testkit'
-import { createSim, fingerprint, normalizeRules, restore, snapshot, step } from '../dist/sim/index.js'
+import { buildMatch, normalizeSetup } from '../dist/setup.js'
+import { createSim, encodeLand, fingerprint, restore, snapshot, step } from '../dist/sim/index.js'
 import { FREE_RULES, TEST_RULES, freeInput, scriptedInput } from './script.mjs'
 
 /** One seat, recording what it held at the end of each tick. */
@@ -22,9 +23,9 @@ function seatUnder(seat, inputFor = scriptedInput) {
     settled,
     hooks: {
       localInput: (tick) => inputFor(seat, tick),
-      // Exactly what the game does: the rules arrive as the host's payload.
+      // Exactly what the game does: the setup arrives as the host's payload.
       start: (ctx) => {
-        sim = createSim(ctx.seed, normalizeRules(ctx.payload))
+        sim = buildMatch(ctx.seed, normalizeSetup(ctx.payload))
         settled.clear()
       },
       step: (inputs) => {
@@ -61,7 +62,7 @@ for (const [label, link] of [
     const match = createMatch({
       token: 'burrow-brawl-test',
       seed: 4242,
-      payload: TEST_RULES,
+      payload: { rules: TEST_RULES },
       link: { seed: 1, ...link },
       hooks: (seat) => seats[seat].hooks,
     })
@@ -92,7 +93,7 @@ test('two players agree in a free-for-all over 150ms with jitter', () => {
   const match = createMatch({
     token: 'burrow-brawl-test',
     seed: 4242,
-    payload: FREE_RULES,
+    payload: { rules: FREE_RULES },
     link: { seed: 3, latencyMs: 150, jitterMs: 40 },
     hooks: (seat) => seats[seat].hooks,
   })
@@ -107,6 +108,36 @@ test('two players agree in a free-for-all over 150ms with jitter', () => {
   match.dispose()
 })
 
+test('four teams on painted land agree over 150ms with jitter', () => {
+  // Two seats, four teams: each player plays two of them, in turn. The land
+  // is painted, so it travels in the payload instead of growing from the seed.
+  const land = new Uint8Array(1600 * 900)
+  for (let y = 520; y < 900; y += 1) for (let x = 90; x < 1510; x += 1) if (y > 560 || (x / 60) % 2 < 1) land[y * 1600 + x] = 1
+  const rules = { ...TEST_RULES, teams: 4, crittersPerTeam: 2 }
+  const payload = { rules, teams: [{ name: 'Left' }, { color: '#123456' }], land: encodeLand(land) }
+  const seats = [seatUnder(0), seatUnder(1)]
+  const match = createMatch({
+    token: 'burrow-brawl-test',
+    seed: 77,
+    payload,
+    link: { seed: 5, latencyMs: 150, jitterMs: 40 },
+    hooks: (seat) => seats[seat].hooks,
+  })
+  match.advance(30_000)
+  assert.ok(match.drain(), 'the link never settled')
+  expectHealthy(match, { rollback: true })
+  const compared = compareSettled('four teams', seats)
+  assert.ok(compared > 1200, `too little shared history (${compared})`)
+  const sim = seats[0].sim
+  assert.equal(new Set(sim.critters.map((c) => c.team)).size, 4)
+  assert.ok(sim.turnNumber >= 4, `only ${sim.turnNumber} turns`)
+  const fresh = buildMatch(match.host.seed, normalizeSetup(payload))
+  assert.equal(fresh.terrain[700 * 1600 + 800], 1, 'the painted land was not used')
+  assert.equal(fresh.terrain[700 * 1600 + 40], 0, 'the painted land was not used')
+  assert.notEqual(sim.terrainHash, fresh.terrainHash, 'no crater')
+  match.dispose()
+})
+
 test('a deliberately broken seat is caught', () => {
   // Watch it fail before trusting it green. A desync test nobody has seen
   // fail proves nothing.
@@ -114,7 +145,7 @@ test('a deliberately broken seat is caught', () => {
   const match = createMatch({
     token: 'burrow-brawl-test',
     seed: 4242,
-    payload: TEST_RULES,
+    payload: { rules: TEST_RULES },
     link: { latencyMs: 80, seed: 2 },
     hooks: (seat) =>
       seat === 0

@@ -224,6 +224,87 @@ export function generateTerrain(rng: RandomState): Uint8Array {
   return terrain
 }
 
+/** A generated landscape on its own, for the land painter to start from. */
+export function generateLand(seed: number): Uint8Array {
+  return generateTerrain({ rngState: seed | 0 })
+}
+
+// -- painted land --------------------------------------------------------------
+//
+// A painted map travels in the session payload, which is JSON, so it goes as
+// text: the bitmap as runs (air first, then earth, then air...), each run
+// length as a base-128 varint, the bytes as base64, behind a version tag. A
+// hand-painted hill is mostly long runs, so this is tens of kilobytes where
+// the raw bitmap would be 1.4 MB.
+
+const LAND_TAG = 'L1:'
+/** The most text `decodeLand` will read. The relay refuses messages over 1 MB. */
+export const MAX_LAND_TEXT = 600_000
+
+export function encodeLand(terrain: Uint8Array): string {
+  const bytes: number[] = []
+  const put = (run: number): void => {
+    while (run >= 0x80) {
+      bytes.push((run & 0x7f) | 0x80)
+      run >>>= 7
+    }
+    bytes.push(run)
+  }
+  let last = 0
+  let run = 0
+  for (let i = 0; i < terrain.length; i += 1) {
+    const v = terrain[i] === 1 ? 1 : 0
+    if (v === last) {
+      run += 1
+    } else {
+      put(run)
+      run = 1
+      last = v
+    }
+  }
+  put(run)
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.slice(i, i + 0x8000))
+  return LAND_TAG + btoa(binary)
+}
+
+/**
+ * A painted map back into a bitmap, or null when the text is not one: wrong
+ * tag, broken base64, or runs that do not add up to exactly one world. Both
+ * machines decode the same text the same way.
+ */
+export function decodeLand(text: unknown): Uint8Array | null {
+  if (typeof text !== 'string' || !text.startsWith(LAND_TAG) || text.length > MAX_LAND_TEXT) return null
+  let binary: string
+  try {
+    binary = atob(text.slice(LAND_TAG.length))
+  } catch {
+    return null
+  }
+  const size = WORLD_W * WORLD_H
+  const terrain = new Uint8Array(size)
+  let at = 0
+  let value = 0
+  let i = 0
+  while (i < binary.length) {
+    let run = 0
+    let shift = 0
+    let byte: number
+    do {
+      if (i >= binary.length || shift > 28) return null
+      byte = binary.charCodeAt(i)
+      i += 1
+      run += (byte & 0x7f) * 2 ** shift
+      shift += 7
+    } while (byte & 0x80)
+    if (at + run > size) return null
+    if (value === 1) terrain.fill(1, at, at + run)
+    at += run
+    value ^= 1
+  }
+  return at === size ? terrain : null
+}
+
 /** A checksum of a whole terrain, to seed `terrainHash` from what was grown. */
 export function terrainChecksum(terrain: Uint8Array, seed: number): number {
   let h = seed >>> 0

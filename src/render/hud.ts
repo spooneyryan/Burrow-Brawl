@@ -1,14 +1,20 @@
 // THE HUD: the screen-anchored readouts, as a document for @ccllc/arcade/hud.
 //
-//   top-left / top-right   each team's total health, as a bar in its colour
+//   top-left / top-right   each team's total health, as a bar in its colour:
+//                          the first seat's teams (1 and 3) on the left, the
+//                          second seat's (2 and 4) on the right, side by side
+//                          and a little slimmer once there are more than two,
+//                          so every team reads at a glance. The
+//                          team whose turn it is wears a ring in its colour
 //   top-centre             one panel: seconds left in the turn (or the
 //                          retreat; blank in free-for-all, which has no
 //                          turns), and under it the wind as a word, an
 //                          arrow and a two-sided bar
-//   bottom-left            a team's weapon and its ammunition: taking
-//                          turns, the active team's; in free-for-all online,
-//                          this player's; in free-for-all at one keyboard,
-//                          hidden, because a tag under each mole says it
+//   bottom-left            a team's weapon (with its icon) and its
+//                          ammunition: taking turns, the active team's; in
+//                          free-for-all online, this player's; in free-for-all
+//                          at one keyboard, hidden, because a tag under each
+//                          mole says it
 //
 // Bottom-centre and bottom-right are left empty on purpose: the shell keeps
 // its weapon bar and its network readout there, anchored to the window.
@@ -16,7 +22,9 @@
 // The wind is signed and a HUD bar fills one way, so it is two bars back to
 // back with the left one mirrored by the document's own CSS — the escape
 // hatch the hud module publishes its hooks for. Team colours come from
-// theme.ts into that same CSS, so the HUD cannot drift from the canvas.
+// theme.ts into that same CSS, so the HUD cannot drift from the canvas; a
+// change of team count, name or colour builds a new document. The weapon
+// icons are data: images in the same CSS, chosen by an attribute on the root.
 //
 // Layout is in WORLD units. The HUD is mounted into a 1600 x 900 frame that is
 // moved and scaled onto the letterboxed viewport whenever the display
@@ -26,46 +34,82 @@
 import { mountHud, normalizeHud, type HudDefinition, type HudView } from '@ccllc/arcade/hud'
 import type { Display, Viewport } from '@ccllc/arcade/platform'
 import {
+  MAX_TEAMS,
   MODE_FREE,
   PHASE_FREE,
   PHASE_RETREAT,
   PHASE_TURN,
-  TEAM_COUNT,
   TPS,
   WEAPONS,
   WIND_MAX,
   WORLD_H,
   WORLD_W,
+  seatOf,
   type State,
 } from '../sim/index.js'
 import { teamTheme } from '../theme.js'
 import type { ViewInfo } from './api.js'
 import { FONT_STACK } from './canvas-util.js'
+import { weaponIconUrl } from './weapon-icons.js'
 
 const teamField = (team: number): string => `team-${team}`
 /** Set on the HUD's root while the weapon readout is hidden. */
 const NO_WEAPON = 'data-no-weapon'
+/** The weapon shown, by id, for its icon. */
+const WEAPON_ATTR = 'data-weapon'
+/** Set while the weapon shown has no rounds left. */
+const EMPTY_ATTR = 'data-empty'
+/** The team whose turn it is, for its ring. */
+const ACTIVE_ATTR = 'data-active'
+/** The strongest wind any rules allow (RULE_FIELDS windMax). */
+const WIND_LIMIT = 20
 
-function buildHud(names: readonly string[]): HudDefinition {
+interface TeamLook {
+  name: string
+  color: string
+  light: string
+}
+
+function buildHud(teams: readonly TeamLook[]): HudDefinition {
+  const count = teams.length
+  const crowded = count > 2
   const teamCss: string[] = []
   const fields: object[] = []
-  for (let team = 0; team < TEAM_COUNT; team += 1) {
-    const theme = teamTheme(team)
-    teamCss.push(`.hud-field[data-field="${teamField(team)}"] { --hud-accent: ${theme.color}; --hud-label-color: ${theme.light}; }`)
-    // The right-hand team's bar drains toward the screen edge, mirroring the left's.
-    if (team > 0) teamCss.push(`.hud-field[data-field="${teamField(team)}"] .hud-bar { transform: scaleX(-1); }`)
+  for (let team = 0; team < count; team += 1) {
+    const look = teams[team]!
+    const sel = `.hud-field[data-field="${teamField(team)}"]`
+    teamCss.push(`${sel} { --hud-accent: ${look.color}; --hud-label-color: ${look.light}; border-radius: 8px; }`)
+    // The right-hand side's bars drain toward the screen edge, mirroring the left's.
+    if (seatOf(team) === 1) teamCss.push(`${sel} .hud-bar { transform: scaleX(-1); }`)
+    teamCss.push(`.hud[${ACTIVE_ATTR}="${team}"] ${sel} { box-shadow: 0 0 0 2px ${look.color}; }`)
   }
-  fields.push({ id: teamField(0), kind: 'bar', label: names[0] ?? '', slot: 'top-left', low: 0.25, readout: 'value' })
+  const side = (seat: number): void => {
+    for (let team = 0; team < count; team += 1) {
+      if (seatOf(team) !== seat) continue
+      fields.push({
+        id: teamField(team),
+        kind: 'bar',
+        label: teams[team]!.name,
+        slot: seat === 0 ? 'top-left' : 'top-right',
+        low: 0.25,
+        readout: 'value',
+      })
+    }
+  }
+  side(0)
   // No label: a big number in the middle of the top edge needs none.
   fields.push({ id: 'timer', kind: 'text', label: 'Time', showLabel: false, slot: 'top-center', size: 'large', maxLength: 3, placeholder: '–' })
   fields.push({ id: 'wind', kind: 'text', label: 'Wind', slot: 'top-center', size: 'small', maxLength: 8 })
   fields.push({ id: 'wind-left', kind: 'bar', label: '', showLabel: false, slot: 'top-center', full: WIND_MAX, low: 0 })
   fields.push({ id: 'wind-right', kind: 'bar', label: '', showLabel: false, slot: 'top-center', full: WIND_MAX, low: 0 })
-  for (let team = 1; team < TEAM_COUNT; team += 1) {
-    fields.push({ id: teamField(team), kind: 'bar', label: names[team] ?? '', slot: 'top-right', low: 0.25, readout: 'value' })
-  }
+  side(1)
   fields.push({ id: 'weapon', kind: 'text', label: 'Weapon', slot: 'bottom-left', maxLength: 16 })
   fields.push({ id: 'ammo', kind: 'text', label: 'Ammo', slot: 'bottom-left', maxLength: 4 })
+
+  const iconCss = WEAPONS.map(
+    (weapon) =>
+      `.hud[${WEAPON_ATTR}="${weapon.id}"] .hud-field[data-field="weapon"] .hud-value::before { background-image: url("${weaponIconUrl(weapon.id)}"); }`,
+  )
 
   return normalizeHud({
     id: 'burrow-brawl',
@@ -75,7 +119,7 @@ function buildHud(names: readonly string[]): HudDefinition {
       font: FONT_STACK,
       labelFont: FONT_STACK,
       size: 28,
-      labelSize: 14,
+      labelSize: crowded ? 12 : 14,
       color: '#fff8ec',
       labelColor: '#dbe6ef',
       accent: '#ffd166',
@@ -85,19 +129,19 @@ function buildHud(names: readonly string[]): HudDefinition {
       panelAlpha: 0.62,
       borderWidth: 0,
       radius: 10,
-      padding: 10,
-      gap: 12,
+      padding: crowded ? 7 : 10,
+      gap: crowded ? 6 : 12,
       inset: 16,
       letterSpacing: 0.04,
       uppercase: true,
       shadow: 2,
-      barWidth: 230,
-      barHeight: 13,
+      barWidth: crowded ? 210 : 230,
+      barHeight: crowded ? 10 : 13,
     },
     css: [
       '.hud { font-weight: 700; }',
       ...teamCss,
-      '.hud-field[data-kind="bar"] .hud-readout { font-size: 0.7em; }',
+      `.hud-field[data-kind="bar"] .hud-readout { font-size: ${crowded ? 0.6 : 0.7}em; }`,
       // The top-centre slot is one panel on a two-column grid: the timer and
       // the wind's word span it, and the wind's two bars meet in the middle,
       // the left one mirrored so it fills outward from the centre.
@@ -111,15 +155,21 @@ function buildHud(names: readonly string[]): HudDefinition {
       '.hud-field[data-field="wind-left"] { justify-self: end; }',
       '.hud-field[data-field="wind-right"] { justify-self: start; }',
       '.hud-field[data-field="wind-left"] .hud-bar { transform: scaleX(-1); }',
+      // The weapon's icon, before its name.
+      '.hud-field[data-field="weapon"] .hud-value { display: inline-flex; align-items: center; gap: 8px; }',
+      `.hud-field[data-field="weapon"] .hud-value::before { content: ""; flex: none; width: 1.05em; height: 1.05em; background: no-repeat center / contain; }`,
+      ...iconCss,
+      // Nothing left of the weapon in hand: greyed, as on the weapon bar.
+      `.hud[${EMPTY_ATTR}] .hud-field[data-field="weapon"], .hud[${EMPTY_ATTR}] .hud-field[data-field="ammo"] { opacity: 0.45; }`,
       // Free-for-all at one keyboard: the weapons are on the moles instead.
       `.hud[${NO_WEAPON}] .hud-slot[data-slot="bottom-left"] { display: none; }`,
     ].join('\n'),
   })
 }
 
-/** "◀ 7", "7 ▶" or "Calm", for every wind the simulation can blow. */
-const WIND_TEXT: readonly string[] = Array.from({ length: WIND_MAX * 2 + 1 }, (_, i) => {
-  const wind = i - WIND_MAX
+/** "◀ 7", "7 ▶" or "Calm", for every wind the rules allow. */
+const WIND_TEXT: readonly string[] = Array.from({ length: WIND_LIMIT * 2 + 1 }, (_, i) => {
+  const wind = i - WIND_LIMIT
   return wind < 0 ? `◀ ${-wind}` : wind > 0 ? `${wind} ▶` : 'Calm'
 })
 
@@ -144,21 +194,28 @@ export function createGameHud(host: HTMLElement, display: Display): GameHud {
     'transform-origin:0 0;pointer-events:none;overflow:hidden;'
   host.append(frame)
 
-  let names = currentNames(null)
-  let view: HudView = mountHud(frame, buildHud(names))
+  // The teams the document was built for: how many, and each one's look.
+  let looks: TeamLook[] = currentLooks(null, 2)
+  let view: HudView = mountHud(frame, buildHud(looks))
 
   // What each readout last showed, so a frame where nothing moved touches nothing.
   const bars: BarValue[] = []
   const barShown: number[] = []
-  for (let team = 0; team < TEAM_COUNT; team += 1) {
+  for (let team = 0; team < MAX_TEAMS; team += 1) {
     bars.push({ value: 0, max: 1 })
     barShown.push(NaN)
   }
+  const windLeft: BarValue = { value: 0, max: WIND_MAX }
+  const windRight: BarValue = { value: 0, max: WIND_MAX }
   let timerShown = ''
   let weaponShown = ''
   let ammoShown = ''
   let windShown = NaN
+  let windMaxShown = NaN
   let weaponHidden: boolean | null = null
+  let iconShown = -2
+  let emptyShown: boolean | null = null
+  let activeShown = -2
 
   function forget(): void {
     barShown.fill(NaN)
@@ -166,7 +223,11 @@ export function createGameHud(host: HTMLElement, display: Display): GameHud {
     weaponShown = '\u0000'
     ammoShown = '\u0000'
     windShown = NaN
+    windMaxShown = NaN
     weaponHidden = null
+    iconShown = -2
+    emptyShown = null
+    activeShown = -2
   }
   forget()
 
@@ -182,19 +243,26 @@ export function createGameHud(host: HTMLElement, display: Display): GameHud {
 
   return {
     update(state, info) {
-      // The shell may name the teams (or rename them for a rematch); the labels
-      // are part of the document, so a new name means a new document.
-      let renamed = false
-      for (let team = 0; team < TEAM_COUNT; team += 1) if (teamName(info, team) !== names[team]) renamed = true
-      if (renamed) {
-        names = currentNames(info)
-        view.apply(buildHud(names))
+      const count = Math.max(1, Math.min(MAX_TEAMS, state.rules.teams | 0))
+      // The shell may name the teams (or rename them for a rematch), and a new
+      // match may bring more teams or new colours; all of that is part of the
+      // document, so any change means a new document.
+      let changed = count !== looks.length
+      for (let team = 0; !changed && team < count; team += 1) {
+        const look = looks[team]!
+        const theme = teamTheme(team)
+        if (teamName(info, team) !== look.name || theme.color !== look.color || theme.light !== look.light) changed = true
+      }
+      if (changed) {
+        looks = currentLooks(info, count)
+        view.apply(buildHud(looks))
         forget()
       }
+      const root = view.element
 
       // Team health: the living, against what the team started with.
       const full = Math.max(1, state.rules.health * state.rules.crittersPerTeam)
-      for (let team = 0; team < TEAM_COUNT; team += 1) {
+      for (let team = 0; team < count; team += 1) {
         let sum = 0
         for (const critter of state.critters) if (critter.team === team && critter.alive) sum += Math.max(0, critter.hp)
         const bar = bars[team]!
@@ -218,13 +286,20 @@ export function createGameHud(host: HTMLElement, display: Display): GameHud {
         view.set('timer', timer)
       }
 
+      const active = !free && state.activeTeam >= 0 && state.activeTeam < count ? state.activeTeam : -1
+      if (active !== activeShown) {
+        activeShown = active
+        if (active >= 0) root.setAttribute(ACTIVE_ATTR, String(active))
+        else root.removeAttribute(ACTIVE_ATTR)
+      }
+
       // Whose weapon: taking turns, the active team's (none between turns);
       // in free-for-all, this player's online, and nobody's at one keyboard.
-      const team = free ? (info.localTeam ?? -1) : state.activeTeam
-      const hidden = free && info.localTeam === null
+      const team = free ? localTeamOf(info.localSeat, count) : state.activeTeam
+      const hidden = free && info.localSeat === null
       if (hidden !== weaponHidden) {
         weaponHidden = hidden
-        view.element.toggleAttribute(NO_WEAPON, hidden)
+        root.toggleAttribute(NO_WEAPON, hidden)
       }
       const known = team >= 0 && team < state.weapon.length
       const weaponId = known ? (state.weapon[team] ?? 0) : -1
@@ -234,20 +309,38 @@ export function createGameHud(host: HTMLElement, display: Display): GameHud {
         weaponShown = weaponName
         view.set('weapon', weaponName)
       }
+      const icon = weapon ? weapon.id : -1
+      if (icon !== iconShown) {
+        iconShown = icon
+        if (icon >= 0) root.setAttribute(WEAPON_ATTR, String(icon))
+        else root.removeAttribute(WEAPON_ATTR)
+      }
       const rounds = known && weaponId >= 0 ? (state.ammo[team]?.[weaponId] ?? -1) : -1
       const ammo = !weapon ? '' : rounds < 0 ? '∞' : rounds < SECONDS_TEXT.length ? SECONDS_TEXT[rounds]! : String(rounds)
       if (ammo !== ammoShown) {
         ammoShown = ammo
         view.set('ammo', ammo)
       }
+      const empty = Boolean(weapon) && rounds === 0
+      if (empty !== emptyShown) {
+        emptyShown = empty
+        root.toggleAttribute(EMPTY_ATTR, empty)
+      }
 
-      const wind = Math.max(-WIND_MAX, Math.min(WIND_MAX, Math.round(state.wind)))
-      if (wind !== windShown) {
+      // The wind, against the strongest these rules allow (which may be 0).
+      const windMax = Math.max(1, Math.min(WIND_LIMIT, state.rules.windMax | 0))
+      const wind = Math.max(-WIND_LIMIT, Math.min(WIND_LIMIT, Math.round(state.wind)))
+      if (wind !== windShown || windMax !== windMaxShown) {
         windShown = wind
+        windMaxShown = windMax
+        windLeft.value = wind < 0 ? -wind : 0
+        windLeft.max = windMax
+        windRight.value = wind > 0 ? wind : 0
+        windRight.max = windMax
         view.update({
-          wind: WIND_TEXT[wind + WIND_MAX] ?? '',
-          'wind-left': wind < 0 ? -wind : 0,
-          'wind-right': wind > 0 ? wind : 0,
+          wind: WIND_TEXT[wind + WIND_LIMIT] ?? '',
+          'wind-left': windLeft,
+          'wind-right': windRight,
         })
       }
     },
@@ -260,14 +353,24 @@ export function createGameHud(host: HTMLElement, display: Display): GameHud {
   }
 }
 
+/** Online, the first team this screen's seat plays; -1 at a shared keyboard. */
+function localTeamOf(localSeat: number | null, count: number): number {
+  if (localSeat === null) return -1
+  for (let team = 0; team < count; team += 1) if (seatOf(team) === localSeat) return team
+  return -1
+}
+
 /** A team's display name: the shell's, or the theme's when the shell gives none. */
 function teamName(info: ViewInfo | null, team: number): string {
   const given = info?.teamNames[team]
   return given && /\S/.test(given) ? given : teamTheme(team).name
 }
 
-function currentNames(info: ViewInfo | null): string[] {
-  const names: string[] = []
-  for (let team = 0; team < TEAM_COUNT; team += 1) names.push(teamName(info, team))
-  return names
+function currentLooks(info: ViewInfo | null, count: number): TeamLook[] {
+  const looks: TeamLook[] = []
+  for (let team = 0; team < count; team += 1) {
+    const theme = teamTheme(team)
+    looks.push({ name: teamName(info, team), color: theme.color, light: theme.light })
+  }
+  return looks
 }

@@ -1,9 +1,28 @@
 // THE THINGS IN FLIGHT. Each kind drawn a little larger than its physical
 // radius (PROJECTILE_R is 3 px, which is a speck once the canvas is scaled),
 // so a player can follow it across the sky.
+//
+// The digger is the one that spends most of its life inside the ground. It is
+// drawn on top of the painted earth with a pale halo, so it reads in its
+// tunnel: tumbling a little while it falls, shivering while it tunnels, and,
+// taking turns, dimmed with a slow ring in its team's colour while it lies
+// waiting for the next turn.
 
-import { PROJ_BOMBLET, PROJ_CLUSTER, PROJ_GRENADE, PROJ_ROCKET, TPS, type Projectile, type State } from '../sim/index.js'
+import {
+  PROJ_BOMBLET,
+  PROJ_CLUSTER,
+  PROJ_DIGGER,
+  PROJ_GRENADE,
+  PROJ_ROCKET,
+  TPS,
+  WEAPON_DIGGER,
+  type Projectile,
+  type State,
+} from '../sim/index.js'
+import { teamTheme } from '../theme.js'
+import { diggerResting } from './camera.js'
 import { FONT_STACK, TEXT_OUTLINE, outlinedText, roundRectPath } from './canvas-util.js'
+import { drawWeaponIcon } from './weapon-icons.js'
 
 const TAU = Math.PI * 2
 const OUTLINE = '#1a1512'
@@ -11,11 +30,17 @@ const FUSE_FONT = `700 13px ${FONT_STACK}`
 /** Fuse readouts, so a countdown never builds a string per frame. */
 const FUSE_TEXT: readonly string[] = Array.from({ length: 10 }, (_, n) => String(n))
 
-export function drawProjectiles(ctx: CanvasRenderingContext2D, state: State): void {
+/** The digger, drawn this many world pixels long. */
+const DIGGER_SIZE = 18
+/** Seconds between the rings a waiting digger sends out. */
+const DIGGER_PULSE = 1.4
+
+export function drawProjectiles(ctx: CanvasRenderingContext2D, state: State, clock: number): void {
   const list = state.projectiles
   if (list.length === 0) return
   for (const p of list) {
     if (p.kind === PROJ_ROCKET) drawRocket(ctx, p)
+    else if (p.kind === PROJ_DIGGER) drawDigger(ctx, p, diggerResting(state, p), clock)
     else if (p.kind === PROJ_GRENADE) drawGrenade(ctx, p, '#4a7a3a', false)
     else if (p.kind === PROJ_CLUSTER) drawGrenade(ctx, p, '#c2452f', true)
     else if (p.kind === PROJ_BOMBLET) drawBomblet(ctx, p)
@@ -118,4 +143,52 @@ function drawBomblet(ctx: CanvasRenderingContext2D, p: Projectile): void {
   ctx.arc(p.x, p.y - 4, 1 + Math.random() * 1.2, 0, TAU)
   ctx.fillStyle = Math.random() < 0.5 ? '#ffcf4a' : '#ff8a3a'
   ctx.fill()
+}
+
+/**
+ * The digger: the weapon bar's icon, turned along its heading. Falling, it
+ * tumbles; tunnelling, it shivers; lying still, it is dimmed and pulses.
+ */
+function drawDigger(ctx: CanvasRenderingContext2D, p: Projectile, resting: boolean, clock: number): void {
+  const heading = p.dx !== 0 || p.dy !== 0 ? Math.atan2(p.dy, p.dx) : Math.atan2(p.vy, p.vx)
+  let angle = heading
+  let x = p.x
+  let y = p.y
+  if (p.dug <= 0) {
+    // In the air: a lazy tumble about its heading.
+    angle += Math.sin(p.age * 0.22) * 0.55
+  } else if (!resting) {
+    // Tunnelling: it shivers as it grinds.
+    x += (Math.random() - 0.5) * 0.9
+    y += (Math.random() - 0.5) * 0.9
+  }
+
+  if (resting) {
+    // A ring in the team's colour, sent out every so often, so players can find it.
+    const t = (clock % DIGGER_PULSE) / DIGGER_PULSE
+    ctx.globalAlpha = 0.7 * (1 - t)
+    ctx.beginPath()
+    ctx.arc(p.x, p.y, 9 + 16 * t, 0, TAU)
+    ctx.lineWidth = 2
+    ctx.strokeStyle = teamTheme(p.team).color
+    ctx.stroke()
+    ctx.globalAlpha = 0.5 + 0.15 * Math.sin(clock * 4)
+  }
+
+  // A pale halo, so it reads against dark soil as well as sky.
+  ctx.beginPath()
+  ctx.arc(x, y, DIGGER_SIZE * 0.55, 0, TAU)
+  ctx.fillStyle = 'rgba(255, 240, 214, 0.3)'
+  ctx.fill()
+  // Mirrored when heading left, so the legs stay underneath.
+  if (Math.cos(heading) < 0) {
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.scale(1, -1)
+    drawWeaponIcon(ctx, WEAPON_DIGGER, 0, 0, DIGGER_SIZE, -angle)
+    ctx.restore()
+  } else {
+    drawWeaponIcon(ctx, WEAPON_DIGGER, x, y, DIGGER_SIZE, angle)
+  }
+  ctx.globalAlpha = 1
 }

@@ -23,16 +23,19 @@ import { createDisplay } from '@ccllc/arcade/platform'
 import {
   CRITTER_R,
   PROJECTILE_R,
+  PROJ_DIGGER,
   PROJ_ROCKET,
+  WEAPON_SHIELD,
   WEAPON_SHOTGUN,
   WORLD_H,
   WORLD_W,
+  seatOf,
   type GameEvent,
   type State,
 } from '../sim/index.js'
 import { critterName, teamTheme } from '../theme.js'
 import type { Renderer, RendererOptions, ViewInfo } from './api.js'
-import { createCamera, type DesignPoint } from './camera.js'
+import { createCamera, diggerResting, type DesignPoint } from './camera.js'
 import { attachCameraInput } from './camera-input.js'
 import { createCritterPainter } from './critters.js'
 import { createEffects } from './effects.js'
@@ -50,6 +53,10 @@ const TERRAIN_MARGIN = 16
 const BEGIN_TEXT = 'Free-for-all — go!'
 const BEGIN_COLOR = '#ffd166'
 const BEGIN_DARK = '#6b4a12'
+/** Projectile slots remembered for the digger's grit (the list is short; more are drawn, not remembered). */
+const DIG_SLOTS = 8
+/** A digger whose tunnel has not grown for this long (seconds) is not grinding. */
+const DIG_STILL = 0.12
 
 export function createRenderer(options: RendererOptions): Renderer {
   const display = createDisplay(options.canvas, { designWidth: WORLD_W, designHeight: WORLD_H, mode: 'letterbox' })
@@ -84,6 +91,9 @@ export function createRenderer(options: RendererOptions): Renderer {
 
   let lastNow = Number.NaN
   let disposed = false
+  // Per projectile slot: how far its digger had tunnelled, and when that last grew.
+  const dugSeen = new Float64Array(DIG_SLOTS).fill(-1)
+  const dugGrewAt = new Float64Array(DIG_SLOTS).fill(-Infinity)
 
   function draw(state: State, view: ViewInfo, nowMs: number): void {
     if (disposed) return
@@ -95,10 +105,24 @@ export function createRenderer(options: RendererOptions): Renderer {
     scene.advance(dt, state.wind)
     camera.update(dt, state, view)
     const clock = effects.clock
+    let grinding = false
     for (let i = 0; i < state.projectiles.length; i += 1) {
       const p = state.projectiles[i]!
       if (p.kind === PROJ_ROCKET) effects.trail(i, p.x, p.y)
+      else if (p.kind === PROJ_DIGGER && i < DIG_SLOTS) {
+        if (p.dug !== dugSeen[i]) {
+          if (p.dug > dugSeen[i]! && dugSeen[i]! >= 0) dugGrewAt[i] = clock
+          dugSeen[i] = p.dug
+        }
+        // Tunnelling right now: dirt thrown back, and now and then a grind.
+        if (p.dug > 0 && !diggerResting(state, p) && clock - dugGrewAt[i]! < DIG_STILL) {
+          effects.grit(i, p.x, p.y, p.dx, p.dy)
+          grinding = true
+        }
+      }
     }
+    for (let i = state.projectiles.length; i < DIG_SLOTS; i += 1) dugSeen[i] = -1
+    if (grinding) sounds.grind()
 
     // Cleared, not filled: the letterbox bars show whatever the shell puts
     // behind the canvas.
@@ -127,10 +151,10 @@ export function createRenderer(options: RendererOptions): Renderer {
     ctx.imageSmoothingEnabled = true
     effects.drawBehind(ctx)
     critters.drawBodies(ctx, state, clock)
-    drawProjectiles(ctx, state)
+    drawProjectiles(ctx, state, clock)
     scene.drawWater(ctx, clock)
     effects.drawFront(ctx)
-    critters.drawOverlays(ctx, state, clock, view.localTeam)
+    critters.drawOverlays(ctx, state, clock, view.localSeat)
     effects.drawFloaters(ctx)
     ctx.restore()
 
@@ -152,7 +176,19 @@ export function createRenderer(options: RendererOptions): Renderer {
           break
         case 'fire':
           sounds.launch(event.weapon)
-          effects.muzzle(event.x, event.y, event.weapon === WEAPON_SHOTGUN)
+          // Raising a shield is not a shot: its own event answers it.
+          if (event.weapon !== WEAPON_SHIELD) effects.muzzle(event.x, event.y, event.weapon === WEAPON_SHOTGUN)
+          break
+        case 'shield': {
+          const critter = state.critters[event.critter]
+          critters.shield(event.critter, event.on, effects.clock)
+          sounds.shield(event.on)
+          if (critter && !event.on) effects.shieldPop(critter.x, critter.y - 2)
+          break
+        }
+        case 'dig':
+          effects.dig(event.x, event.y)
+          sounds.dig()
           break
         case 'shot':
           effects.tracer(event.x0, event.y0, event.x1, event.y1)
@@ -200,7 +236,7 @@ export function createRenderer(options: RendererOptions): Renderer {
         case 'select':
           critters.highlight(event.critter, effects.clock)
           // Online, the other player's switch is quieter than this player's own.
-          if (!announced) sounds.select(view.localTeam === null || event.team === view.localTeam ? 1 : 0.5)
+          if (!announced) sounds.select(isMine(view, event.team) ? 1 : 0.5)
           break
         case 'over':
           sounds.fanfare()
@@ -216,6 +252,8 @@ export function createRenderer(options: RendererOptions): Renderer {
       effects.clear()
       critters.clear()
       sounds.stop()
+      dugSeen.fill(-1)
+      dugGrewAt.fill(-Infinity)
       terrain.invalidate()
       camera.snapHome()
     },
@@ -250,13 +288,22 @@ export function createRenderer(options: RendererOptions): Renderer {
   }
 }
 
-/** Who is up: by team and mole on a shared keyboard, from this player's side online. */
+/** Is `team` played from this screen? Every team is, at a shared keyboard. */
+function isMine(view: ViewInfo, team: number): boolean {
+  return view.localSeat === null || seatOf(team) === view.localSeat
+}
+
+/**
+ * Who is up: by team and mole on a shared keyboard, from this player's side
+ * online. A player with two teams (three or four in the match) is told which.
+ */
 function turnBanner(team: number, critterId: number, state: State, view: ViewInfo): string {
   const given = view.teamNames[team]
   const teamName = given && /\S/.test(given) ? given : teamTheme(team).name
-  if (view.localTeam === null) {
+  if (view.localSeat === null) {
     const critter = state.critters[critterId]
     return critter ? `${teamName} — ${critterName(team, critter.slot)}` : teamName
   }
-  return team === view.localTeam ? 'Your turn' : `${teamName}'s turn`
+  if (!isMine(view, team)) return `${teamName}'s turn`
+  return state.rules.teams > 2 ? `Your turn — ${teamTheme(team).name}` : 'Your turn'
 }

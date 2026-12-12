@@ -14,6 +14,15 @@
 //           needs: the left player on WASD and Space, the right player on the
 //           arrows and Enter. Each produces its own Input.
 //
+// THE KEYS ARE THE PLAYERS'. `KeyBindings` is every key this file listens
+// for: the three player sets (SHARED, LEFT, RIGHT) and the COMMON keys that
+// are nobody's game input. DEFAULT_BINDINGS is what a first visit gets; the
+// settings menu (src/ui/settings.ts) changes them, `defineBindingsSettings`
+// keeps them (GameBase's defineSettings), and setting `bindings` on the controls rebuilds the
+// listener at once, the way changing `layout` does. A key is a
+// KeyboardEvent.code ('KeyA', 'ArrowLeft', 'Numpad1'): where the key IS, not
+// what it types, so a French keyboard plays with the same hands.
+//
 // THE KEYBOARD IS SHARED WITH THE MENUS. A focused button wants Enter and
 // Space, a radio group wants the arrows, Tab moves focus, and createInput
 // would otherwise swallow all of them (it prevents the default of every bound
@@ -28,6 +37,7 @@
 // mole switches are the same latch, sent on one tick only, because the
 // simulation reads them as "do this now" rather than as a held button.
 
+import { defineSettings, type SettingsField, type SettingsStore } from '@ccllc/arcade/core'
 import { createInput, type ActionSpec } from '@ccllc/arcade/platform'
 import { WEAPONS, packInput, type Input } from './sim/index.js'
 
@@ -40,11 +50,366 @@ export interface WeaponSelection {
 
 export type Layout = 'shared' | 'split'
 
+// -- the bindings -----------------------------------------------------------
+
+/** The actions a tick reads as held. */
+const HELD = ['left', 'right', 'up', 'down', 'jump', 'flip', 'fire'] as const
+type Held = (typeof HELD)[number]
+
+/** The actions of one player's set, in the order a settings table lists them. */
+export type PlayerAction = Held | 'switchMole' | 'prevWeapon' | 'nextWeapon' | `weapon${number}`
+export type CommonAction = 'pause' | 'mute' | 'netStats' | 'zoomIn' | 'zoomOut' | 'zoomReset'
+
+/** One player's keys: KeyboardEvent.code strings per action. */
+export type PlayerKeys = Record<string, string[]>
+export type CommonKeys = Record<CommonAction, string[]>
+
+export interface KeyBindings {
+  /** Turns at one keyboard, and every online match. */
+  shared: PlayerKeys
+  /** Free-for-all at one keyboard: the left-hand player. */
+  left: PlayerKeys
+  /** Free-for-all at one keyboard: the right-hand player. */
+  right: PlayerKeys
+  /** Keys that are not anybody's game input, the same in both layouts. */
+  common: CommonKeys
+}
+
+export type KeySetName = keyof KeyBindings
+
+export interface ActionInfo {
+  readonly id: string
+  readonly label: string
+}
+
+/** Every action of a player set, labelled. Weapons are one each, from WEAPONS. */
+export const PLAYER_ACTIONS: readonly ActionInfo[] = [
+  { id: 'left', label: 'Walk left' },
+  { id: 'right', label: 'Walk right' },
+  { id: 'up', label: 'Aim up' },
+  { id: 'down', label: 'Aim down' },
+  { id: 'fire', label: 'Fire (hold to charge)' },
+  { id: 'jump', label: 'Jump' },
+  { id: 'flip', label: 'Backflip' },
+  { id: 'switchMole', label: 'Next mole (free-for-all)' },
+  { id: 'prevWeapon', label: 'Previous weapon' },
+  { id: 'nextWeapon', label: 'Next weapon' },
+  ...WEAPONS.map((weapon) => ({ id: weaponAction(weapon.id), label: weapon.name })),
+]
+
+export const COMMON_ACTIONS: readonly ActionInfo[] = [
+  { id: 'pause', label: 'Pause' },
+  { id: 'mute', label: 'Sound on/off' },
+  { id: 'netStats', label: 'Net stats (online)' },
+  { id: 'zoomIn', label: 'Zoom in' },
+  { id: 'zoomOut', label: 'Zoom out' },
+  { id: 'zoomReset', label: 'Whole hill' },
+]
+
+/** The settings menu shows this many keys per action, and keeps no more. */
+export const KEYS_PER_ACTION = 2
+
+export function weaponAction(id: number): `weapon${number}` {
+  return `weapon${id}`
+}
+
+const digit = (n: number): string => `Digit${n}`
+const numpad = (n: number): string => `Numpad${n}`
+
+/** Turns at one keyboard, and every online match: either hand works. */
+const SHARED: PlayerKeys = {
+  left: ['ArrowLeft', 'KeyA'],
+  right: ['ArrowRight', 'KeyD'],
+  up: ['ArrowUp', 'KeyW'],
+  down: ['ArrowDown', 'KeyS'],
+  jump: ['Enter', 'NumpadEnter'],
+  flip: ['Backspace'],
+  fire: ['Space'],
+  switchMole: ['Tab'],
+  prevWeapon: ['KeyQ'],
+  nextWeapon: ['KeyE'],
+  ...Object.fromEntries(WEAPONS.map((weapon) => [weaponAction(weapon.id), [digit(weapon.id + 1), numpad(weapon.id + 1)]])),
+}
+
+/**
+ * Free-for-all at one keyboard. Nothing on either side needs Ctrl or Alt: a
+ * held Ctrl plus the other player's W would close the tab, and no page can
+ * stop that.
+ */
+const LEFT: PlayerKeys = {
+  left: ['KeyA'],
+  right: ['KeyD'],
+  up: ['KeyW'],
+  down: ['KeyS'],
+  jump: ['KeyF'],
+  flip: ['KeyR'],
+  fire: ['Space'],
+  switchMole: ['Tab'],
+  prevWeapon: ['KeyQ'],
+  nextWeapon: ['KeyE'],
+  ...Object.fromEntries(WEAPONS.map((weapon) => [weaponAction(weapon.id), [digit(weapon.id + 1)]])),
+}
+
+const RIGHT: PlayerKeys = {
+  left: ['ArrowLeft'],
+  right: ['ArrowRight'],
+  up: ['ArrowUp'],
+  down: ['ArrowDown'],
+  jump: ['ShiftRight'],
+  flip: ['Slash'],
+  fire: ['Enter', 'NumpadEnter'],
+  switchMole: ['Period'],
+  prevWeapon: [],
+  nextWeapon: ['Comma'],
+  ...Object.fromEntries(WEAPONS.map((weapon) => [weaponAction(weapon.id), [numpad(weapon.id + 1)]])),
+}
+
+const COMMON: CommonKeys = {
+  mute: ['KeyM'],
+  pause: ['Escape'],
+  // F3's default is the browser's find-next, which is exactly what should
+  // not open over a match.
+  netStats: ['F3', 'Backquote'],
+  zoomIn: ['Equal', 'NumpadAdd'],
+  zoomOut: ['Minus', 'NumpadSubtract'],
+  // Digit0 stays here, beside the six weapons on 1 to 6.
+  zoomReset: ['Digit0', 'Numpad0'],
+}
+
+const copySet = <T extends Record<string, string[]>>(set: T): T =>
+  Object.fromEntries(Object.entries(set).map(([action, keys]) => [action, [...keys]])) as T
+
+/** A fresh copy of the keys a first visit plays with. */
+export function defaultBindings(): KeyBindings {
+  return { shared: copySet(SHARED), left: copySet(LEFT), right: copySet(RIGHT), common: copySet(COMMON) }
+}
+
+export const DEFAULT_BINDINGS: Readonly<KeyBindings> = defaultBindings()
+
+export function copyBindings(bindings: KeyBindings): KeyBindings {
+  return {
+    shared: copySet(bindings.shared),
+    left: copySet(bindings.left),
+    right: copySet(bindings.right),
+    common: copySet(bindings.common),
+  }
+}
+
+/** The actions of a set, in table order. */
+export const actionsOf = (set: KeySetName): readonly ActionInfo[] => (set === 'common' ? COMMON_ACTIONS : PLAYER_ACTIONS)
+
+/**
+ * Keys the page cannot own, and why. F11 and F2 are this page's own
+ * (fullscreen, FPS counter); the rest the browser or the system keeps, or
+ * they are only ever held with another key.
+ */
+export function reservedKey(code: string): string | null {
+  if (code === 'F11') return 'F11 is fullscreen.'
+  if (code === 'F2') return 'F2 is the FPS counter.'
+  if (code === 'F5' || code === 'F12') return `${code} belongs to the browser.`
+  if (/^(Control|Alt|Meta|OS)(Left|Right)$/.test(code) || code === 'ContextMenu' || code === 'Fn') {
+    return 'Ctrl, Alt and the system keys make browser shortcuts with the other player’s keys.'
+  }
+  if (code === 'CapsLock' || code === 'NumLock' || code === 'ScrollLock') return `${keyLabel(code)} sticks on and off.`
+  if (code === 'Escape') return 'Esc cancels.'
+  return null
+}
+
+const CODE = /^[A-Za-z][A-Za-z0-9]{0,24}$/
+
+function normalizeKeys(value: unknown, fallback: readonly string[]): string[] {
+  if (!Array.isArray(value)) return [...fallback]
+  const out: string[] = []
+  for (const code of value) {
+    if (typeof code !== 'string' || !CODE.test(code) || out.includes(code)) continue
+    // Escape is refused when binding by hand only because Esc cancels; as
+    // the pause default it is fine.
+    if (code !== 'Escape' && reservedKey(code)) continue
+    out.push(code)
+    if (out.length === KEYS_PER_ACTION) break
+  }
+  return out
+}
+
+/**
+ * Bindings from anywhere — localStorage, mostly — made safe: every action of
+ * every set present, at most two keys each, nothing the page cannot own. An
+ * action missing or malformed gets its default keys; the rest are kept.
+ */
+export function normalizeBindings(value: unknown): KeyBindings {
+  const v = (value !== null && typeof value === 'object' ? value : {}) as Record<string, unknown>
+  const defaults = defaultBindings()
+  const out = {} as Record<KeySetName, Record<string, string[]>>
+  for (const set of ['shared', 'left', 'right', 'common'] as const) {
+    const given = (v[set] !== null && typeof v[set] === 'object' ? v[set] : {}) as Record<string, unknown>
+    const fallback = defaults[set] as Record<string, string[]>
+    out[set] = {}
+    for (const action of actionsOf(set)) out[set][action.id] = normalizeKeys(given[action.id], fallback[action.id] ?? [])
+  }
+  return out as unknown as KeyBindings
+}
+
+/**
+ * Where the keys are kept: GameBase's defineSettings, one string field per
+ * action ("shared.left" is "ArrowLeft KeyA"), so a field missing or broken in
+ * what was saved falls back to that action's default and the rest survive.
+ * The envelope lives at localStorage `burrow-brawl.keys.settings`.
+ */
+export const BINDINGS_NAMESPACE = 'burrow-brawl.keys'
+
+/** An action with no key. defineSettings reads an empty string as "use the default". */
+const NO_KEY = '-'
+
+const encodeKeys = (keys: readonly string[]): string => (keys.length > 0 ? keys.join(' ') : NO_KEY)
+const decodeKeys = (text: unknown): string[] | undefined =>
+  typeof text !== 'string' ? undefined : text === NO_KEY ? [] : text.split(' ').filter(Boolean)
+
+const SETS: readonly KeySetName[] = ['shared', 'left', 'right', 'common']
+
+export type BindingsSettings = SettingsStore<Record<string, string>>
+
+/** The saved keys. Read them with `bindingsFrom`, write them with `bindingsPatch`. */
+export function defineBindingsSettings(): BindingsSettings {
+  const defaults = defaultBindings()
+  const fields: Record<string, SettingsField> = {}
+  for (const set of SETS) {
+    const keys = defaults[set] as Record<string, string[]>
+    for (const action of actionsOf(set)) {
+      fields[`${set}.${action.id}`] = { type: 'string', default: encodeKeys(keys[action.id] ?? []), maxLength: 80 }
+    }
+  }
+  return defineSettings<Record<string, string>>({ namespace: BINDINGS_NAMESPACE, fields })
+}
+
+/** The bindings in a settings store's values, normalized. */
+export function bindingsFrom(values: Readonly<Record<string, unknown>>): KeyBindings {
+  const raw: Record<string, Record<string, unknown>> = {}
+  for (const set of SETS) {
+    raw[set] = {}
+    for (const action of actionsOf(set)) raw[set][action.id] = decodeKeys(values[`${set}.${action.id}`])
+  }
+  return normalizeBindings(raw)
+}
+
+/** Bindings as the settings store's values. */
+export function bindingsPatch(bindings: KeyBindings): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const set of SETS) {
+    const keys = bindings[set] as Record<string, string[]>
+    for (const action of actionsOf(set)) out[`${set}.${action.id}`] = encodeKeys(keys[action.id] ?? [])
+  }
+  return out
+}
+
+/** One action of one set. */
+export interface KeyOwner {
+  set: KeySetName
+  action: string
+}
+
+/** A key that two actions listening at the same time both claim. */
+export interface KeyConflict {
+  code: string
+  owners: KeyOwner[]
+}
+
+/**
+ * Which sets listen at the same time: the shared set with the common keys,
+ * and both free-for-all halves with them (two people, one keyboard).
+ */
+export const LIVE_TOGETHER: readonly (readonly KeySetName[])[] = [
+  ['shared', 'common'],
+  ['left', 'right', 'common'],
+]
+
+/** Every key that one press would send to two actions at once. */
+export function findConflicts(bindings: KeyBindings): KeyConflict[] {
+  const out: KeyConflict[] = []
+  const seen = new Set<string>()
+  for (const group of LIVE_TOGETHER) {
+    const byCode = new Map<string, KeyOwner[]>()
+    for (const set of group) {
+      const keys = bindings[set] as Record<string, string[]>
+      for (const action of actionsOf(set)) {
+        for (const code of keys[action.id] ?? []) {
+          const owners = byCode.get(code) ?? []
+          owners.push({ set, action: action.id })
+          byCode.set(code, owners)
+        }
+      }
+    }
+    for (const [code, owners] of byCode) {
+      if (owners.length < 2) continue
+      const signature = `${code}|${owners.map((o) => `${o.set}.${o.action}`).join(',')}`
+      if (seen.has(signature)) continue
+      seen.add(signature)
+      out.push({ code, owners })
+    }
+  }
+  return out
+}
+
+const KEY_NAMES: Record<string, string> = {
+  ArrowLeft: '←',
+  ArrowRight: '→',
+  ArrowUp: '↑',
+  ArrowDown: '↓',
+  Space: 'Space',
+  Enter: 'Enter',
+  NumpadEnter: 'Num Enter',
+  Backspace: 'Backspace',
+  Tab: 'Tab',
+  Escape: 'Esc',
+  ShiftLeft: 'L-Shift',
+  ShiftRight: 'R-Shift',
+  Backquote: '`',
+  Minus: '−',
+  Equal: '+',
+  BracketLeft: '[',
+  BracketRight: ']',
+  Backslash: '\\',
+  IntlBackslash: '\\',
+  Semicolon: ';',
+  Quote: "'",
+  Comma: ',',
+  Period: '.',
+  Slash: '/',
+  NumpadAdd: 'Num +',
+  NumpadSubtract: 'Num −',
+  NumpadMultiply: 'Num *',
+  NumpadDivide: 'Num /',
+  NumpadDecimal: 'Num .',
+  NumpadEqual: 'Num =',
+  Insert: 'Ins',
+  Delete: 'Del',
+  Home: 'Home',
+  End: 'End',
+  PageUp: 'PgUp',
+  PageDown: 'PgDn',
+}
+
+/** A key as people name it: KeyA is A, ArrowLeft ←, Numpad1 Num 1, ShiftRight R-Shift. */
+export function keyLabel(code: string): string {
+  const named = KEY_NAMES[code]
+  if (named) return named
+  let m = /^Key([A-Z])$/.exec(code)
+  if (m) return m[1]!
+  m = /^Digit(\d)$/.exec(code)
+  if (m) return m[1]!
+  m = /^Numpad(\d)$/.exec(code)
+  if (m) return `Num ${m[1]}`
+  return code
+}
+
+// -- the controls -------------------------------------------------------------
+
 export interface ControlsOptions {
   /** Where to listen. The window, normally: keys work wherever focus is. */
   target: EventTarget
   /** True while the keyboard belongs to the match rather than to the page. */
   live(): boolean
+  /** The keys to start with. Default: DEFAULT_BINDINGS. */
+  bindings?: KeyBindings
   /**
    * The selection a player's weapon keys step from, or null when there is no
    * match. `player` is 0 in the shared layout, and 0 or 1 (left, right) split.
@@ -60,6 +425,8 @@ export interface ControlsOptions {
 export interface GameControls {
   /** Which keys play: one set, or one set per player. Forgets every held key. */
   layout: Layout
+  /** Which key is which action. Setting it rebuilds the listener and forgets every held key. */
+  bindings: KeyBindings
   /**
    * One tick's input, packed: index 0 in the shared layout, one per player
    * split. Call once per tick: it consumes the latches. The array is reused.
@@ -68,88 +435,6 @@ export interface GameControls {
   /** Forget every held key and pending press: a match starts, an overlay opens. */
   release(): void
   destroy(): void
-}
-
-/** The actions a tick reads as held. */
-const HELD = ['left', 'right', 'up', 'down', 'jump', 'flip', 'fire'] as const
-type Held = (typeof HELD)[number]
-
-/** One player's keys. A weapon list is indexed by weapon id. */
-interface PlayerKeys {
-  held: Record<Held, string[]>
-  switchMole: string[]
-  prevWeapon: string[]
-  nextWeapon: string[]
-  weapons: string[][]
-}
-
-const digit = (n: number): string => `Digit${n}`
-const numpad = (n: number): string => `Numpad${n}`
-
-/** Turns at one keyboard, and every online match: either hand works. */
-const SHARED: PlayerKeys = {
-  held: {
-    left: ['ArrowLeft', 'KeyA'],
-    right: ['ArrowRight', 'KeyD'],
-    up: ['ArrowUp', 'KeyW'],
-    down: ['ArrowDown', 'KeyS'],
-    jump: ['Enter', 'NumpadEnter'],
-    flip: ['Backspace'],
-    fire: ['Space'],
-  },
-  switchMole: ['Tab'],
-  prevWeapon: ['KeyQ'],
-  nextWeapon: ['KeyE'],
-  weapons: WEAPONS.map((weapon) => [digit(weapon.id + 1), numpad(weapon.id + 1)]),
-}
-
-/**
- * Free-for-all at one keyboard. Nothing on either side needs Ctrl or Alt: a
- * held Ctrl plus the other player's W would close the tab, and no page can
- * stop that.
- */
-const LEFT: PlayerKeys = {
-  held: {
-    left: ['KeyA'],
-    right: ['KeyD'],
-    up: ['KeyW'],
-    down: ['KeyS'],
-    jump: ['KeyF'],
-    flip: ['KeyR'],
-    fire: ['Space'],
-  },
-  switchMole: ['Tab'],
-  prevWeapon: ['KeyQ'],
-  nextWeapon: ['KeyE'],
-  weapons: WEAPONS.map((weapon) => [digit(weapon.id + 1)]),
-}
-
-const RIGHT: PlayerKeys = {
-  held: {
-    left: ['ArrowLeft'],
-    right: ['ArrowRight'],
-    up: ['ArrowUp'],
-    down: ['ArrowDown'],
-    jump: ['ShiftRight'],
-    flip: ['Slash'],
-    fire: ['Enter', 'NumpadEnter'],
-  },
-  switchMole: ['Period'],
-  prevWeapon: [],
-  nextWeapon: ['Comma'],
-  weapons: WEAPONS.map((weapon) => [numpad(weapon.id + 1)]),
-}
-
-/** Keys that are not anybody's game input, the same in both layouts. */
-const COMMON: Record<string, string[]> = {
-  mute: ['KeyM'],
-  pause: ['Escape'],
-  // F3's default is the browser's find-next, which is exactly what should
-  // not open over a match.
-  netStats: ['F3', 'Backquote'],
-  zoomIn: ['Equal', 'NumpadAdd'],
-  zoomOut: ['Minus', 'NumpadSubtract'],
-  zoomReset: ['Digit0', 'Numpad0'],
 }
 
 /** The text-entry test createInput uses by default, kept for while a match is live. */
@@ -168,22 +453,29 @@ interface Latches {
 
 export function createControls(options: ControlsOptions): GameControls {
   let layout: Layout = 'shared'
-  let players: readonly PlayerKeys[] = [SHARED]
+  let bindings: KeyBindings = copyBindings(options.bindings ?? DEFAULT_BINDINGS)
+  let players: readonly PlayerKeys[] = playersFor(layout)
   let latches: Latches[] = []
   let keys = build()
   const out: Input[] = [0]
 
+  function playersFor(next: Layout): readonly PlayerKeys[] {
+    return next === 'split' ? [bindings.left, bindings.right] : [bindings.shared]
+  }
+
+  function rebuild(): void {
+    keys.destroy()
+    players = playersFor(layout)
+    keys = build()
+    out.length = players.length
+    out.fill(0)
+  }
+
   function build(): ReturnType<typeof createInput> {
     const actions: Record<string, ActionSpec> = {}
-    for (const [name, list] of Object.entries(COMMON)) actions[name] = { keys: list }
+    for (const [name, list] of Object.entries(bindings.common)) actions[name] = { keys: list }
     players.forEach((player, p) => {
-      for (const name of HELD) actions[`${p}.${name}`] = { keys: player.held[name] }
-      actions[`${p}.switch`] = { keys: player.switchMole }
-      if (player.prevWeapon.length > 0) actions[`${p}.prev`] = { keys: player.prevWeapon }
-      if (player.nextWeapon.length > 0) actions[`${p}.next`] = { keys: player.nextWeapon }
-      player.weapons.forEach((list, id) => {
-        if (list.length > 0) actions[`${p}.weapon${id}`] = { keys: list }
-      })
+      for (const action of PLAYER_ACTIONS) actions[`${p}.${action.id}`] = { keys: player[action.id] ?? [] }
     })
 
     const input = createInput({
@@ -195,21 +487,19 @@ export function createControls(options: ControlsOptions): GameControls {
     })
 
     latches = players.map(() => ({ tapped: new Set<Held>(), weapon: -1, switchMole: false }))
-    players.forEach((player, p) => {
+    players.forEach((_, p) => {
       const latch = latches[p]!
       for (const name of HELD) input.onPress(`${p}.${name}`, () => latch.tapped.add(name))
-      input.onPress(`${p}.switch`, () => {
+      input.onPress(`${p}.switchMole`, () => {
         latch.switchMole = true
       })
-      player.weapons.forEach((list, id) => {
-        if (list.length > 0) {
-          input.onPress(`${p}.weapon${id}`, () => {
-            latch.weapon = id
-          })
-        }
-      })
-      if (player.prevWeapon.length > 0) input.onPress(`${p}.prev`, () => cycle(p, -1))
-      if (player.nextWeapon.length > 0) input.onPress(`${p}.next`, () => cycle(p, 1))
+      for (const weapon of WEAPONS) {
+        input.onPress(`${p}.${weaponAction(weapon.id)}`, () => {
+          latch.weapon = weapon.id
+        })
+      }
+      input.onPress(`${p}.prevWeapon`, () => cycle(p, -1))
+      input.onPress(`${p}.nextWeapon`, () => cycle(p, 1))
     })
 
     // Not game input: these act at once, on the keydown, and never reach a tick.
@@ -249,12 +539,16 @@ export function createControls(options: ControlsOptions): GameControls {
     },
     set layout(next: Layout) {
       if (next === layout) return
-      keys.destroy()
       layout = next
-      players = next === 'split' ? [LEFT, RIGHT] : [SHARED]
-      keys = build()
-      out.length = players.length
-      out.fill(0)
+      rebuild()
+    },
+
+    get bindings() {
+      return bindings
+    },
+    set bindings(next: KeyBindings) {
+      bindings = copyBindings(next)
+      rebuild()
     },
 
     sample(): readonly Input[] {

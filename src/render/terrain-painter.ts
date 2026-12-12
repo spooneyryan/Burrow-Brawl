@@ -18,6 +18,11 @@
 //          every cave, which striped the ground with light and dark columns.
 //   lut    shade x tone -> one packed RGBA word.
 //
+// The ground may be any shape at all: players paint their own. Past every
+// edge of the world counts as earth, so earth touching the top row reads as
+// soil running on up out of view rather than as a strip of turf along the
+// ceiling, and earth at the sides and bottom gets no rim against the edge.
+//
 // So the inner loop is a byte compare, a counter, at most six neighbour reads
 // and one table lookup: no canvas call per pixel and no allocation per paint.
 // The pixel half below takes typed arrays only, so it runs (and is timed) in
@@ -83,6 +88,8 @@ const ROWS = RIM2_ROW + 1
 const SHADE_FROM_Y = 330
 
 const TONES = 16
+/** The run a column starts with: deep enough to be soil, so the top edge is not turf. */
+const ABOVE_RUN = TOPSOIL_RUN + 1
 
 export interface TerrainTexture {
   /** Per pixel: stratum band * 4 + speckle. Fixed for the life of the renderer. */
@@ -173,7 +180,8 @@ export function paintTerrainPixels(terrain: Uint8Array, out: Uint32Array, textur
   const { tone, lut, soilBase, run } = texture
   const W = WORLD_W
   const H = WORLD_H
-  run.fill(0)
+  // Above the world counts as earth: a column that starts in earth starts deep.
+  run.fill(ABOVE_RUN)
   let i = 0
   for (let y = 0; y < H; y += 1) {
     // Offsets to the rows below. Off the bottom of the world counts as earth,

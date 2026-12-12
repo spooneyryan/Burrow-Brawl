@@ -11,44 +11,12 @@ lives in `src/sim`. It has to stay deterministic and must bump `RULES_VERSION`
 sees or presses (key bindings, the camera) stays outside the simulation and
 needs no bump.
 
-## Play
-
-2. **User-defined teams.** Players choose team names, colours and mole names,
-   and possibly more than two teams. Team names and colours already come
-   from `src/theme.ts`.
-
-## View and controls
-
-4. **Change controls.** Let players rebind the keys and save their choices.
-   Only the keys change; the packed input the simulation reads does not.
-   The bindings live in `src/controls.ts`, as three key sets: `SHARED`
-   (taking turns, and online) and `LEFT` and `RIGHT` (free-for-all on one
-   keyboard).
-
 ## Making things
 
 7. **User-created symbols and avatars.** A sprite editor for team emblems or
-   mole avatars.
-
-8. **User-painted land.** Let players paint their own hill instead of, or on
-   top of, the generated one. Open question: raster, vector, or both?
-   - The terrain is already a bitmap (`Uint8Array`, one byte per pixel), so
-     raster painting fits it directly. Vector shapes would be drawn into that
-     bitmap.
-   - Online, a painted map has to reach the other player before the match
-     starts, because today both sides grow the map from a shared seed.
-
-## Weapon ideas
-
-- **A. Slow, long-acting digger.** It slowly tunnels in the direction it is
-  aimed and acts over several turns. When it breaks through into open air, it
-  explodes, starts a fire or does something similar. In free-for-all,
-  "several turns" becomes a number of seconds. It could be:
-  - acid that eats through the earth; or
-  - a small critter that slowly digs where it was pointed.
-- **B. Steel shield.** Cuts all direct damage to 15% of what it would
-  otherwise be. Still to decide: how long it lasts, whether it also stops fall
-  and drowning damage, and how many each team gets.
+   mole avatars. GameBase has pixel, image and vector sprite editors
+   (`studio.sprites` in `AGENTS.md`) to start from. Online, the pictures
+   would have to travel in the payload with the teams (`src/setup.ts`).
 
 ## Built
 
@@ -66,3 +34,28 @@ Moved out of the list above when they were done.
   camera follows the shot or your mole until you pan.
 - **5. Fullscreen** (2026-12-12). F11 or the corner button.
 - **6. FPS counter** (2026-12-12). F2, remembered between visits.
+- **2. User-defined teams** (2026-12-12). Two to four teams (`Rules.teams`),
+  each with a name, a colour and six mole names, chosen under Settings,
+  Teams. They travel with an online match in the payload. Online the two
+  players share the teams out, host first: 1 and 3 against 2 and 4.
+  Free-for-all stays at two teams, one per pair of hands.
+- **4. Change controls** (2026-12-12). Settings, Controls: every key of every
+  key set can be rebound, and the choice is kept.
+- **8. User-painted land** (2026-12-12). Both raster and vector: brushes and
+  a fill paint the bitmap, and lines, rectangles and ellipses are drawn into
+  it. Start from a grown hill, blank or flat ground; mirror for a fair map.
+  Online the painted map travels in the payload as run-length text
+  (`encodeLand`).
+- **A. The digger** (2026-12-12). Set off along the aim, it drops until it
+  meets earth, then tunnels in a straight line and goes off when it breaks
+  out into open air, reaches a mole or has gone its range. Taking turns it
+  tunnels a stretch each turn and lies still in between; in free-for-all it
+  never stops. Two per team by default.
+- **B. Steel shield** (2026-12-12). Cuts blast and shot damage to 15% for
+  three of its team's turns (30 s in free-for-all), the turn it goes up in
+  included. Falls and water are not stopped. One per team, and raising it
+  does not use the turn.
+- **Settings menu** (2026-12-12, asked for with the above). Controls, Teams,
+  and Advanced rules: every setting in `src/sim/rules.ts`, from the pause
+  between turns and walking speed to each weapon's rounds, damage and crater
+  size. `RULES_VERSION` 3.

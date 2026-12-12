@@ -16,15 +16,79 @@ import type { Phase } from './constants.js'
  */
 export type Input = number
 
-/** What the host chooses for a match. Travels as the session payload. */
+/**
+ * What the host chooses for a match: everything the simulation can be told.
+ * Travels inside the session payload (src/setup.ts). Every number is an
+ * integer, and each one's range, default, unit and label are in RULE_FIELDS
+ * (src/sim/rules.ts), which `normalizeRules` clamps by and the settings menu
+ * is built from. "Ticks" are 1/60 s.
+ */
 export interface Rules {
+  /** MODE_TURNS or MODE_FREE. */
+  mode: number
+  /** Teams in the match, MIN_TEAMS to MAX_TEAMS. Always 2 in free-for-all. */
+  teams: number
   crittersPerTeam: number
   /** Health each critter starts with. */
   health: number
   /** Seconds a turn lasts before it is taken away. Unused in free-for-all. */
   turnSeconds: number
-  /** MODE_TURNS or MODE_FREE. */
-  mode: number
+  /** Seconds a mole may still move after its last shot. */
+  retreatSeconds: number
+  /** Ticks everything must lie still between turns. */
+  turnPause: number
+  /** 1: getting hurt ends your turn. 0: it does not. */
+  hurtEndsTurn: number
+  /** Walking speed, pixels per second. */
+  walkSpeed: number
+  /** Percent of the normal jump's height (and the backflip's). */
+  jumpHeight: number
+  /** Percent of the normal jump's length (and the backflip's). */
+  jumpLength: number
+  /** Percent of normal gravity, for moles and everything thrown. */
+  gravity: number
+  /** Percent of normal fall damage. 0: falls never hurt. */
+  fallDamage: number
+  /** The strongest the wind can blow, either way. 0: no wind. */
+  windMax: number
+  /** Ticks of holding fire that reach full power. */
+  chargeTicks: number
+  /** Percent of the normal top throwing speed. */
+  launchPower: number
+  /** Percent of the normal knockback, for every blast and shot. */
+  knockback: number
+  /** Percent of the bang a fallen mole goes off with. 0: none at all. */
+  deathBlast: number
+  /** Shotgun shots per turn. */
+  shotgunShots: number
+  /** Ticks on a grenade's fuse. */
+  grenadeFuse: number
+  /** Ticks on a cluster grenade's fuse. */
+  clusterFuse: number
+  /** Bomblets a cluster grenade scatters. */
+  bomblets: number
+  /** A shield lasts this many of its team's turns, the one it was raised in included. */
+  shieldTurns: number
+  /** Free-for-all: seconds a shield lasts. */
+  shieldSeconds: number
+  /** Percent of blast and shot damage a shielded mole still takes. */
+  shieldPercent: number
+  /** How fast a digger tunnels, pixels per second. */
+  diggerSpeed: number
+  /** Taking turns: how far a digger tunnels each turn, in pixels. */
+  diggerPerTurn: number
+  /** How far a digger tunnels in all before it goes off where it is. */
+  diggerRange: number
+  /** Free-for-all: ticks after a weapon's last shot before it fires again. */
+  freeReload: number
+  /** Free-for-all: ticks between changes of wind. */
+  windChange: number
+  /** Per weapon id: rounds per team, -1 for no limit, 0 for none. */
+  ammo: number[]
+  /** Per weapon id: percent of its normal damage. */
+  damage: number[]
+  /** Per weapon id: percent of its normal crater size. */
+  blast: number[]
 }
 
 export interface Critter {
@@ -47,10 +111,15 @@ export interface Critter {
   facing: number
   /** Elevation of the aim in degrees, in half-degree steps: 0 level, 90 straight up. */
   aim: number
+  /**
+   * The shield. 0: none. Taking turns, the team turns it still lasts (it
+   * counts down as each of its team's turns begins); in free-for-all, ticks.
+   */
+  shield: number
 }
 
 export interface Projectile {
-  /** PROJ_ROCKET, PROJ_GRENADE, PROJ_CLUSTER or PROJ_BOMBLET. */
+  /** PROJ_ROCKET, PROJ_GRENADE, PROJ_CLUSTER, PROJ_BOMBLET or PROJ_DIGGER. */
   kind: number
   x: number
   y: number
@@ -62,6 +131,20 @@ export interface Projectile {
   age: number
   /** The team that fired it. */
   team: number
+  /**
+   * A digger's heading, a unit vector (y down); 0, 0 for every other kind.
+   * While a digger is still falling to the ground, the way it will dig.
+   */
+  dx: number
+  dy: number
+  /** A digger: pixels tunnelled so far. 0 while it is still falling. */
+  dug: number
+  /**
+   * A digger, taking turns: pixels it may still tunnel this turn. Topped up
+   * as each turn begins; at 0 it lies still and the world can settle round it.
+   * Unused (0) in free-for-all, where a digger never stops.
+   */
+  budget: number
 }
 
 /**
@@ -88,6 +171,10 @@ export type GameEvent =
   | { type: 'begin' }
   /** A team now controls this critter: Tab in free-for-all, or its last one fell. */
   | { type: 'select'; team: number; critter: number }
+  /** A shield went up (`on`) or wore off. */
+  | { type: 'shield'; critter: number; on: boolean }
+  /** A digger met the earth and began to tunnel. */
+  | { type: 'dig'; x: number; y: number }
   | { type: 'over'; winner: number }
 
 export interface State extends RandomState {
@@ -153,7 +240,7 @@ export interface State extends RandomState {
   aimHold: number[]
   /** Per team: the slot that takes that team's next turn. */
   nextSlot: number[]
-  /** Per team: last tick's input, for telling a press from a hold. */
+  /** Per SEAT (not team): last tick's input, for telling a press from a hold. */
   prevInput: Input[]
 
   /** WINNER_NONE while playing, then a team index, or WINNER_DRAW. */

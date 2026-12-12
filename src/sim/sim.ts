@@ -21,6 +21,11 @@
 //   - `+ - * /` and `Math.sqrt` otherwise, which ARE exactly specified;
 //   - critters and projectiles are walked in array order, never by key.
 //
+// THE RULES. Most numbers a match plays by are the host's choice
+// (`state.rules`, src/sim/rules.ts): walking speed, gravity, every weapon's
+// rounds and power, and so on. Those are integers, scaled here; the constants
+// in constants.ts are the shapes they scale.
+//
 // A change to anything in this folder changes the game: bump RULES_VERSION in
 // constants.ts so an old build and a new one refuse to pair.
 
@@ -33,18 +38,18 @@ import {
   AIM_SLOW_STEP,
   AIM_SLOW_TICKS,
   BOMBLET_BLAST,
-  BOMBLET_COUNT,
   BOMBLET_DAMAGE,
   BOMBLET_KNOCK,
-  CHARGE_TICKS,
   CRITTER_BOUNCE,
   CRITTER_R,
   CRITTER_SLIDE,
   DEATH_BLAST,
   DEATH_DAMAGE,
   DEATH_KNOCK,
+  DIGGER_MIN_DUG,
+  DIGGER_TOSS,
+  DIGGER_TUNNEL_R,
   FALL_DAMAGE_PER_SPEED,
-  FREE_RELOAD_TICKS,
   FALL_SAFE_SPEED,
   FLIP_VX,
   FLIP_VY,
@@ -58,7 +63,6 @@ import {
   MAX_DROP,
   MAX_FALL_SPEED,
   MODE_FREE,
-  MODE_TURNS,
   PHASE_FREE,
   PHASE_OVER,
   PHASE_RETREAT,
@@ -67,30 +71,32 @@ import {
   PROJECTILE_R,
   PROJ_BOMBLET,
   PROJ_CLUSTER,
+  PROJ_DIGGER,
   PROJ_GRENADE,
   PROJ_ROCKET,
   REST_SPEED,
-  RETREAT_TICKS,
+  SEATS,
   SETTLE_TICKS,
   SHOTGUN_COOLDOWN,
   SHOTGUN_RANGE,
-  TEAM_COUNT,
   TPS,
-  WALK_SKIP,
   WATER_Y,
   WEAPONS,
   WEAPON_CLUSTER,
+  WEAPON_DIGGER,
   WEAPON_GRENADE,
   WEAPON_ROCKET,
+  WEAPON_SHOTGUN,
   WIND_ACCEL,
-  WIND_CHANGE_TICKS,
-  WIND_MAX,
   WINNER_DRAW,
   WINNER_NONE,
+  WORLD_H,
   WORLD_W,
+  seatOf,
   type WeaponDef,
 } from './constants.js'
 import { BIT_DOWN, BIT_FIRE, BIT_FLIP, BIT_JUMP, BIT_LEFT, BIT_RIGHT, BIT_SWITCH, BIT_UP, held, weaponChoice } from './input.js'
+import { normalizeRules } from './rules.js'
 import {
   carve,
   circleRing,
@@ -128,33 +134,36 @@ export function aimVector(critter: Critter): { x: number; y: number } {
   return { x: critter.facing * AIM_COS[index]!, y: -AIM_SIN[index]! }
 }
 
-// -- rules -------------------------------------------------------------------
+// -- the rules, applied --------------------------------------------------------
 
-export const DEFAULT_RULES: Rules = { crittersPerTeam: 4, health: 100, turnSeconds: 45, mode: MODE_TURNS }
-
-function clampInt(value: unknown, lo: number, hi: number, fallback: number): number {
-  const n = typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : fallback
-  return n < lo ? lo : n > hi ? hi : n
+/** Shots one turn (or one free-for-all volley) of a weapon allows. */
+function shotsOf(rules: Rules, weapon: WeaponDef): number {
+  return weapon.id === WEAPON_SHOTGUN ? rules.shotgunShots : weapon.shots
 }
 
+const gravityOf = (rules: Rules): number => (GRAVITY * rules.gravity) / 100
+
+/** A weapon's crater radius and centre damage, scaled by the match's rules for it. */
+const craterOf = (rules: Rules, id: number, base: number): number => Math.round((base * rules.blast[id]!) / 100)
+const damageOf = (rules: Rules, id: number, base: number): number => Math.round((base * rules.damage[id]!) / 100)
+
 /**
- * Rules from anywhere — a menu, or the other player's machine — made safe.
- * The payload crosses the wire as JSON, so this is where a missing or absurd
- * value becomes a sane one, and both machines clamp it the same way.
+ * The weapon a team falls back on when its own has run out: the first that
+ * still has rounds and can be fired (a shield cannot). The rocket when none.
  */
-export function normalizeRules(value: unknown): Rules {
-  const v = (value !== null && typeof value === 'object' ? value : {}) as Partial<Record<keyof Rules, unknown>>
-  return {
-    crittersPerTeam: clampInt(v.crittersPerTeam, 1, 6, DEFAULT_RULES.crittersPerTeam),
-    health: clampInt(v.health, 10, 500, DEFAULT_RULES.health),
-    turnSeconds: clampInt(v.turnSeconds, 5, 120, DEFAULT_RULES.turnSeconds),
-    mode: clampInt(v.mode, MODE_TURNS, MODE_FREE, DEFAULT_RULES.mode),
-  }
+function fallbackWeapon(state: State, team: number): number {
+  const ammo = state.ammo[team]!
+  for (const weapon of WEAPONS) if (weapon.kind !== 'shield' && ammo[weapon.id] !== 0) return weapon.id
+  return WEAPON_ROCKET
 }
 
 // -- a new match -------------------------------------------------------------
 
-export function createSim(seed: number, rules?: Partial<Rules>): State {
+/**
+ * A fresh match. `land`, when given, is a painted map (decodeLand) used in
+ * place of growing one from the seed; it is copied, never kept.
+ */
+export function createSim(seed: number, rules?: Partial<Rules>, land?: Uint8Array | null): State {
   const state: State = {
     tick: 0,
     rngState: seed | 0,
@@ -183,18 +192,20 @@ export function createSim(seed: number, rules?: Partial<Rules>): State {
     winner: WINNER_NONE,
     events: [],
   }
-  for (let team = 0; team < TEAM_COUNT; team += 1) {
+  const teams = state.rules.teams
+  for (let team = 0; team < teams; team += 1) {
     state.selected.push(-1)
-    state.weapon.push(WEAPON_ROCKET)
-    state.ammo.push(WEAPONS.map((weapon) => weapon.ammo))
+    state.ammo.push(state.rules.ammo.slice())
+    state.weapon.push(0)
+    state.weapon[team] = fallbackWeapon(state, team)
     state.charge.push(0)
-    state.shotsLeft.push(WEAPONS[WEAPON_ROCKET]!.shots)
+    state.shotsLeft.push(shotsOf(state.rules, WEAPONS[state.weapon[team]!]!))
     state.cooldown.push(0)
     state.aimHold.push(0)
     state.nextSlot.push(0)
-    state.prevInput.push(0)
   }
-  state.terrain = generateTerrain(state)
+  for (let seat = 0; seat < SEATS; seat += 1) state.prevInput.push(0)
+  state.terrain = land && land.length === WORLD_W * WORLD_H ? land.slice() : generateTerrain(state)
   // Seeded from what was actually grown, so two machines whose generators
   // disagreed would say so at the first fingerprint rather than much later.
   state.terrainHash = terrainChecksum(state.terrain, FINGERPRINT_SEED)
@@ -202,7 +213,7 @@ export function createSim(seed: number, rules?: Partial<Rules>): State {
   if (state.rules.mode === MODE_FREE) {
     beginFree(state)
   } else {
-    state.activeTeam = nextInt(state, TEAM_COUNT)
+    state.activeTeam = nextInt(state, teams)
     beginTurn(state)
   }
   return state
@@ -210,12 +221,13 @@ export function createSim(seed: number, rules?: Partial<Rules>): State {
 
 /**
  * Stand the moles on the land: spread out, teams interleaved from left to
- * right so neither side starts with the high ground to itself.
+ * right so no side starts with the high ground to itself.
  */
 function placeCritters(state: State): void {
   const terrain = state.terrain
+  const teams = state.rules.teams
   const per = state.rules.crittersPerTeam
-  const total = per * TEAM_COUNT
+  const total = per * teams
 
   // Every place a critter could stand: its circle resting on earth, clear of
   // the water, with headroom to aim.
@@ -269,17 +281,17 @@ function placeCritters(state: State): void {
   // Left to right. (x, y) pairs are unique, so the comparator never ties.
   chosen.sort((a, b) => spotX[a]! - spotX[b]! || spotY[a]! - spotY[b]!)
 
-  const first = nextInt(state, TEAM_COUNT)
+  const first = nextInt(state, teams)
   const filled: number[] = []
-  for (let team = 0; team < TEAM_COUNT; team += 1) filled.push(0)
+  for (let team = 0; team < teams; team += 1) filled.push(0)
   const critters: Critter[] = new Array<Critter>(total)
   for (let i = 0; i < total; i += 1) {
-    const team = (i + first) % TEAM_COUNT
+    const team = (i + first) % teams
     const slot = filled[team]!
     filled[team] = slot + 1
     const spot = chosen[i]
-    // A map with nowhere to stand is not something the generator produces,
-    // but a critter must still exist: drop it from the sky and let it land.
+    // A map with nowhere to stand (a painted one can be) still needs its
+    // moles: drop them from the sky and let them land, or drown.
     const x = spot === undefined ? Math.round(100 + ((i + 0.5) * (WORLD_W - 200)) / total) : spotX[spot]!
     const y = spot === undefined ? 50 : spotY[spot]!
     const id = team * per + slot
@@ -296,6 +308,7 @@ function placeCritters(state: State): void {
       grounded: spot !== undefined,
       facing: x < WORLD_W / 2 ? 1 : -1,
       aim: 30,
+      shield: 0,
     }
   }
   state.critters = critters
@@ -307,6 +320,8 @@ function teamStands(state: State, team: number): boolean {
   for (const critter of state.critters) if (critter.team === team && critter.alive) return true
   return false
 }
+
+const newWind = (state: State): number => nextInt(state, state.rules.windMax * 2 + 1) - state.rules.windMax
 
 /** Hand control to `state.activeTeam`'s next living critter. */
 function beginTurn(state: State): void {
@@ -322,8 +337,18 @@ function beginTurn(state: State): void {
       break
     }
   }
+  // A team's shields count its own turns: one wears off as the turn begins
+  // that is one past what it was raised for.
+  for (const critter of state.critters) {
+    if (critter.team !== team || !critter.alive || critter.shield <= 0) continue
+    critter.shield -= 1
+    if (critter.shield === 0) state.events.push({ type: 'shield', critter: critter.id, on: false })
+  }
+  // Every digger gets another stretch of tunnelling.
+  for (const p of state.projectiles) if (p.kind === PROJ_DIGGER) p.budget = state.rules.diggerPerTurn
+
   state.activeCritter = chosen
-  for (let other = 0; other < TEAM_COUNT; other += 1) state.selected[other] = -1
+  for (let other = 0; other < state.rules.teams; other += 1) state.selected[other] = -1
   state.selected[team] = chosen
   state.turnNumber += 1
   state.phase = PHASE_TURN
@@ -333,9 +358,9 @@ function beginTurn(state: State): void {
   state.cooldown[team] = 0
   state.aimHold[team] = 0
   // An empty weapon cannot stay selected across turns.
-  if (state.ammo[team]![state.weapon[team]!] === 0) state.weapon[team] = WEAPON_ROCKET
-  state.shotsLeft[team] = WEAPONS[state.weapon[team]!]!.shots
-  state.wind = nextInt(state, WIND_MAX * 2 + 1) - WIND_MAX
+  if (state.ammo[team]![state.weapon[team]!] === 0) state.weapon[team] = fallbackWeapon(state, team)
+  state.shotsLeft[team] = shotsOf(state.rules, WEAPONS[state.weapon[team]!]!)
+  state.wind = newWind(state)
   state.events.push({ type: 'turn', team, critter: chosen })
 }
 
@@ -347,6 +372,14 @@ function endTurn(state: State): void {
   state.charge[state.activeTeam] = 0
   state.aimHold[state.activeTeam] = 0
 }
+
+/**
+ * Is a projectile something the turn must wait for? Everything in flight is.
+ * A digger is while it falls and while it is tunnelling its stretch; once
+ * that is done it lies still underground until the next turn, and the world
+ * can settle round it.
+ */
+const restless = (p: Projectile): boolean => p.kind !== PROJ_DIGGER || p.dug === 0 || p.budget > 0
 
 function advancePhase(state: State): void {
   if (state.phase === PHASE_FREE) {
@@ -360,7 +393,13 @@ function advancePhase(state: State): void {
   }
   if (state.phase !== PHASE_SETTLE) return
 
-  let still = state.projectiles.length === 0
+  let still = true
+  for (const p of state.projectiles) {
+    if (restless(p)) {
+      still = false
+      break
+    }
+  }
   if (still) {
     for (const critter of state.critters) {
       if (critter.alive && !critter.grounded) {
@@ -374,7 +413,7 @@ function advancePhase(state: State): void {
     return
   }
   state.settleTicks += 1
-  if (state.settleTicks < SETTLE_TICKS) return
+  if (state.settleTicks < state.rules.turnPause) return
 
   // The fallen go one at a time, each with a bang that can start the waiting
   // over — which is where chain reactions come from.
@@ -386,22 +425,22 @@ function advancePhase(state: State): void {
     }
   }
 
+  const teams = state.rules.teams
   let standing = 0
   let last = WINNER_NONE
-  for (let team = 0; team < TEAM_COUNT; team += 1) {
+  for (let team = 0; team < teams; team += 1) {
     if (teamStands(state, team)) {
       standing += 1
       last = team
     }
   }
   if (standing <= 1) {
-    state.phase = PHASE_OVER
     finish(state, standing === 1 ? last : WINNER_DRAW)
     return
   }
   let team = state.activeTeam
   do {
-    team = (team + 1) % TEAM_COUNT
+    team = (team + 1) % teams
   } while (!teamStands(state, team))
   state.activeTeam = team
   beginTurn(state)
@@ -412,16 +451,20 @@ function finish(state: State, winner: number): void {
   state.phase = PHASE_OVER
   state.winner = winner
   state.activeCritter = -1
-  for (let team = 0; team < TEAM_COUNT; team += 1) state.selected[team] = -1
+  for (let team = 0; team < state.rules.teams; team += 1) state.selected[team] = -1
   state.events.push({ type: 'over', winner })
 }
 
-/** A critter out of health goes off with its own small bang. */
+/** A critter out of health goes off with its own small bang, if the rules allow one. */
 function kill(state: State, critter: Critter): void {
   critter.alive = false
   critter.grounded = false
+  critter.shield = 0
   state.events.push({ type: 'death', critter: critter.id, x: critter.x, y: critter.y })
-  explode(state, critter.x, critter.y, DEATH_BLAST, DEATH_DAMAGE, DEATH_KNOCK)
+  const scale = state.rules.deathBlast
+  if (scale <= 0) return
+  const blast = Math.round((DEATH_BLAST * scale) / 100)
+  explode(state, critter.x, critter.y, blast, blast, Math.round((DEATH_DAMAGE * scale) / 100), (DEATH_KNOCK * scale) / 100)
 }
 
 // -- free-for-all --------------------------------------------------------------
@@ -430,8 +473,8 @@ function kill(state: State, critter: Critter): void {
 // (BIT_SWITCH) hands control to the team's next mole. What a turn did is done
 // by other means here: a reload after each weapon's last shot stands in for
 // the end of a turn, the wind changes on a timer (`turnTicks` counts down to
-// it), and the fallen die as soon as they come to rest instead of waiting for
-// the world to settle.
+// it), shields last a number of seconds, diggers never rest, and the fallen
+// die as soon as they come to rest instead of waiting for the world to settle.
 
 /**
  * The team's next living mole after `from` by slot, or `from` itself when it
@@ -463,33 +506,39 @@ function beginFree(state: State): void {
   state.phase = PHASE_FREE
   state.activeTeam = -1
   state.activeCritter = -1
-  state.turnTicks = WIND_CHANGE_TICKS
-  state.wind = nextInt(state, WIND_MAX * 2 + 1) - WIND_MAX
-  for (let team = 0; team < TEAM_COUNT; team += 1) state.selected[team] = nextMole(state, team, -1)
+  state.turnTicks = state.rules.windChange
+  state.wind = newWind(state)
+  for (let team = 0; team < state.rules.teams; team += 1) state.selected[team] = nextMole(state, team, -1)
   state.events.push({ type: 'begin' })
 }
 
 function advanceFree(state: State): void {
   state.turnTicks -= 1
   if (state.turnTicks <= 0) {
-    state.turnTicks = WIND_CHANGE_TICKS
-    state.wind = nextInt(state, WIND_MAX * 2 + 1) - WIND_MAX
+    state.turnTicks = state.rules.windChange
+    state.wind = newWind(state)
   }
 
-  // The fallen go as soon as they are on the ground. A bang can throw another
-  // mole to zero, which then goes when it lands: chains still happen.
   for (const critter of state.critters) {
+    // Shields here last a number of ticks.
+    if (critter.alive && critter.shield > 0) {
+      critter.shield -= 1
+      if (critter.shield === 0) state.events.push({ type: 'shield', critter: critter.id, on: false })
+    }
+    // The fallen go as soon as they are on the ground. A bang can throw
+    // another mole to zero, which then goes when it lands: chains still happen.
     if (critter.alive && critter.hp <= 0 && critter.grounded) kill(state, critter)
   }
 
-  for (let team = 0; team < TEAM_COUNT; team += 1) {
+  const teams = state.rules.teams
+  for (let team = 0; team < teams; team += 1) {
     const current = state.critters[state.selected[team]!]
     if (!current || !current.alive || current.hp <= 0) select(state, team, nextMole(state, team, state.selected[team]!))
   }
 
   let standing = 0
   let last = WINNER_NONE
-  for (let team = 0; team < TEAM_COUNT; team += 1) {
+  for (let team = 0; team < teams; team += 1) {
     if (teamStands(state, team)) {
       standing += 1
       last = team
@@ -500,8 +549,10 @@ function advanceFree(state: State): void {
     return
   }
   // One team left (or none): over once nothing is still flying or falling,
-  // so a last rocket in the air can still make it a draw.
-  let still = state.projectiles.length === 0
+  // so a last rocket in the air can still make it a draw. A digger already
+  // underground is not waited for: it could tunnel on for a long time.
+  let still = true
+  for (const p of state.projectiles) if (p.kind !== PROJ_DIGGER || p.dug === 0) still = false
   for (const critter of state.critters) if (critter.alive && (!critter.grounded || critter.hp <= 0)) still = false
   if (!still) {
     state.settleTicks = 0
@@ -511,14 +562,16 @@ function advanceFree(state: State): void {
   if (state.settleTicks >= SETTLE_TICKS) finish(state, standing === 1 ? last : WINNER_DRAW)
 }
 
-// -- the active critter ------------------------------------------------------
+// -- the controlled critter ----------------------------------------------------
 
 /**
  * Apply one tick of a team's input to the critter it controls: the active
- * team's taking turns, every team's in free-for-all.
+ * team's taking turns, every team's in free-for-all. `input` and `prev` are
+ * the input of the seat that plays the team.
  */
 function control(state: State, team: number, input: Input, prev: Input): void {
   const free = state.phase === PHASE_FREE
+  const rules = state.rules
   const pressed = input & ~prev
   if (free && held(pressed, BIT_SWITCH)) select(state, team, nextMole(state, team, state.selected[team]!))
 
@@ -546,11 +599,16 @@ function control(state: State, team: number, input: Input, prev: Input): void {
     const dir = (held(input, BIT_RIGHT) ? 1 : 0) - (held(input, BIT_LEFT) ? 1 : 0)
     if (dir !== 0) {
       critter.facing = dir
-      if (state.tick % WALK_SKIP !== 0) walk(state, critter, dir)
+      // `walkSpeed` pixels a second as whole pixels: this tick's share is how
+      // far the running total has got since the last one. Integers only.
+      const steps = Math.floor((state.tick * rules.walkSpeed) / TPS) - Math.floor(((state.tick - 1) * rules.walkSpeed) / TPS)
+      for (let s = 0; s < steps && critter.grounded; s += 1) walk(state, critter, dir)
     }
     if (critter.grounded) {
-      if (held(pressed, BIT_JUMP)) leap(state, critter, JUMP_VX, JUMP_VY)
-      else if (held(pressed, BIT_FLIP)) leap(state, critter, FLIP_VX, FLIP_VY)
+      const lift = Math.sqrt(rules.jumpHeight / 100)
+      const reach = rules.jumpLength / 100
+      if (held(pressed, BIT_JUMP)) leap(state, critter, JUMP_VX * reach, JUMP_VY * lift)
+      else if (held(pressed, BIT_FLIP)) leap(state, critter, FLIP_VX * reach, FLIP_VY * lift)
     }
   }
   if ((state.phase !== PHASE_TURN && !free) || !critter.grounded) return
@@ -559,27 +617,30 @@ function control(state: State, team: number, input: Input, prev: Input): void {
   // The weapon can change until it has been used: this turn, or in
   // free-for-all this volley. A free-for-all team that has emptied its weapon
   // may choose another while it reloads.
-  const unused = state.shotsLeft[team] === weapon.shots || (free && state.shotsLeft[team] === 0)
+  const unused = state.shotsLeft[team] === shotsOf(rules, weapon) || (free && state.shotsLeft[team] === 0)
   if (state.charge[team] === 0 && unused) {
     const choice = weaponChoice(input)
     if (choice >= 0 && choice < WEAPONS.length && choice !== weapon.id && state.ammo[team]![choice] !== 0) {
       state.weapon[team] = choice
       weapon = WEAPONS[choice]!
-      if (state.shotsLeft[team] !== 0) state.shotsLeft[team] = weapon.shots
+      if (state.shotsLeft[team] !== 0) state.shotsLeft[team] = shotsOf(rules, weapon)
     }
   }
   if (state.cooldown[team]! > 0 || state.shotsLeft[team]! <= 0) return
+  if (state.ammo[team]![weapon.id] === 0 && state.charge[team] === 0) return
 
   if (weapon.kind === 'launch') {
     if (state.charge[team]! > 0) {
       // Held: wind up. Released, or wound all the way: throw.
-      if (held(input, BIT_FIRE) && state.charge[team]! < CHARGE_TICKS) state.charge[team] = state.charge[team]! + 1
-      else launch(state, team, critter, weapon, state.charge[team]! / CHARGE_TICKS)
+      if (held(input, BIT_FIRE) && state.charge[team]! < rules.chargeTicks) state.charge[team] = state.charge[team]! + 1
+      else launch(state, team, critter, weapon, state.charge[team]! / rules.chargeTicks)
     } else if (held(pressed, BIT_FIRE)) {
       state.charge[team] = 1
     }
   } else if (held(pressed, BIT_FIRE)) {
-    shoot(state, team, critter, weapon)
+    if (weapon.kind === 'hitscan') shoot(state, team, critter, weapon)
+    else if (weapon.kind === 'dig') setDigger(state, team, critter, weapon)
+    else raiseShield(state, team, critter, weapon)
   }
 }
 
@@ -642,12 +703,13 @@ function fly(state: State, critter: Critter): void {
     // checks first and earth is only ever removed — but a critter stuck like
     // this could never land, and the turn would wait on it for ever. So it
     // climbs out, a pixel a tick, rather than trusting that it cannot happen.
+    // (A painted map can also put earth right where a mole was dropped.)
     critter.y -= 1
     critter.vx = 0
     critter.vy = 0
     return
   }
-  critter.vy += GRAVITY
+  critter.vy += gravityOf(state.rules)
   if (critter.vy > MAX_FALL_SPEED) critter.vy = MAX_FALL_SPEED
   const span = Math.max(Math.abs(critter.vx), Math.abs(critter.vy))
   const steps = Math.max(1, Math.ceil(span))
@@ -670,7 +732,8 @@ function fly(state: State, critter: Critter): void {
         const impact = -into
         if (impact > 2) state.events.push({ type: 'land', critter: critter.id, x: critter.x, y: critter.y })
         if (impact > FALL_SAFE_SPEED) {
-          hurt(state, critter, Math.round((impact - FALL_SAFE_SPEED) * FALL_DAMAGE_PER_SPEED))
+          // Falls are not stopped by a shield.
+          hurt(state, critter, Math.round(((impact - FALL_SAFE_SPEED) * FALL_DAMAGE_PER_SPEED * state.rules.fallDamage) / 100))
         }
       } else {
         // Scraping something the normal says it is already leaving. Bleed the
@@ -708,8 +771,13 @@ function hurt(state: State, critter: Critter, amount: number): void {
     critter.hp -= dealt
     state.events.push({ type: 'damage', critter: critter.id, amount: dealt, x: critter.x, y: critter.y })
   }
-  // Getting hurt ends your turn, whoever did it.
-  if (critter.id === state.activeCritter) endTurn(state)
+  // Getting hurt ends your turn, whoever did it, unless the rules say not.
+  if (critter.id === state.activeCritter && state.rules.hurtEndsTurn === 1) endTurn(state)
+}
+
+/** Blast or shot damage, through the critter's shield if it has one. Falls and water are not. */
+function shielded(state: State, critter: Critter, amount: number): number {
+  return critter.shield > 0 ? Math.round((amount * state.rules.shieldPercent) / 100) : amount
 }
 
 function drown(state: State, critter: Critter): void {
@@ -718,6 +786,7 @@ function drown(state: State, critter: Critter): void {
   critter.grounded = false
   critter.vx = 0
   critter.vy = 0
+  critter.shield = 0
   state.events.push({ type: 'splash', x: critter.x, y: WATER_Y })
   state.events.push({ type: 'death', critter: critter.id, x: critter.x, y: WATER_Y })
   if (critter.id === state.activeCritter) endTurn(state)
@@ -726,13 +795,24 @@ function drown(state: State, critter: Critter): void {
 // -- explosions --------------------------------------------------------------
 
 /**
- * A blast: dig the crater, then hurt and throw every critter in reach. Both
- * fall off linearly with distance, out to one and a half crater radii.
+ * A blast: dig a crater of radius `crater`, then hurt and throw every critter
+ * in reach. Both fall off linearly with distance, out to one and a half
+ * `blast` radii. The crater and the reach are separate so the rules can
+ * shrink a weapon's crater without shrinking where it hurts.
  */
-function explode(state: State, x: number, y: number, blast: number, damage: number, knock: number): void {
-  carve(state, x, y, blast)
-  state.events.push({ type: 'explosion', x, y, radius: blast })
+function explode(
+  state: State,
+  x: number,
+  y: number,
+  crater: number,
+  blast: number,
+  damage: number,
+  knock: number,
+): void {
+  if (crater > 0) carve(state, x, y, crater)
+  state.events.push({ type: 'explosion', x, y, radius: Math.max(crater, Math.round(blast / 2)) })
   const reach = blast * 1.5 + CRITTER_R
+  const throwing = (knock * state.rules.knockback) / 100
   for (const critter of state.critters) {
     if (!critter.alive) continue
     const dx = critter.x - x
@@ -740,20 +820,28 @@ function explode(state: State, x: number, y: number, blast: number, damage: numb
     const distance = Math.sqrt(dx * dx + dy * dy)
     if (distance >= reach) continue
     const strength = 1 - distance / reach
-    let ux = 0
-    let uy = -1
-    if (distance > 0.01) {
-      ux = dx / distance
-      uy = dy / distance
+    if (throwing > 0) {
+      let ux = 0
+      let uy = -1
+      if (distance > 0.01) {
+        ux = dx / distance
+        uy = dy / distance
+      }
+      const push = throwing * (0.3 + 0.7 * strength)
+      critter.vx += ux * push
+      // A little extra lift: a blast beside a standing critter should throw
+      // it, not grind it along the floor.
+      critter.vy += uy * push - 1.4 * strength * (state.rules.knockback / 100)
+      critter.grounded = false
     }
-    const push = knock * (0.3 + 0.7 * strength)
-    critter.vx += ux * push
-    // A little extra lift: a blast beside a standing critter should throw it,
-    // not grind it along the floor.
-    critter.vy += uy * push - 1.4 * strength
-    critter.grounded = false
-    hurt(state, critter, Math.max(1, Math.round(damage * strength)))
+    if (damage > 0) hurt(state, critter, shielded(state, critter, Math.max(1, Math.round(damage * strength))))
   }
+}
+
+/** A weapon's own burst, as the rules have sized it. */
+function burst(state: State, weaponId: number, x: number, y: number, baseBlast: number, baseDamage: number, knock: number): void {
+  const rules = state.rules
+  explode(state, x, y, craterOf(rules, weaponId, baseBlast), baseBlast, damageOf(rules, weaponId, baseDamage), knock)
 }
 
 // -- weapons -----------------------------------------------------------------
@@ -776,33 +864,34 @@ function spend(state: State, team: number, weapon: WeaponDef): void {
   if (state.shotsLeft[team]! > 0) return
   if (state.phase === PHASE_TURN) {
     state.phase = PHASE_RETREAT
-    state.turnTicks = RETREAT_TICKS
+    state.turnTicks = state.rules.retreatSeconds * TPS
   } else if (state.phase === PHASE_FREE) {
-    state.cooldown[team] = Math.max(state.cooldown[team]!, FREE_RELOAD_TICKS)
+    state.cooldown[team] = Math.max(state.cooldown[team]!, state.rules.freeReload)
   }
 }
 
-function launch(state: State, team: number, critter: Critter, weapon: WeaponDef, power: number): void {
-  const aim = aimVector(critter)
-  const speed = LAUNCH_MIN_SPEED + (LAUNCH_MAX_SPEED - LAUNCH_MIN_SPEED) * power
-  let x = critter.x + aim.x * (CRITTER_R + 6)
-  let y = critter.y + aim.y * (CRITTER_R + 6)
+/** Where a shot leaves the critter: ahead along its aim, or the critter itself when that is buried. */
+function muzzle(state: State, critter: Critter, aim: { x: number; y: number }, ahead: number): { x: number; y: number } {
+  const x = critter.x + aim.x * ahead
+  const y = critter.y + aim.y * ahead
   // Muzzle buried in a wall: start from the critter itself, which is known to
   // be clear. A rocket then bursts against the wall, as it should.
-  if (ringHits(state.terrain, Math.round(x), Math.round(y), PROJECTILE_RING)) {
-    x = critter.x
-    y = critter.y
-  }
-  state.projectiles.push({
-    kind: projectileKind(weapon.id),
-    x,
-    y,
-    vx: aim.x * speed,
-    vy: aim.y * speed,
-    fuse: weapon.fuse,
-    age: 0,
-    team: critter.team,
-  })
+  if (ringHits(state.terrain, Math.round(x), Math.round(y), PROJECTILE_RING)) return { x: critter.x, y: critter.y }
+  return { x, y }
+}
+
+function newProjectile(kind: number, x: number, y: number, vx: number, vy: number, fuse: number, team: number): Projectile {
+  return { kind, x, y, vx, vy, fuse, age: 0, team, dx: 0, dy: 0, dug: 0, budget: 0 }
+}
+
+function launch(state: State, team: number, critter: Critter, weapon: WeaponDef, power: number): void {
+  const rules = state.rules
+  const aim = aimVector(critter)
+  const top = (LAUNCH_MAX_SPEED * rules.launchPower) / 100
+  const speed = LAUNCH_MIN_SPEED + (top - LAUNCH_MIN_SPEED) * power
+  const { x, y } = muzzle(state, critter, aim, CRITTER_R + 6)
+  const fuse = weapon.id === WEAPON_GRENADE ? rules.grenadeFuse : weapon.id === WEAPON_CLUSTER ? rules.clusterFuse : weapon.fuse
+  state.projectiles.push(newProjectile(projectileKind(weapon.id), x, y, aim.x * speed, aim.y * speed, fuse, critter.team))
   state.events.push({ type: 'fire', weapon: weapon.id, team: critter.team, x, y })
   spend(state, team, weapon)
 }
@@ -837,13 +926,16 @@ function shoot(state: State, team: number, critter: Critter, weapon: WeaponDef):
   if (struck) {
     // A direct hit: full damage, thrown along the line of the shot, and no
     // crater — at point blank one would open under the shooter's own feet.
+    const knock = (weapon.knock * state.rules.knockback) / 100
     state.events.push({ type: 'explosion', x: x1, y: y1, radius: 8 })
-    struck.vx += aim.x * weapon.knock
-    struck.vy += aim.y * weapon.knock - 1.2
-    struck.grounded = false
-    hurt(state, struck, weapon.damage)
+    if (knock > 0) {
+      struck.vx += aim.x * knock
+      struck.vy += aim.y * knock - (1.2 * state.rules.knockback) / 100
+      struck.grounded = false
+    }
+    hurt(state, struck, shielded(state, struck, damageOf(state.rules, weapon.id, weapon.damage)))
   } else if (ground) {
-    explode(state, x1, y1, weapon.blast, weapon.damage, weapon.knock)
+    burst(state, weapon.id, x1, y1, weapon.blast, weapon.damage, weapon.knock)
   }
 }
 
@@ -858,6 +950,128 @@ function critterAt(state: State, x: number, y: number, reach: number, except: nu
   return null
 }
 
+// -- the shield ----------------------------------------------------------------
+//
+// Raised on the controlled mole: blast and shot damage to it is cut to
+// `shieldPercent`. It costs a round but no shot, so the turn goes on and the
+// team's weapon goes back to one it can fire.
+
+function raiseShield(state: State, team: number, critter: Critter, weapon: WeaponDef): void {
+  if (critter.shield > 0) return
+  critter.shield = state.phase === PHASE_FREE ? state.rules.shieldSeconds * TPS : state.rules.shieldTurns
+  const ammo = state.ammo[team]!
+  if (ammo[weapon.id]! > 0) ammo[weapon.id] = ammo[weapon.id]! - 1
+  state.events.push({ type: 'shield', critter: critter.id, on: true })
+  const next = WEAPONS[fallbackWeapon(state, team)]!
+  state.weapon[team] = next.id
+  if (state.shotsLeft[team] !== 0) state.shotsLeft[team] = shotsOf(state.rules, next)
+}
+
+// -- the digger ----------------------------------------------------------------
+//
+// Set off from the muzzle along the aim. In the air it drops until it meets
+// earth; then it tunnels in a straight line at `diggerSpeed`, leaving a
+// tunnel behind it, and goes off when it breaks out into open air (a cave, a
+// crater or the sky), reaches a mole, or has tunnelled `diggerRange`. Taking
+// turns it tunnels `diggerPerTurn` each turn and lies still in between; in
+// free-for-all it never stops.
+
+function setDigger(state: State, team: number, critter: Critter, weapon: WeaponDef): void {
+  const aim = aimVector(critter)
+  const { x, y } = muzzle(state, critter, aim, CRITTER_R + 4)
+  const p = newProjectile(PROJ_DIGGER, x, y, aim.x * DIGGER_TOSS, aim.y * DIGGER_TOSS, 0, critter.team)
+  p.dx = aim.x
+  p.dy = aim.y
+  p.budget = state.phase === PHASE_FREE ? 0 : state.rules.diggerPerTurn
+  state.projectiles.push(p)
+  state.events.push({ type: 'fire', weapon: weapon.id, team: critter.team, x, y })
+  spend(state, team, weapon)
+}
+
+/** Is the earth solid one tunnel's width ahead of a digger at (x, y)? */
+function earthAhead(state: State, x: number, y: number, dx: number, dy: number, ahead: number): boolean {
+  return solidAt(state.terrain, Math.round(x + dx * ahead), Math.round(y + dy * ahead))
+}
+
+/** One tick of a digger. False once it is spent. */
+function flyDigger(state: State, p: Projectile): boolean {
+  p.age += 1
+  const rules = state.rules
+  if (p.dug === 0) {
+    // Falling: the same pixel-at-a-time flight as anything thrown.
+    p.vy += gravityOf(rules)
+    if (p.vy > MAX_FALL_SPEED) p.vy = MAX_FALL_SPEED
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(p.vx), Math.abs(p.vy))))
+    for (let i = 0; i < steps; i += 1) {
+      const nx = p.x + p.vx / steps
+      const ny = p.y + p.vy / steps
+      if (ringHits(state.terrain, Math.round(nx), Math.round(ny), PROJECTILE_RING)) {
+        startDigging(state, p)
+        return true
+      }
+      p.x = nx
+      p.y = ny
+    }
+    if (p.y > WATER_Y) {
+      state.events.push({ type: 'splash', x: p.x, y: WATER_Y })
+      return false
+    }
+    return p.x > -300 && p.x < WORLD_W + 300
+  }
+
+  const free = state.phase === PHASE_FREE
+  if (!free && p.budget <= 0) return true
+  let move = rules.diggerSpeed / TPS
+  if (!free && move > p.budget) move = p.budget
+  const before = p.dug
+  p.x += p.dx * move
+  p.y += p.dy * move
+  p.dug += move
+  if (!free) p.budget = Math.max(0, p.budget - move)
+  // A slice of tunnel every few pixels, not every tick: each one is a write
+  // to the terrain, and under rollback the first after a snapshot copies it.
+  if (Math.floor(p.dug / 4) !== Math.floor(before / 4)) carve(state, p.x, p.y, DIGGER_TUNNEL_R)
+
+  const weapon = WEAPONS[WEAPON_DIGGER]!
+  const off = (): false => {
+    burst(state, WEAPON_DIGGER, p.x, p.y, weapon.blast, weapon.damage, weapon.knock)
+    return false
+  }
+  if (p.y >= WATER_Y) {
+    state.events.push({ type: 'splash', x: p.x, y: WATER_Y })
+    return false
+  }
+  if (p.x < 0 || p.x >= WORLD_W || p.y >= WORLD_H) return false
+  if (p.dug >= rules.diggerRange) return off()
+  if (p.dug >= DIGGER_MIN_DUG) {
+    if (critterAt(state, p.x, p.y, CRITTER_R + 2, -1)) return off()
+    // Broken out: open air ahead, past the edge of its own tunnel. Two points
+    // along the way, so a single stray pixel of air is not a breakout.
+    const edge = DIGGER_TUNNEL_R + 2
+    if (!earthAhead(state, p.x, p.y, p.dx, p.dy, edge) && !earthAhead(state, p.x, p.y, p.dx, p.dy, edge + 4)) return off()
+  }
+  return true
+}
+
+/**
+ * A falling digger has met the earth. It digs the way it was aimed if that
+ * leads into the ground; aimed up off a surface it turns its heading down
+ * instead, and failing that it goes straight down.
+ */
+function startDigging(state: State, p: Projectile): void {
+  p.vx = 0
+  p.vy = 0
+  const ahead = DIGGER_TUNNEL_R + 2
+  if (!earthAhead(state, p.x, p.y, p.dx, p.dy, ahead) && p.dy < 0) p.dy = -p.dy
+  if (!earthAhead(state, p.x, p.y, p.dx, p.dy, ahead)) {
+    p.dx = 0
+    p.dy = 1
+  }
+  p.dug = 1
+  carve(state, p.x, p.y, DIGGER_TUNNEL_R)
+  state.events.push({ type: 'dig', x: p.x, y: p.y })
+}
+
 // -- projectiles -------------------------------------------------------------
 
 function updateProjectiles(state: State): void {
@@ -868,7 +1082,8 @@ function updateProjectiles(state: State): void {
   let kept = 0
   for (let i = 0; i < count; i += 1) {
     const projectile = list[i]!
-    if (flyProjectile(state, projectile)) {
+    const alive = projectile.kind === PROJ_DIGGER ? flyDigger(state, projectile) : flyProjectile(state, projectile)
+    if (alive) {
       list[kept] = projectile
       kept += 1
     }
@@ -883,7 +1098,7 @@ function updateProjectiles(state: State): void {
 /** One tick of a projectile. False once it is spent. */
 function flyProjectile(state: State, p: Projectile): boolean {
   p.age += 1
-  p.vy += GRAVITY
+  p.vy += gravityOf(state.rules)
   if (p.vy > MAX_FALL_SPEED) p.vy = MAX_FALL_SPEED
   if (p.kind === PROJ_ROCKET) p.vx += state.wind * WIND_ACCEL
   // Rockets and bomblets burst on anything they touch; grenades bounce.
@@ -946,7 +1161,8 @@ function flyProjectile(state: State, p: Projectile): boolean {
 
 function detonate(state: State, p: Projectile, x: number, y: number): void {
   if (p.kind === PROJ_BOMBLET) {
-    explode(state, x, y, BOMBLET_BLAST, BOMBLET_DAMAGE, BOMBLET_KNOCK)
+    // Bomblets are the cluster's, and the cluster's settings size them.
+    burst(state, WEAPON_CLUSTER, x, y, BOMBLET_BLAST, BOMBLET_DAMAGE, BOMBLET_KNOCK)
     return
   }
   const weapon =
@@ -955,30 +1171,23 @@ function detonate(state: State, p: Projectile, x: number, y: number): void {
       : p.kind === PROJ_CLUSTER
         ? WEAPONS[WEAPON_CLUSTER]!
         : WEAPONS[WEAPON_ROCKET]!
-  explode(state, x, y, weapon.blast, weapon.damage, weapon.knock)
+  burst(state, weapon.id, x, y, weapon.blast, weapon.damage, weapon.knock)
   if (p.kind !== PROJ_CLUSTER) return
   // The scatter comes from the match's own generator, so both machines throw
-  // the same five bomblets the same five ways.
-  for (let i = 0; i < BOMBLET_COUNT; i += 1) {
-    state.projectiles.push({
-      kind: PROJ_BOMBLET,
-      x,
-      y: y - 3,
-      vx: (nextRandom(state) - 0.5) * 5.2,
-      vy: -(2.6 + nextRandom(state) * 3),
-      fuse: 0,
-      age: 0,
-      team: p.team,
-    })
+  // the same bomblets the same ways.
+  for (let i = 0; i < state.rules.bomblets; i += 1) {
+    state.projectiles.push(
+      newProjectile(PROJ_BOMBLET, x, y - 3, (nextRandom(state) - 0.5) * 5.2, -(2.6 + nextRandom(state) * 3), 0, p.team),
+    )
   }
 }
 
 // -- the tick ----------------------------------------------------------------
 
 /**
- * Advance exactly one tick. `inputs` is indexed by team, which is also the
- * session's seat. Taking turns only the active team's is obeyed; in
- * free-for-all, every team's.
+ * Advance exactly one tick. `inputs` is indexed by SEAT (always SEATS of
+ * them): team t is played by seat seatOf(t). Taking turns only the active
+ * team's seat is obeyed; in free-for-all, every team's.
  *
  * No time argument: a tick IS the unit of time. Reads nothing but its
  * arguments, writes nothing but `state`.
@@ -989,29 +1198,31 @@ export function step(state: State, inputs: readonly Input[]): void {
   if (state.events.length > 512) state.events.length = 0
   if (state.phase === PHASE_OVER) return
 
-  for (let team = 0; team < TEAM_COUNT; team += 1) {
-    if (state.cooldown[team]! <= 0) continue
-    state.cooldown[team] = state.cooldown[team]! - 1
-    if (state.cooldown[team] === 0 && state.shotsLeft[team]! <= 0 && state.phase === PHASE_FREE) {
+  const teams = state.rules.teams
+  for (let team = 0; team < teams; team += 1) {
+    if (state.cooldown[team]! > 0) state.cooldown[team] = state.cooldown[team]! - 1
+    if (state.phase === PHASE_FREE && state.cooldown[team] === 0 && state.shotsLeft[team]! <= 0) {
       // A free-for-all reload is done: a full volley of whatever is selected,
-      // or the rocket when that has run out.
-      if (state.ammo[team]![state.weapon[team]!] === 0) state.weapon[team] = WEAPON_ROCKET
-      state.shotsLeft[team] = WEAPONS[state.weapon[team]!]!.shots
+      // or of something that still has rounds.
+      if (state.ammo[team]![state.weapon[team]!] === 0) state.weapon[team] = fallbackWeapon(state, team)
+      state.shotsLeft[team] = shotsOf(state.rules, WEAPONS[state.weapon[team]!]!)
     }
   }
   if (state.phase === PHASE_TURN || state.phase === PHASE_RETREAT) {
     const team = state.activeTeam
-    control(state, team, (inputs[team] ?? 0) | 0, state.prevInput[team] ?? 0)
+    const seat = seatOf(team)
+    control(state, team, (inputs[seat] ?? 0) | 0, state.prevInput[seat] ?? 0)
   } else if (state.phase === PHASE_FREE) {
     // Every team at once, in team order: on the rare tick two shots land
     // together, both machines agree whose came first.
-    for (let team = 0; team < TEAM_COUNT; team += 1) {
-      control(state, team, (inputs[team] ?? 0) | 0, state.prevInput[team] ?? 0)
+    for (let team = 0; team < teams; team += 1) {
+      const seat = seatOf(team)
+      control(state, team, (inputs[seat] ?? 0) | 0, state.prevInput[seat] ?? 0)
     }
   }
-  // Every team's last input is kept, not only the active one's: a key already
+  // Every seat's last input is kept, not only the active one's: a key already
   // down when a turn begins is a hold, not a fresh press.
-  for (let team = 0; team < TEAM_COUNT; team += 1) state.prevInput[team] = (inputs[team] ?? 0) | 0
+  for (let seat = 0; seat < SEATS; seat += 1) state.prevInput[seat] = (inputs[seat] ?? 0) | 0
 
   updateCritters(state)
   updateProjectiles(state)

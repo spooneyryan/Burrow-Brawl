@@ -10,7 +10,7 @@
 // quietly play different games.
 
 /** Bump whenever the simulation's behaviour changes in any way. */
-export const RULES_VERSION = 2
+export const RULES_VERSION = 3
 
 export const TPS = 60
 
@@ -23,12 +23,23 @@ export const WATER_Y = 852
 
 // -- critters ----------------------------------------------------------------
 
-export const TEAM_COUNT = 2
+/**
+ * Input streams. A match always has two, one per player: online the two
+ * seats, at one keyboard the two halves (or, taking turns, the same keys in
+ * both). Team `t` is played by seat `t % SEATS` (`seatOf`), so with three or
+ * four teams each player has more than one.
+ */
+export const SEATS = 2
+/** Teams in a match: `Rules.teams`, between these. Free-for-all is always two. */
+export const MIN_TEAMS = 2
+export const MAX_TEAMS = 4
+/** Moles a team may field: `Rules.crittersPerTeam`, at most this. */
+export const MAX_CRITTERS_PER_TEAM = 6
+/** The seat that plays a team. */
+export const seatOf = (team: number): number => team % SEATS
 /** Collision radius of a critter. Its position is the centre of this circle. */
 export const CRITTER_R = 9
 export const GRAVITY = 0.16
-/** A critter walks one pixel on three ticks out of four: 45 px/s. */
-export const WALK_SKIP = 4
 /** How tall a ledge a walking critter steps up, and how far it steps down. */
 export const MAX_CLIMB = 5
 export const MAX_DROP = 6
@@ -58,17 +69,20 @@ export const GRENADE_SLIDE = 0.8
 
 // -- turns -------------------------------------------------------------------
 
-/** Ticks a critter may still move after its shot is away. */
-export const RETREAT_TICKS = 3 * TPS
-/** Ticks everything must lie still before the next turn begins. */
+// Many numbers below are only DEFAULTS now: a match plays by its own `Rules`
+// (src/sim/rules.ts), and where one overrides a constant here the constant
+// says so.
+
+/** Free-for-all: ticks everything must lie still before the last team standing wins. */
 export const SETTLE_TICKS = 45
+/** The default strongest wind. The match's own is `Rules.windMax`. */
 export const WIND_MAX = 10
 /** Sideways push on a rocket per point of wind, px/tick². */
 export const WIND_ACCEL = 0.0042
 
 // -- weapons -----------------------------------------------------------------
 
-/** Ticks of holding fire that reach full power. */
+/** Default ticks of holding fire that reach full power. The match's own is `Rules.chargeTicks`. */
 export const CHARGE_TICKS = 80
 export const LAUNCH_MIN_SPEED = 2.4
 export const LAUNCH_MAX_SPEED = 14
@@ -77,17 +91,23 @@ export const WEAPON_ROCKET = 0
 export const WEAPON_GRENADE = 1
 export const WEAPON_CLUSTER = 2
 export const WEAPON_SHOTGUN = 3
+export const WEAPON_DIGGER = 4
+export const WEAPON_SHIELD = 5
 
 export interface WeaponDef {
   readonly id: number
   readonly name: string
   /** One line for the weapon bar. */
   readonly blurb: string
-  /** `launch` is charged and thrown; `hitscan` fires the instant it is pressed. */
-  readonly kind: 'launch' | 'hitscan'
-  /** Rounds per team per match, or -1 for no limit. */
+  /**
+   * `launch` is charged and thrown; `hitscan` fires the instant it is pressed;
+   * `dig` sets a digger off from the muzzle the instant it is pressed;
+   * `shield` raises a shield round the mole, and costs no shot.
+   */
+  readonly kind: 'launch' | 'hitscan' | 'dig' | 'shield'
+  /** Rounds per team per match by default, or -1 for no limit. `Rules.ammo` overrides it. */
   readonly ammo: number
-  /** Shots one turn allows. */
+  /** Shots one turn allows by default. */
   readonly shots: number
   /** Crater radius. */
   readonly blast: number
@@ -160,7 +180,41 @@ export const WEAPONS: readonly WeaponDef[] = [
     windy: false,
     bounce: 0,
   },
+  {
+    id: WEAPON_DIGGER,
+    name: 'Digger',
+    blurb: 'Tunnels slowly along the aim, bursts when it breaks out',
+    kind: 'dig',
+    ammo: 2,
+    shots: 1,
+    blast: 40,
+    damage: 45,
+    knock: 5.6,
+    fuse: 0,
+    windy: false,
+    bounce: 0,
+  },
+  {
+    id: WEAPON_SHIELD,
+    name: 'Shield',
+    blurb: 'Cuts blast and shot damage to 15% for three turns',
+    kind: 'shield',
+    ammo: 1,
+    shots: 1,
+    blast: 0,
+    damage: 0,
+    knock: 0,
+    fuse: 0,
+    windy: false,
+    bounce: 0,
+  },
 ]
+
+/** The digger: how wide a tunnel it leaves, and how much earth before a breakout counts. */
+export const DIGGER_TUNNEL_R = 7
+export const DIGGER_MIN_DUG = 14
+/** A dropped digger's speed off the muzzle, when it starts in the air. */
+export const DIGGER_TOSS = 1.2
 
 /** What a cluster grenade scatters. */
 export const BOMBLET_COUNT = 5
@@ -182,6 +236,8 @@ export const PROJ_ROCKET = 0
 export const PROJ_GRENADE = 1
 export const PROJ_CLUSTER = 2
 export const PROJ_BOMBLET = 3
+/** A digger: falls until it meets earth, then tunnels along `dx, dy`. */
+export const PROJ_DIGGER = 4
 export const PROJECTILE_R = 3
 
 // -- phases ------------------------------------------------------------------
@@ -203,9 +259,9 @@ export const MODE_TURNS = 0
 /** `Rules.mode`: no turns; each team controls one mole at a time and may switch. */
 export const MODE_FREE = 1
 
-/** Free-for-all: ticks after a team's last shot of a weapon before it fires again. */
+/** Free-for-all default: ticks after a weapon's last shot before it fires again (`Rules.freeReload`). */
 export const FREE_RELOAD_TICKS = 90
-/** Free-for-all: ticks between changes of wind, since no turn changes it. */
+/** Free-for-all default: ticks between changes of wind (`Rules.windChange`). */
 export const WIND_CHANGE_TICKS = 20 * 60
 
 /** `State.winner` before the match is decided, and when nobody is left. */

@@ -21,21 +21,18 @@
 import { createCoop, type CoopLobby, type CoopSession, type DesyncReport } from '@ccllc/coop'
 import { coopUrl, mintSeed } from '@ccllc/coop/determinism'
 import type { Renderer, ViewInfo } from '../render/api.js'
+import { buildMatch, describeSetup, normalizeSetup, type MatchSetup } from '../setup.js'
 import {
-  MODE_FREE,
   RULES_VERSION,
   TPS,
-  createSim,
   drainEvents,
   fingerprint,
   isFinished,
-  normalizeRules,
   restore,
   snapshot,
   step,
   type GameEvent,
   type Input,
-  type Rules,
   type Snap,
   type State,
 } from '../sim/index.js'
@@ -51,8 +48,8 @@ export interface SessionEvents {
   /** Open games this build can join, and how many others the relay listed. */
   lobbies(joinable: readonly CoopLobby[], others: number): void
   /**
-   * A match was built: the first one, or a rematch. `sim` is already the new
-   * match by the time this is called.
+   * A match was built: the first one, or a rematch. `sim` and `setup` are
+   * already the new match's by the time this is called.
    */
   match(seat: number): void
   /** Paired with the other player; the first match is about to begin. */
@@ -78,7 +75,8 @@ export interface SessionOptions {
 
 export interface HostOptions {
   name: string
-  rules: Rules
+  /** Rules, teams and land: the joiner plays by all of it. */
+  setup: MatchSetup
   /** Keep the lobby out of the list and mint a code to read out instead. */
   private: boolean
 }
@@ -88,6 +86,8 @@ export interface OnlineSession {
   readonly coop: CoopSession
   /** The match being played, or the last one; null before the first. */
   readonly sim: State | null
+  /** What `sim` was built from, as both machines normalized it; null before the first. */
+  readonly setup: MatchSetup | null
   /** 0 when hosting, 1 when joined. Also this screen's team. */
   readonly seat: number
   readonly running: boolean
@@ -108,9 +108,6 @@ export interface OnlineSession {
   dispose(): void
 }
 
-/** Shown in the other player's lobby list beside the host's name. */
-/** What the lobby list says about a game: its mode, so a joiner knows which. */
-const levelName = (rules: Rules): string => (rules.mode === MODE_FREE ? 'Free-for-all' : 'Taking turns')
 
 /**
  * The backlog rule. A frame that comes this long after the last one means the
@@ -126,6 +123,7 @@ export function createSession(options: SessionOptions): OnlineSession {
   const { renderer, on } = options
 
   let sim: State | null = null
+  let setup: MatchSetup | null = null
   let seat = 0
   /** True from a match's start until the session ends: tells a rematch from a first match. */
   let inMatch = false
@@ -154,9 +152,10 @@ export function createSession(options: SessionOptions): OnlineSession {
 
       start: (ctx) => {
         seat = ctx.seat
-        // Both machines get the same seed and payload, and normalizeRules
+        // Both machines get the same seed and payload, and normalizeSetup
         // clamps the payload the same way on both: the same match, built twice.
-        const fresh = createSim(ctx.seed, normalizeRules(ctx.payload))
+        setup = normalizeSetup(ctx.payload)
+        const fresh = buildMatch(ctx.seed, setup)
         sim = fresh
         heard.clear()
         lastFrame = -1
@@ -239,6 +238,9 @@ export function createSession(options: SessionOptions): OnlineSession {
     get sim() {
       return sim
     },
+    get setup() {
+      return setup
+    },
     get seat() {
       return seat
     },
@@ -252,8 +254,9 @@ export function createSession(options: SessionOptions): OnlineSession {
       return coop.paused
     },
 
-    host({ name, rules, private: isPrivate }) {
-      coop.host({ name, levelName: levelName(rules), payload: rules, seed: mintSeed(), private: isPrivate })
+    host({ name, setup: chosen, private: isPrivate }) {
+      // The lobby list shows `levelName` beside the host's name.
+      coop.host({ name, levelName: describeSetup(chosen), payload: chosen, seed: mintSeed(), private: isPrivate })
     },
     list: () => coop.list(),
     join: (id) => coop.join(id),
@@ -281,6 +284,7 @@ export function createSession(options: SessionOptions): OnlineSession {
       coop.dispose()
       heard.clear()
       sim = null
+      setup = null
     },
   }
 }

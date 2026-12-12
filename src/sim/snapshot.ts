@@ -17,7 +17,8 @@
 // it digs (src/sim/terrain.ts). A crater costs one copy; a quiet tick costs
 // nothing.
 //
-// Not saved: `rules`, which never change during a match; a critter's `id`,
+// Not saved: `rules`, which never change during a match (painted land
+// included: it is the terrain the match starts from); a critter's `id`,
 // `team` and `slot`, which never change either; and `events`, which is
 // presentation — the game keeps those by tick and drops the undone ones
 // itself (src/net/session.ts).
@@ -26,10 +27,10 @@ import { FINGERPRINT_SEED, mixFloat, mixInt } from '@ccllc/coop/determinism'
 import type { Phase } from './constants.js'
 import type { State } from './types.js'
 
-/** x, y, vx, vy, hp, alive, grounded, facing, aim. */
-const CRITTER_FIELDS = 9
-/** kind, x, y, vx, vy, fuse, age, team. */
-const PROJECTILE_FIELDS = 8
+/** x, y, vx, vy, hp, alive, grounded, facing, aim, shield. */
+const CRITTER_FIELDS = 10
+/** kind, x, y, vx, vy, fuse, age, team, dx, dy, dug, budget. */
+const PROJECTILE_FIELDS = 12
 
 export interface Snap {
   tick: number
@@ -128,6 +129,7 @@ export function snapshot(state: State, reuse?: Snap): Snap {
     snap.critters[c++] = critter.grounded ? 1 : 0
     snap.critters[c++] = critter.facing
     snap.critters[c++] = critter.aim
+    snap.critters[c++] = critter.shield
   }
 
   const count = state.projectiles.length
@@ -145,6 +147,10 @@ export function snapshot(state: State, reuse?: Snap): Snap {
     snap.projectiles[p++] = projectile.fuse
     snap.projectiles[p++] = projectile.age
     snap.projectiles[p++] = projectile.team
+    snap.projectiles[p++] = projectile.dx
+    snap.projectiles[p++] = projectile.dy
+    snap.projectiles[p++] = projectile.dug
+    snap.projectiles[p++] = projectile.budget
   }
   return snap
 }
@@ -188,6 +194,7 @@ export function restore(state: State, snap: Snap): void {
     critter.grounded = snap.critters[c++] === 1
     critter.facing = snap.critters[c++]!
     critter.aim = snap.critters[c++]!
+    critter.shield = snap.critters[c++]!
   }
 
   // The list is rebuilt to the snapshot's length, which also drops anything
@@ -197,7 +204,7 @@ export function restore(state: State, snap: Snap): void {
   list.length = count
   let p = 0
   for (let i = 0; i < count; i += 1) {
-    const projectile = (list[i] ??= { kind: 0, x: 0, y: 0, vx: 0, vy: 0, fuse: 0, age: 0, team: 0 })
+    const projectile = (list[i] ??= { kind: 0, x: 0, y: 0, vx: 0, vy: 0, fuse: 0, age: 0, team: 0, dx: 0, dy: 0, dug: 0, budget: 0 })
     projectile.kind = snap.projectiles[p++]!
     projectile.x = snap.projectiles[p++]!
     projectile.y = snap.projectiles[p++]!
@@ -206,6 +213,10 @@ export function restore(state: State, snap: Snap): void {
     projectile.fuse = snap.projectiles[p++]!
     projectile.age = snap.projectiles[p++]!
     projectile.team = snap.projectiles[p++]!
+    projectile.dx = snap.projectiles[p++]!
+    projectile.dy = snap.projectiles[p++]!
+    projectile.dug = snap.projectiles[p++]!
+    projectile.budget = snap.projectiles[p++]!
   }
 }
 
@@ -247,6 +258,7 @@ export function fingerprint(state: State): number {
     h = mixInt(h, (critter.alive ? 1 : 0) | (critter.grounded ? 2 : 0))
     h = mixInt(h, critter.facing)
     h = mixFloat(h, critter.aim)
+    h = mixInt(h, critter.shield)
   }
   h = mixInt(h, state.projectiles.length)
   for (const projectile of state.projectiles) {
@@ -257,6 +269,11 @@ export function fingerprint(state: State): number {
     h = mixFloat(h, projectile.vy)
     h = mixInt(h, projectile.fuse)
     h = mixInt(h, projectile.age)
+    h = mixInt(h, projectile.team)
+    h = mixFloat(h, projectile.dx)
+    h = mixFloat(h, projectile.dy)
+    h = mixFloat(h, projectile.dug)
+    h = mixFloat(h, projectile.budget)
   }
   return h >>> 0
 }

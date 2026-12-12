@@ -1,9 +1,9 @@
 # Burrow Brawl
 
-Two burrows of moles lob rockets, grenades and worse across a landscape that
-is grown fresh for every match and blown apart one crater at a time. Take
-turns, or play a free-for-all where everybody fires at once. Last burrow with
-a mole standing wins.
+Two to four burrows of moles lob rockets, grenades and worse across a
+landscape that is grown fresh for every match, or painted by you, and blown
+apart one crater at a time. Take turns, or play a free-for-all where
+everybody fires at once. Last burrow with a mole standing wins.
 
 Two people play it on one keyboard, or on two machines online. Built on
 [GameBase](../GameBase/GameBase/AGENTS.md), linked from the clone beside this
@@ -19,8 +19,9 @@ npm install
 npm run dev
 ```
 
-Open the address Vite prints and choose **Play here** for two players on one
-keyboard. Pick the mode under **Match rules** first:
+Open the address Vite prints and choose **Play here** to play on one
+keyboard. Pick the mode, how many teams and the land under **Match rules**
+first:
 
 - **Take turns.** One mole moves at a time, and whoever's turn it is uses the
   keys below.
@@ -28,7 +29,20 @@ keyboard. Pick the mode under **Match rules** first:
   same time, and Tab hands control to your next mole. Each weapon reloads for
   a second and a half after its last shot, the wind changes every twenty
   seconds, and a mole out of health goes as soon as it lands. On one keyboard
-  the keys are split in two: see the next table.
+  the keys are split in two: see the next table. Free-for-all is always two
+  teams.
+- **Teams.** Two, three or four, taking turns in order. Name them, colour
+  them and name their moles under **Settings, Teams**.
+- **Land.** Grown from the seed, or **Painted**: **Paint…** opens a painter
+  with a brush, an eraser, lines, rectangles, ellipses and a fill, a mirror
+  for fair maps, and undo. Start from a grown hill, a blank sky or flat
+  ground.
+
+**Settings** has three pages. **Controls**: click any key to change it.
+**Teams**: names, colours, moles. **Advanced rules**: nearly every number the
+game plays by, from the pause between turns, walking speed and jump height
+to each weapon's rounds, damage and crater size. Settings are kept in the
+browser. The keys below are the defaults.
 
 | Key | Does |
 |---|---|
@@ -37,7 +51,7 @@ keyboard. Pick the mode under **Match rules** first:
 | Space | hold to wind up a throw, release to let go; press to fire the shotgun |
 | Enter | jump forward |
 | Backspace | backflip, high and backwards |
-| 1–4, Q E | choose a weapon (before you use it this turn) |
+| 1–6, Q E | choose a weapon (before you use it this turn) |
 | Tab | free-for-all: control your next mole |
 | M | mute |
 | Esc | pause |
@@ -50,7 +64,7 @@ Free-for-all on one keyboard:
 | fire (hold to wind up) | Space | Enter |
 | jump, backflip | F, R | Right Shift, / |
 | next mole | Tab | . |
-| weapon | 1–4, Q E | Numpad 1–4, , |
+| weapon | 1–6, Q E | Numpad 1–6, , |
 
 For everyone, in any mode:
 
@@ -67,10 +81,10 @@ For everyone, in any mode:
 Zoomed in, the camera follows the shot in the air or your mole, until you pan
 it yourself; it picks up again a few seconds later.
 
-Taking turns, once a shot is away you have three seconds to scramble clear; then everything
-has to lie still before the next turn. Getting hurt ends your turn. Water is
-fatal, and so is running out of health — a fallen mole goes off with a small
-bang of its own.
+Taking turns, once a shot is away you have three seconds to scramble clear;
+then everything has to lie still before the next turn. Getting hurt ends your
+turn. Water is fatal, and so is running out of health — a fallen mole goes
+off with a small bang of its own. (All of these are settings.)
 
 ### The weapons
 
@@ -80,6 +94,11 @@ bang of its own.
 | Grenade | unlimited | bounces, bursts after three seconds |
 | Cluster | 3 a match | a grenade that scatters five bomblets |
 | Shotgun | unlimited | two instant shots per turn (per reload in free-for-all), straight along the aim |
+| Digger | 2 a match | tunnels slowly along the aim, a stretch each turn, and bursts when it breaks out into open air, reaches a mole or runs out of range. In free-for-all it never stops |
+| Shield | 1 a match | cuts blast and shot damage to 15% for three of your team's turns (30 s in free-for-all). Falls and water still count. Raising it does not use your turn |
+
+Rounds, damage and crater size are per weapon under **Settings, Advanced
+rules**.
 
 ## Play online
 
@@ -100,7 +119,9 @@ npm run serve
 ```
 
 Open <http://localhost:5123> twice. In one choose **Host online game**, in
-the other **Join online game**. (`npm run dev` works too while the relay is
+the other **Join online game**. The joiner plays by the host's rules, teams
+and land. With three or four teams the host plays teams 1 and 3 and the
+joiner 2 and 4. (`npm run dev` works too while the relay is
 running: Vite passes the WebSocket through to it.)
 
 **On your home network** — the same, with the server listening beyond this
@@ -129,7 +150,9 @@ to read out; the other player types it into **Join**.
 | `src/sim/` | the simulation: terrain, moles, weapons, turns and free-for-all. Deterministic — no clock, no `Math.random`, no `Math.sin` — so both machines compute the same match from the same seed and inputs |
 | `src/render/` | everything you see and hear. Reads the simulation, never changes it |
 | `src/net/session.ts` | GameBase's co-op session with rollback: your own keys act at once, the other player's are predicted, and a wrong guess is rewound and replayed invisibly |
-| `src/main.ts`, `src/ui/`, `src/controls.ts` | the page, menus, lobby and keyboard |
+| `src/sim/rules.ts` | every setting, with its range and default; the Advanced rules page is built from it |
+| `src/setup.ts` | what one match is built from — rules, teams, land — and what travels to the other player |
+| `src/main.ts`, `src/ui/`, `src/controls.ts` | the page, menus, settings, land painter, lobby and keyboard |
 | `host/` | the relay server, compiled from the GameBase clone |
 | `tests/` | the simulation against itself, and two players over simulated bad links |
 | `demos/` | the GameBase feature demos this project started with, still runnable |

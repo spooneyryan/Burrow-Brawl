@@ -10,6 +10,8 @@ import assert from 'node:assert/strict'
 import {
   BIT_SWITCH,
   CRITTER_R,
+  DEFAULT_RULES,
+  RULE_FIELDS,
   FREE_RELOAD_TICKS,
   MODE_FREE,
   PHASE_FREE,
@@ -245,13 +247,32 @@ test('the last team standing wins', () => {
 })
 
 test('rules from the wire are clamped, not trusted', () => {
-  assert.deepEqual(normalizeRules({ crittersPerTeam: 99, health: -5, turnSeconds: 'x', mode: 7 }), {
-    crittersPerTeam: 6,
-    health: 10,
-    turnSeconds: 45,
-    mode: MODE_FREE,
+  const rules = normalizeRules({
+    crittersPerTeam: 99,
+    health: -5,
+    turnSeconds: 'x',
+    mode: 7,
+    teams: 4,
+    walkSpeed: 1e9,
+    ammo: [0, 0, 0, 0, 0, 'x'],
+    damage: 'lots',
   })
-  assert.deepEqual(normalizeRules(null), { crittersPerTeam: 4, health: 100, turnSeconds: 45, mode: 0 })
+  assert.equal(rules.crittersPerTeam, 6)
+  assert.equal(rules.health, 10)
+  assert.equal(rules.turnSeconds, DEFAULT_RULES.turnSeconds)
+  assert.equal(rules.mode, MODE_FREE)
+  assert.equal(rules.teams, 2, 'free-for-all is two teams')
+  assert.equal(rules.walkSpeed, 180)
+  // Nothing left to fire but a shield: the rocket comes back.
+  assert.deepEqual(rules.ammo, [-1, 0, 0, 0, 0, 1])
+  assert.deepEqual(rules.damage, [100, 100, 100, 100, 100, 100])
+  assert.equal(normalizeRules({ teams: 9 }).teams, 4)
+  assert.deepEqual(normalizeRules(null), DEFAULT_RULES)
+  // Every setting's default is inside its own range, and is what DEFAULT_RULES holds.
+  for (const field of RULE_FIELDS) {
+    assert.ok(field.min <= field.default && field.default <= field.max, `${field.key}: default out of range`)
+    assert.equal(DEFAULT_RULES[field.key], field.default, field.key)
+  }
 })
 
 // -- free-for-all --------------------------------------------------------------

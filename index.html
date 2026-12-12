@@ -42,7 +42,7 @@
             <p class="pitch">Two mole clans, one crumbling hill: lob rockets, grenades and worse, in turns or all at once, until only one burrow stands.</p>
             <div class="play-options">
               <button id="play-here" class="btn btn-primary btn-big" type="button">
-                <span>Play here</span><small>2 players, one keyboard</small>
+                <span>Play here</span><small>2&ndash;4 teams, one keyboard</small>
               </button>
               <button id="open-host" class="btn btn-big" type="button">
                 <span>Host online game</span><small>Wait for a friend, or invite one by code</small>
@@ -50,17 +50,31 @@
               <button id="open-join" class="btn btn-big" type="button">
                 <span>Join online game</span><small>Pick an open game, or type a code</small>
               </button>
+              <button id="open-settings" class="btn btn-big" type="button">
+                <span>Settings</span><small>Keys, teams, and every rule of the match</small>
+              </button>
             </div>
           </div>
 
           <div class="menu-side">
             <section class="panel rules" aria-labelledby="rules-title">
-              <h2 id="rules-title" class="panel-title">Match rules</h2>
+              <div class="panel-head">
+                <h2 id="rules-title" class="panel-title">Match rules</h2>
+                <button id="rules-more" class="btn btn-small btn-quiet" type="button">More rules&hellip;</button>
+              </div>
               <div class="seg" role="radiogroup" aria-labelledby="rules-mode">
                 <span id="rules-mode" class="seg-label">Mode</span>
                 <div class="seg-options">
                   <label><input type="radio" name="mode" value="0" checked /><span class="seg-pill">Take turns</span></label>
                   <label><input type="radio" name="mode" value="1" /><span class="seg-pill">Free-for-all</span></label>
+                </div>
+              </div>
+              <div class="seg seg-teams" role="radiogroup" aria-labelledby="rules-teams">
+                <span id="rules-teams" class="seg-label">Teams</span>
+                <div class="seg-options">
+                  <label><input type="radio" name="teams" value="2" checked /><span class="seg-pill">2</span></label>
+                  <label><input type="radio" name="teams" value="3" /><span class="seg-pill">3</span></label>
+                  <label><input type="radio" name="teams" value="4" /><span class="seg-pill">4</span></label>
                 </div>
               </div>
               <div class="seg" role="radiogroup" aria-labelledby="rules-moles">
@@ -91,43 +105,27 @@
                   <label><input type="radio" name="health" value="200" /><span class="seg-pill">200</span></label>
                 </div>
               </div>
-              <p class="panel-note">Free-for-all: no turns. Every mole may fire whenever it is reloaded, and <kbd>Tab</kbd> picks which of yours you control. Used by Play here and Host; joining plays by the host's rules.</p>
+              <div class="seg seg-land" role="radiogroup" aria-labelledby="rules-land">
+                <span id="rules-land" class="seg-label">Land</span>
+                <div class="seg-options">
+                  <label><input type="radio" name="land" value="seed" checked /><span class="seg-pill">Grown from the seed</span></label>
+                  <label><input type="radio" name="land" value="painted" /><span class="seg-pill">Painted</span></label>
+                </div>
+              </div>
+              <div class="land-row">
+                <canvas id="land-thumb" class="land-thumb" width="160" height="90" role="img" aria-label="The painted land" hidden></canvas>
+                <button id="land-paint" class="btn btn-small" type="button">Paint&hellip;</button>
+              </div>
+              <p class="panel-note">Free-for-all: no turns, two teams. Every mole may fire whenever it is reloaded, and the next-mole key picks which of yours you control. Used by Play here and Host; joining plays by the host's rules.</p>
             </section>
 
             <section class="panel" aria-labelledby="controls-title">
-              <h2 id="controls-title" class="panel-title">Controls</h2>
-              <dl class="legend">
-                <div><dt><kbd>&larr;</kbd><kbd>&rarr;</kbd> <kbd>A</kbd><kbd>D</kbd></dt><dd>Walk</dd></div>
-                <div><dt><kbd>&uarr;</kbd><kbd>&darr;</kbd> <kbd>W</kbd><kbd>S</kbd></dt><dd>Aim</dd></div>
-                <div><dt><kbd>Space</kbd></dt><dd>Hold to charge, release to throw</dd></div>
-                <div><dt><kbd>Enter</kbd></dt><dd>Jump</dd></div>
-                <div><dt><kbd>Backspace</kbd></dt><dd>Backflip</dd></div>
-                <div><dt><kbd>1</kbd>&ndash;<kbd>4</kbd> <kbd>Q</kbd><kbd>E</kbd></dt><dd>Pick weapon</dd></div>
-                <div><dt><kbd>M</kbd></dt><dd>Sound on/off</dd></div>
-                <div><dt><kbd>Esc</kbd></dt><dd>Pause</dd></div>
-                <div><dt><kbd>Tab</kbd></dt><dd>Next mole (free-for-all)</dd></div>
-                <div><dt>Wheel, drag <kbd>+</kbd><kbd>&minus;</kbd> <kbd>0</kbd></dt><dd>Zoom, pan, whole hill</dd></div>
-                <div><dt><kbd>F11</kbd></dt><dd>Fullscreen</dd></div>
-                <div><dt><kbd>F2</kbd></dt><dd>FPS counter</dd></div>
-                <div><dt><kbd>F3</kbd> <kbd>`</kbd></dt><dd>Net stats (online)</dd></div>
-              </dl>
-              <details class="legend-more">
-                <summary>Free-for-all on one keyboard</summary>
-                <dl class="legend legend-split">
-                  <div><dt></dt><dd class="legend-head">Left player</dd></div>
-                  <div><dt></dt><dd class="legend-head">Right player</dd></div>
-                  <div><dt><kbd>A</kbd><kbd>D</kbd> <kbd>W</kbd><kbd>S</kbd></dt><dd>Walk, aim</dd></div>
-                  <div><dt><kbd>&larr;</kbd><kbd>&rarr;</kbd> <kbd>&uarr;</kbd><kbd>&darr;</kbd></dt><dd>Walk, aim</dd></div>
-                  <div><dt><kbd>Space</kbd></dt><dd>Fire</dd></div>
-                  <div><dt><kbd>Enter</kbd></dt><dd>Fire</dd></div>
-                  <div><dt><kbd>F</kbd> <kbd>R</kbd></dt><dd>Jump, backflip</dd></div>
-                  <div><dt><kbd>R&#8209;Shift</kbd> <kbd>/</kbd></dt><dd>Jump, backflip</dd></div>
-                  <div><dt><kbd>Tab</kbd></dt><dd>Next mole</dd></div>
-                  <div><dt><kbd>.</kbd></dt><dd>Next mole</dd></div>
-                  <div><dt><kbd>1</kbd>&ndash;<kbd>4</kbd> <kbd>Q</kbd><kbd>E</kbd></dt><dd>Weapon</dd></div>
-                  <div><dt><kbd>Num 1</kbd>&ndash;<kbd>4</kbd> <kbd>,</kbd></dt><dd>Weapon</dd></div>
-                </dl>
-              </details>
+              <div class="panel-head">
+                <h2 id="controls-title" class="panel-title">Controls</h2>
+                <button id="controls-edit" class="btn btn-small btn-quiet" type="button">Change keys&hellip;</button>
+              </div>
+              <!-- Written from the live key bindings by src/ui/legend.ts. -->
+              <div id="controls-legend"></div>
             </section>
           </div>
         </div>
@@ -196,6 +194,7 @@
         <p id="pause-detail" class="dialog-detail"></p>
         <div class="actions">
           <button id="pause-resume" class="btn btn-primary" type="button">Resume</button>
+          <button id="pause-settings" class="btn" type="button">Settings</button>
           <button id="pause-leave" class="btn" type="button">Leave match</button>
         </div>
       </div>
@@ -221,6 +220,30 @@
           <button id="notice-primary" class="btn btn-primary" type="button"></button>
           <button id="notice-secondary" class="btn" type="button"></button>
         </div>
+      </div>
+    </section>
+
+    <!--
+      Settings: three tabs of one card, filled by src/ui/settings.ts and its
+      panels from the live bindings, the teams and the rule schema. Above the
+      pause card, so it can be opened from there too.
+    -->
+    <section id="settings" class="overlay overlay-dim overlay-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+      <div class="settings-card">
+        <header class="settings-head">
+          <h2 id="settings-title" class="screen-title">Settings</h2>
+          <div class="settings-tabs" role="tablist" aria-label="Settings">
+            <button id="settings-tab-controls" class="settings-tab" type="button" role="tab" aria-controls="settings-controls" aria-selected="true">Controls</button>
+            <button id="settings-tab-teams" class="settings-tab" type="button" role="tab" aria-controls="settings-teams" aria-selected="false" tabindex="-1">Teams</button>
+            <button id="settings-tab-rules" class="settings-tab" type="button" role="tab" aria-controls="settings-rules" aria-selected="false" tabindex="-1">Advanced rules</button>
+          </div>
+          <button id="settings-done" class="btn btn-primary btn-small" type="button">Done</button>
+        </header>
+        <p id="settings-note" class="settings-note" hidden></p>
+        <div id="settings-controls" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-controls" tabindex="-1"></div>
+        <div id="settings-teams" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-teams" tabindex="-1" hidden></div>
+        <div id="settings-rules" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-rules" tabindex="-1" hidden></div>
+        <p id="settings-status" class="menu-status settings-status" role="status" aria-live="polite"></p>
       </div>
     </section>
 

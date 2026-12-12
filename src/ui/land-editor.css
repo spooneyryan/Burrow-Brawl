@@ -1,0 +1,501 @@
+/*
+ * The land painter (src/ui/landEditor.ts): a full-viewport card over
+ * everything, the fullscreen corner button included. Every rule is scoped
+ * under .land-editor; the buttons borrow the game's .btn from styles.css.
+ *
+ * The palette is repeated here so the painter looks right on any page, not
+ * only under body.game, where styles.css defines it.
+ */
+
+.land-editor {
+  --soil-950: #120c08;
+  --soil-900: #1c130c;
+  --soil-800: #2d2015;
+  --soil-700: #3c2b1d;
+  --soil-650: #4a3524;
+  --soil-600: #5c432d;
+  --soil-500: #7d5d40;
+  --sand: #e9c891;
+  --cream: #f7ecdb;
+  --muted: #cbb49a;
+  --faint: #9c8468;
+  --warn: #ffcf7a;
+  --danger: #ff9a86;
+  --focus: #f9f3c8;
+  --card: linear-gradient(180deg, #34251a 0%, #271b12 100%);
+
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  padding: 12px;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(240, 128, 60, 0.1) 0%, transparent 55%),
+    rgba(18, 12, 8, 0.82);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  color: var(--cream);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  line-height: 1.4;
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.land-editor *,
+.land-editor *::before,
+.land-editor *::after {
+  box-sizing: border-box;
+}
+
+.land-editor [hidden] {
+  display: none !important;
+}
+
+.land-editor button,
+.land-editor input {
+  font: inherit;
+  color: inherit;
+}
+
+.land-editor kbd {
+  display: inline-block;
+  min-width: 1.5em;
+  padding: 0.12em 0.36em;
+  border: 1px solid var(--soil-600);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--soil-900);
+  color: var(--cream);
+  font: 700 0.7rem/1.1 ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+  text-align: center;
+}
+
+.land-editor :focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* -- the card --------------------------------------------------------------- */
+
+.land-editor .le-card {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  padding: 14px 18px 12px;
+  border: 1px solid var(--soil-600);
+  border-radius: 20px;
+  background: var(--card);
+  box-shadow: 0 26px 70px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.land-editor .le-head {
+  /* Clear of the fullscreen corner button, which sits under this overlay. */
+  padding-right: 40px;
+}
+
+.land-editor .le-eyebrow {
+  margin: 0;
+  color: var(--sand);
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.land-editor .le-title {
+  margin: 0.05rem 0 0.1rem;
+  font-size: 1.45rem;
+  font-weight: 850;
+  line-height: 1.15;
+}
+
+.land-editor .le-sub {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.land-editor .le-body {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  gap: 14px;
+  min-height: 0;
+}
+
+/* -- the tools -------------------------------------------------------------- */
+
+.land-editor .le-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow: auto;
+  padding: 2px 4px 2px 2px;
+}
+
+.land-editor .le-group {
+  display: grid;
+  gap: 6px;
+  transition: opacity 0.12s ease;
+}
+
+.land-editor .le-group.is-idle {
+  opacity: 0.55;
+}
+
+.land-editor .le-group-title {
+  margin: 0;
+  color: var(--sand);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.land-editor .le-tools {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+/* A tool: icon over name, its key as a small badge in the corner. */
+.land-editor .le-tool {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 0.45rem 0.2rem 0.35rem;
+  border: 1px solid var(--soil-600);
+  border-radius: 10px;
+  background: var(--soil-800);
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.land-editor .le-tool kbd {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  min-width: 0;
+  padding: 0.05em 0.28em;
+  border-bottom-width: 1px;
+  font-size: 0.58rem;
+  opacity: 0.8;
+}
+
+.land-editor .le-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--soil-600);
+  border-radius: 10px;
+  background: var(--soil-800);
+  color: var(--muted);
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.land-editor .le-tool:hover,
+.land-editor .le-toggle:hover {
+  border-color: var(--soil-500);
+  color: var(--cream);
+}
+
+.land-editor .le-tool[aria-pressed="true"],
+.land-editor .le-toggle[aria-pressed="true"] {
+  border-color: var(--sand);
+  background: var(--sand);
+  color: #2d2015;
+}
+
+.land-editor .le-tool svg {
+  flex: none;
+}
+
+.land-editor .le-tool-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.land-editor .le-tool[aria-pressed="true"] kbd {
+  border-color: #b8975f;
+  background: #f4dcae;
+  color: #2d2015;
+}
+
+.land-editor .le-pair {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.land-editor .le-pair .le-toggle {
+  flex: 1;
+  justify-content: center;
+}
+
+.land-editor .le-pair .btn {
+  flex: 1;
+}
+
+.land-editor .le-size {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.land-editor .le-range {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  accent-color: var(--sand);
+  cursor: pointer;
+}
+
+.land-editor .le-size-value {
+  flex: none;
+  min-width: 3.6em;
+  color: var(--cream);
+  font-size: 0.86rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.land-editor .le-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.land-editor .le-check span {
+  flex: 1;
+}
+
+.land-editor .le-check input {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+  accent-color: var(--sand);
+}
+
+.land-editor .le-starts {
+  display: grid;
+  gap: 5px;
+}
+
+.land-editor .le-starts .btn {
+  text-align: left;
+}
+
+.land-editor .le-note {
+  margin: 0;
+  color: var(--faint);
+  font-size: 0.8rem;
+}
+
+.land-editor .le-help {
+  display: grid;
+  gap: 6px;
+  margin-top: auto;
+  padding: 10px 12px;
+  border: 1px solid rgba(125, 93, 64, 0.6);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.16);
+}
+
+.land-editor .le-help-tool {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+/* -- the picture ------------------------------------------------------------ */
+
+.land-editor .le-stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid rgba(125, 93, 64, 0.55);
+  border-radius: 14px;
+  background: var(--soil-950);
+}
+
+.land-editor .le-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.land-editor .le-canvas:focus-visible {
+  outline-offset: -3px;
+}
+
+/* -- the footer ------------------------------------------------------------- */
+
+.land-editor .le-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  min-height: 2.6rem;
+  padding-top: 10px;
+  border-top: 1px solid rgba(125, 93, 64, 0.35);
+}
+
+.land-editor .le-status {
+  flex: 1;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.land-editor .le-status.is-warn {
+  color: var(--warn);
+}
+
+.land-editor .le-status.is-error {
+  color: var(--danger);
+}
+
+.land-editor .le-actions,
+.land-editor .le-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.land-editor .le-confirm-text {
+  margin: 0;
+  color: var(--warn);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+/* The game's primary button wears team 0's colour, set by main.ts; sand if it is not set. */
+.land-editor .le-actions .btn-primary {
+  border-color: var(--team-0-dark, #b8975f);
+  background: var(--team-0, var(--sand));
+  color: #2b1206;
+}
+
+.land-editor .btn.le-danger {
+  border-color: #8a3a2c;
+  background: #6b2a1f;
+}
+
+.land-editor .btn.le-danger:hover {
+  border-color: #a8493a;
+  background: #7c3226;
+}
+
+/* -- small screens ---------------------------------------------------------- */
+
+@media (max-width: 760px), (max-height: 520px) and (orientation: portrait) {
+  .land-editor {
+    padding: 6px;
+  }
+
+  .land-editor .le-card {
+    gap: 8px;
+    padding: 10px 12px 8px;
+    border-radius: 14px;
+  }
+
+  .land-editor .le-sub {
+    display: none;
+  }
+
+  .land-editor .le-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .land-editor .le-side {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px 14px;
+    max-height: 38vh;
+  }
+
+  .land-editor .le-tools {
+    grid-template-columns: repeat(6, auto);
+  }
+
+  .land-editor .le-tool {
+    padding: 0.4rem 0.55rem;
+  }
+
+  .land-editor .le-tool-name,
+  .land-editor .le-tool kbd,
+  .land-editor .le-help {
+    display: none;
+  }
+
+  .land-editor .le-starts {
+    grid-template-columns: repeat(3, auto);
+  }
+
+  .land-editor .le-foot {
+    flex-wrap: wrap;
+  }
+
+  .land-editor .le-status {
+    flex-basis: 100%;
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .land-editor {
+    padding: 4px;
+  }
+
+  .land-editor .le-card {
+    gap: 6px;
+    padding: 8px 10px 6px;
+  }
+
+  .land-editor .le-sub,
+  .land-editor .le-help,
+  .land-editor .le-eyebrow,
+  .land-editor .le-note {
+    display: none;
+  }
+
+  .land-editor .le-title {
+    font-size: 1.1rem;
+  }
+
+  .land-editor .le-body {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+
+  .land-editor .le-foot {
+    min-height: 0;
+    padding-top: 6px;
+  }
+}

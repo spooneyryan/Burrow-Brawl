@@ -1,9 +1,16 @@
-// The two teams as the player sees them: a name and a colour each.
+// The teams as the player sees them: a name, a colour and mole names each.
 //
 // Presentation only. The simulation knows a team as an index and nothing
 // more, so nothing here can change what happens in a match. It lives outside
 // src/render because the menus and overlays (DOM) wear the same colours as
 // the canvas, and one palette in two places is how they drift apart.
+//
+// The teams are chosen by the players (src/setup.ts, TeamSetup) and travel
+// with an online match, so this module holds the CURRENT match's teams:
+// `setTeams` when a match is built, and everything else reads through
+// `teamTheme` and `critterName`.
+
+import { DEFAULT_TEAMS, type TeamSetup } from './setup.js'
 
 export interface TeamTheme {
   readonly name: string
@@ -13,20 +20,37 @@ export interface TeamTheme {
   readonly dark: string
   /** A pale tint of it, for text on dark ground. */
   readonly light: string
+  /** Names by slot. */
+  readonly moles: readonly string[]
 }
 
-export const TEAMS: readonly TeamTheme[] = [
-  { name: 'Ember Burrow', color: '#f0803c', dark: '#a8481a', light: '#ffd3b0' },
-  { name: 'Tide Burrow', color: '#35b8c4', dark: '#14707c', light: '#bff1f5' },
-]
+function parse(hex: string): [number, number, number] {
+  const n = Number.parseInt(hex.slice(1), 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+}
 
-/** Names for a team's moles, by slot. Enough for the largest team the rules allow. */
-export const CRITTER_NAMES: readonly (readonly string[])[] = [
-  ['Cinder', 'Russet', 'Bramble', 'Hazel', 'Pippin', 'Sorrel'],
-  ['Marlow', 'Fennel', 'Juniper', 'Wren', 'Tansy', 'Quill'],
-]
+const toHex = (rgb: readonly number[]): string =>
+  `#${rgb.map((c) => Math.max(0, Math.min(255, Math.round(c))).toString(16).padStart(2, '0')).join('')}`
 
-export const teamTheme = (team: number): TeamTheme => TEAMS[team] ?? TEAMS[0]!
+/** Toward black by `amount` (0 to 1). */
+const shade = (hex: string, amount: number): string => toHex(parse(hex).map((c) => c * (1 - amount)))
+/** Toward white by `amount` (0 to 1). */
+const tint = (hex: string, amount: number): string => toHex(parse(hex).map((c) => c + (255 - c) * amount))
 
-export const critterName = (team: number, slot: number): string =>
-  CRITTER_NAMES[team]?.[slot] ?? `Mole ${slot + 1}`
+export function themeOf(team: TeamSetup): TeamTheme {
+  return { name: team.name, color: team.color, dark: shade(team.color, 0.32), light: tint(team.color, 0.62), moles: team.moles }
+}
+
+let themes: TeamTheme[] = DEFAULT_TEAMS.map(themeOf)
+
+/** The current match's teams. Call when a match is built, before it is drawn. */
+export function setTeams(teams: readonly TeamSetup[]): void {
+  themes = DEFAULT_TEAMS.map((fallback, index) => themeOf(teams[index] ?? fallback))
+}
+
+/** Every team slot (MAX_TEAMS), the current match's first. */
+export const teamThemes = (): readonly TeamTheme[] => themes
+
+export const teamTheme = (team: number): TeamTheme => themes[team] ?? themes[0]!
+
+export const critterName = (team: number, slot: number): string => teamTheme(team).moles[slot] ?? `Mole ${slot + 1}`

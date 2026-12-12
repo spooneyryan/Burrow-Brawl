@@ -81,6 +81,31 @@ const DUST: BurstDefinition = normalizeBurst({
   ],
 })
 
+/** Where a digger bites into the earth: a gout of dirt and a few clods. */
+const DIG_PUFF: BurstDefinition = normalizeBurst({
+  id: 'burrow-dig',
+  name: 'Dig',
+  seed: 29,
+  reach: 40,
+  shake: 0,
+  layers: [
+    { kind: 'smoke', count: 9, speed: 52, speedVary: 0.5, angle: -1.5708, spread: 3.4, gravity: -8, drag: 2.2, life: 0.6, lifeVary: 0.3, size: 3.4, sizeEnd: 9, colorFrom: '#b0916c', colorTo: '#6e5a46' },
+    { kind: 'shard', count: 9, speed: 150, speedVary: 0.5, angle: -1.5708, spread: 2.6, gravity: 520, drag: 0.6, life: 0.6, size: 2.6, sizeEnd: 1.8, spin: 9, colorFrom: '#8f6442', colorTo: '#4a3424' },
+  ],
+})
+
+/** A shield bubble bursting: pale sparkles flung outward. */
+const SHIELD_POP: BurstDefinition = normalizeBurst({
+  id: 'burrow-shield-pop',
+  name: 'Shield pop',
+  seed: 31,
+  reach: 44,
+  shake: 0,
+  layers: [
+    { kind: 'spark', count: 16, speed: 120, speedVary: 0.4, gravity: 60, drag: 2.4, life: 0.5, lifeVary: 0.3, size: 2.2, sizeEnd: 0.4, colorFrom: '#ffffff', colorTo: '#9fd8ee' },
+  ],
+})
+
 /** The flash at a shotgun's muzzle. */
 const MUZZLE: BurstDefinition = normalizeBurst({
   id: 'burrow-muzzle',
@@ -158,6 +183,13 @@ const PUFFS = 220
 const PUFF_LIFE = 1.1
 const PUFF_EVERY = 0.022
 
+// Specks of dirt thrown back by a tunnelling digger: another ring buffer.
+const SPECKS = 160
+const SPECK_LIFE = 0.55
+const SPECK_EVERY = 0.03
+/** Light and dark, so the specks read over soil and sky alike. */
+const SPECK_COLOURS: readonly string[] = ['#e6cfa6', '#c49a68', '#5a3d26']
+
 export interface Effects {
   /** Seconds of drawn time since the renderer started. Everything ages on this. */
   readonly clock: number
@@ -174,6 +206,12 @@ export interface Effects {
   banner(text: string, color: string, dark: string): void
   /** A rocket is at (x, y): leave smoke behind it, at a steady rate. */
   trail(index: number, x: number, y: number): void
+  /** A digger met the earth at (x, y). */
+  dig(x: number, y: number): void
+  /** A digger at (x, y) is tunnelling along (dx, dy): throw specks back past it, at a steady rate. */
+  grit(index: number, x: number, y: number, dx: number, dy: number): void
+  /** A shield bubble burst at (x, y). */
+  shieldPop(x: number, y: number): void
   /** Smoke trails, behind the critters. */
   drawBehind(ctx: CanvasRenderingContext2D): void
   /** Bursts and tracers, in front of the water. */
@@ -200,6 +238,15 @@ export function createEffects(options: { calm: boolean }): Effects {
   let puffNext = 0
   /** When each rocket slot last left a puff. Indexed by its place in the list. */
   const trailAt = new Float64Array(8).fill(-Infinity)
+
+  const speckX = new Float32Array(SPECKS)
+  const speckY = new Float32Array(SPECKS)
+  const speckVx = new Float32Array(SPECKS)
+  const speckVy = new Float32Array(SPECKS)
+  const speckBorn = new Float64Array(SPECKS).fill(-Infinity)
+  const speckTone = new Uint8Array(SPECKS)
+  let speckNext = 0
+  const gritAt = new Float64Array(8).fill(-Infinity)
 
   function addBurst(definition: BurstDefinition, x: number, y: number, scale: number, squash = 1): void {
     if (bursts.length >= MAX_BURSTS) bursts.shift()
@@ -285,6 +332,34 @@ export function createEffects(options: { calm: boolean }): Effects {
       addPuff(x + (Math.random() - 0.5) * 2, y + (Math.random() - 0.5) * 2, 2.2 + Math.random() * 1.6)
     },
 
+    dig(x, y) {
+      addBurst(DIG_PUFF, x, y, 1)
+    },
+
+    grit(index, x, y, dx, dy) {
+      if (index >= gritAt.length) return
+      if (clock - gritAt[index]! < SPECK_EVERY) return
+      gritAt[index] = clock
+      for (let k = 0; k < 3; k += 1) {
+        // Back along the tunnel and outward, with some scatter.
+        const spread = (Math.random() - 0.5) * 2.2
+        const speed = 30 + Math.random() * 45
+        const bx = -dx * Math.cos(spread) + dy * Math.sin(spread)
+        const by = -dy * Math.cos(spread) - dx * Math.sin(spread)
+        speckX[speckNext] = x + dx * 6
+        speckY[speckNext] = y + dy * 6
+        speckVx[speckNext] = bx * speed
+        speckVy[speckNext] = by * speed - 25
+        speckBorn[speckNext] = clock
+        speckTone[speckNext] = Math.floor(Math.random() * SPECK_COLOURS.length)
+        speckNext = (speckNext + 1) % SPECKS
+      }
+    },
+
+    shieldPop(x, y) {
+      addBurst(SHIELD_POP, x, y, 1)
+    },
+
     drawBehind(ctx) {
       ctx.fillStyle = '#d9d5cf'
       for (let i = 0; i < PUFFS; i += 1) {
@@ -300,6 +375,18 @@ export function createEffects(options: { calm: boolean }): Effects {
     },
 
     drawFront(ctx) {
+      // Dirt specks: drawn where they are, worked out from their age.
+      for (let i = 0; i < SPECKS; i += 1) {
+        const age = clock - speckBorn[i]!
+        if (age >= SPECK_LIFE || age < 0) continue
+        const t = age / SPECK_LIFE
+        ctx.globalAlpha = 1 - t * t
+        ctx.fillStyle = SPECK_COLOURS[speckTone[i]!]!
+        const sx = speckX[i]! + speckVx[i]! * age
+        const sy = speckY[i]! + speckVy[i]! * age + 180 * age * age
+        ctx.fillRect(sx - 1.4, sy - 1.4, 2.8, 2.8)
+      }
+      ctx.globalAlpha = 1
       for (const burst of bursts) {
         ctx.save()
         ctx.translate(burst.x, burst.y)
@@ -384,6 +471,8 @@ export function createEffects(options: { calm: boolean }): Effects {
       shake = 0
       puffBorn.fill(-Infinity)
       trailAt.fill(-Infinity)
+      speckBorn.fill(-Infinity)
+      gritAt.fill(-Infinity)
     },
   }
 }

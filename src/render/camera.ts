@@ -19,7 +19,7 @@
 // Presentation only, like the rest of this folder: it reads the state and the
 // wall clock and writes nothing back. Nothing here allocates per frame.
 
-import { PHASE_FREE, TEAM_COUNT, WORLD_H, WORLD_W, type State } from '../sim/index.js'
+import { MODE_FREE, PHASE_FREE, PROJ_DIGGER, WORLD_H, WORLD_W, seatOf, type Projectile, type State } from '../sim/index.js'
 import type { CameraControl, ViewInfo } from './api.js'
 
 export const MIN_ZOOM = 1
@@ -42,6 +42,11 @@ const DEAD_ZONE_SHOT = 0.12
 const SHOT_LEAD_TICKS = 9
 /** Seconds the view lingers where the last projectile ended before going back to the mole. */
 const SHOT_LINGER = 1.1
+/**
+ * Seconds the view stays on a digger that is tunnelling before it goes back
+ * to the mole in control: a digger is slow, and the player has a turn to play.
+ */
+const DIGGER_WATCH = 1.6
 
 const HALF_W = WORLD_W / 2
 const HALF_H = WORLD_H / 2
@@ -127,17 +132,79 @@ export function createCamera(toDesign: (clientX: number, clientY: number, out: D
   let fy = 0
   let rate = 0
   let deadZone = 0
-  function followTarget(state: State, view: ViewInfo): boolean {
-    // The newest thing in flight, a little ahead of where it is.
+  // How long the view has been watching a tunnelling digger without a break.
+  let diggerWatched = 0
+
+  /**
+   * The projectile worth following, newest first, or -1. A digger lying still
+   * underground (taking turns, out of budget) is never worth it; one that is
+   * tunnelling is, unless `skipDigging`.
+   */
+  function pickProjectile(state: State, skipDigging: boolean): number {
     const list = state.projectiles
-    if (list.length > 0) {
-      const p = list[list.length - 1]!
+    for (let i = list.length - 1; i >= 0; i -= 1) {
+      const p = list[i]!
+      if (p.kind !== PROJ_DIGGER || p.dug <= 0) return i
+      if (diggerResting(state, p)) continue
+      if (!skipDigging) return i
+    }
+    return -1
+  }
+
+  /** The mole in control, as (fx, fy). Taking turns the active team's; in free-for-all this screen's. */
+  function moleTarget(state: State, view: ViewInfo): boolean {
+    // Taking turns, the active team's, on either screen: it is the one acting.
+    // In free-for-all, this player's online; at one keyboard, the point
+    // between every team's.
+    const selected = state.selected
+    if (!selected) return false
+    const free = state.phase === PHASE_FREE
+    let sx = 0
+    let sy = 0
+    let n = 0
+    for (let team = 0; team < selected.length; team += 1) {
+      if (!free && team !== state.activeTeam) continue
+      if (free && view.localSeat !== null && seatOf(team) !== view.localSeat) continue
+      const critter = state.critters[selected[team] ?? -1]
+      if (!critter || !critter.alive) continue
+      sx += critter.x
+      sy += critter.y
+      n += 1
+    }
+    if (n === 0) return false
+    fx = sx / n
+    fy = sy / n
+    return true
+  }
+
+  function followTarget(state: State, view: ViewInfo, dt: number): boolean {
+    // The newest thing in flight, a little ahead of where it is. A digger
+    // tunnelling is watched for a moment, then the mole in control wins.
+    let index = pickProjectile(state, false)
+    const p0 = index >= 0 ? state.projectiles[index]! : null
+    if (p0 && p0.kind === PROJ_DIGGER && p0.dug > 0) {
+      diggerWatched += dt
+      if (diggerWatched > DIGGER_WATCH) {
+        const other = pickProjectile(state, true)
+        if (other >= 0) index = other
+        else if (moleTarget(state, view)) {
+          rate = FOLLOW_RATE_MOLE
+          deadZone = DEAD_ZONE_MOLE
+          return true
+        }
+      }
+    } else {
+      diggerWatched = 0
+    }
+    if (index >= 0) {
+      const p = state.projectiles[index]!
+      const digging = p.kind === PROJ_DIGGER && p.dug > 0
       shotX = p.x
       shotY = p.y
       shotAt = clock
-      fx = p.x + p.vx * SHOT_LEAD_TICKS
-      fy = p.y + p.vy * SHOT_LEAD_TICKS
-      rate = FOLLOW_RATE_SHOT
+      fx = digging ? p.x : p.x + p.vx * SHOT_LEAD_TICKS
+      fy = digging ? p.y : p.y + p.vy * SHOT_LEAD_TICKS
+      rate = digging ? FOLLOW_RATE_MOLE : FOLLOW_RATE_SHOT
       deadZone = DEAD_ZONE_SHOT
       return true
     }
@@ -149,27 +216,7 @@ export function createCamera(toDesign: (clientX: number, clientY: number, out: D
       deadZone = DEAD_ZONE_SHOT
       return true
     }
-    // The mole in control. Taking turns, the active team's, on either screen:
-    // it is the one acting. In free-for-all, this player's online; at one
-    // keyboard, the point between every team's.
-    const selected = state.selected
-    if (!selected) return false
-    const free = state.phase === PHASE_FREE
-    let sx = 0
-    let sy = 0
-    let n = 0
-    for (let team = 0; team < TEAM_COUNT; team += 1) {
-      if (!free && team !== state.activeTeam) continue
-      if (free && view.localTeam !== null && team !== view.localTeam) continue
-      const critter = state.critters[selected[team] ?? -1]
-      if (!critter || !critter.alive) continue
-      sx += critter.x
-      sy += critter.y
-      n += 1
-    }
-    if (n === 0) return false
-    fx = sx / n
-    fy = sy / n
+    if (!moleTarget(state, view)) return false
     rate = FOLLOW_RATE_MOLE
     deadZone = DEAD_ZONE_MOLE
     return true
@@ -240,6 +287,7 @@ export function createCamera(toDesign: (clientX: number, clientY: number, out: D
       manualAt = -Infinity
       holding = false
       shotAt = -Infinity
+      diggerWatched = 0
       cx = HALF_W
       cy = HALF_H
       left = 0
@@ -288,7 +336,7 @@ export function createCamera(toDesign: (clientX: number, clientY: number, out: D
         cx = awx - (adx - HALF_W) / zoom
         cy = awy - (ady - HALF_H) / zoom
         if (zoom === zoomTarget) anchored = false
-      } else if (!holding && zoomTarget > MIN_ZOOM && clock - manualAt >= FOLLOW_PAUSE && followTarget(state, view)) {
+      } else if (!holding && zoomTarget > MIN_ZOOM && clock - manualAt >= FOLLOW_PAUSE && followTarget(state, view, dt)) {
         // Move only as far as brings the target inside the dead zone, and ease there.
         const zx = (HALF_W / zoom) * deadZone
         const zy = (HALF_H / zoom) * deadZone
@@ -297,12 +345,15 @@ export function createCamera(toDesign: (clientX: number, clientY: number, out: D
         const k = 1 - Math.exp(-dt * rate)
         cx += (wantX - cx) * k
         cy += (wantY - cy) * k
-      } else if (state.projectiles.length > 0) {
+      } else {
         // Not following, but still note where the shot is, so the linger is right later.
-        const p = state.projectiles[state.projectiles.length - 1]!
-        shotX = p.x
-        shotY = p.y
-        shotAt = clock
+        const index = pickProjectile(state, false)
+        if (index >= 0) {
+          const p = state.projectiles[index]!
+          shotX = p.x
+          shotY = p.y
+          shotAt = clock
+        }
       }
       clampCentre()
     },
@@ -321,4 +372,12 @@ export function createCamera(toDesign: (clientX: number, clientY: number, out: D
     },
   }
   return camera
+}
+
+/**
+ * A digger lying still underground, waiting for the next turn: taking turns,
+ * with no budget left this turn. In free-for-all a digger never rests.
+ */
+export function diggerResting(state: State, p: Projectile): boolean {
+  return p.kind === PROJ_DIGGER && p.dug > 0 && p.budget <= 0 && state.rules.mode !== MODE_FREE && state.phase !== PHASE_FREE
 }

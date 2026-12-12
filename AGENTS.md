@@ -14,23 +14,29 @@ before adding a GameBase feature this project did not start with.
 
 ## This game
 
-Burrow Brawl is an artillery game for two teams of moles on procedurally
-generated, destructible ground, played hot-seat or online over `@ccllc/coop`
-with rollback. It has two modes, `Rules.mode`: taking turns, and a
-free-for-all where every team controls one mole at a time, all at once. The README says how to play it. The rest of this
-file is the generated GameBase guide and still applies.
+Burrow Brawl is an artillery game for two to four teams of moles on
+destructible ground, grown from a seed or painted by the players, played
+hot-seat or online over `@ccllc/coop` with rollback. It has two modes,
+`Rules.mode`: taking turns, and a free-for-all where every team controls one
+mole at a time, all at once. Almost every number the game plays by is a
+setting the host chooses (Settings, Advanced rules). The README says how to
+play it. The rest of this file is the generated GameBase guide and still
+applies.
 
 | Where | What | The rule that binds it |
 |---|---|---|
 | `src/sim/` | the deterministic simulation: `createSim`, `step`, `snapshot`/`restore`/`fingerprint`, events | no clock, no `Math.random`, no `Math.sin`/`cos` (aim uses `sin`/`cos` from `@ccllc/arcade/core`); walk arrays in order. **Any behaviour change bumps `RULES_VERSION`** in `constants.ts`, which is in the pairing token |
-| `src/sim/terrain.ts` | the ground as one byte a pixel; `carve` is the only writer | copy on write: snapshots share the array, `carve` copies when `terrainShared`. Never write `state.terrain` anywhere else |
-| `src/sim/snapshot.ts` | rollback | a new field in `State` goes in `Snap`, `snapshot`, `restore` and `fingerprint` together. `tests/sim.test.mjs` compares whole states after a rewind and fails on a missed field |
-| `src/sim/sim.ts` | both modes | per-team control state (`selected`, `charge`, `cooldown`, `shotsLeft`, `aimHold`) is arrays indexed by team in both. Taking turns only `[activeTeam]` moves; in free-for-all `activeTeam` is -1, so never index by it unguarded |
-| `src/sim/input.ts` | the packed input: bits 0–6 held keys, 7–9 a weapon choice, 10 next mole | a new bit is a rules change. Bits that mean "do this now" are latched for one tick in `src/controls.ts` |
-| `src/render/` | canvas, camera, HUD, bursts, sound | presentation: reads state, writes nothing back, answers events. The camera (zoom, pan, follow) is the renderer's and never reaches the simulation |
-| `src/controls.ts` | keys to packed input | layouts `shared` (taking turns, online) and `split` (free-for-all on one keyboard: one `Input` per player). F2 and F11 live in `src/ui/screen.ts`, because they also work in the menu |
-| `src/net/session.ts` | the co-op session | events reach the renderer only once their tick is `settled` |
-| `tests/` | `npm test` | `sim.test.mjs` before `match.test.mjs`; both must pass before a change ships. Each mode has its own rewind test and lag test |
+| `src/sim/rules.ts` | every setting: `RULE_FIELDS` and the per-weapon `WEAPON_RULES`, `normalizeRules` | one list. `normalizeRules` clamps by it on both machines, and the settings menu builds its Advanced page from it, so a new setting is a field here plus the code in `sim.ts` that reads it (and a `RULES_VERSION` bump). Settings are integers; `ticks` are stored in ticks and shown in seconds |
+| `src/sim/terrain.ts` | the ground as one byte a pixel; `carve` is the only writer; `encodeLand`/`decodeLand` for painted maps | copy on write: snapshots share the array, `carve` copies when `terrainShared`. Never write `state.terrain` anywhere else |
+| `src/sim/snapshot.ts` | rollback | a new field in `State`, `Critter` or `Projectile` goes in `Snap`, `snapshot`, `restore` and `fingerprint` together. The rewind tests compare whole states and fail on a missed field |
+| `src/sim/sim.ts` | both modes, teams, the shield and the digger | inputs are per SEAT (always two); team `t` is played by seat `seatOf(t)` = `t % 2`, so with three or four teams a player has two. Per-team control state (`selected`, `charge`, `cooldown`, `shotsLeft`, `aimHold`, `weapon`, `ammo`) is arrays of length `rules.teams`; `prevInput` is per seat. Taking turns only `[activeTeam]` moves; in free-for-all (always two teams) `activeTeam` is -1, so never index by it unguarded. A digger lying still underground (`budget` 0) does not hold up the turn |
+| `src/sim/input.ts` | the packed input: bits 0–6 held keys, 7–9 a weapon choice (six weapons, room for seven), 10 next mole | a new bit is a rules change. Bits that mean "do this now" are latched for one tick in `src/controls.ts` |
+| `src/setup.ts` | `MatchSetup`: rules, teams (names, colours, mole names) and painted land; the online payload | both machines run the payload through `normalizeSetup` and `buildMatch`. Teams are presentation and never reach the simulation; `src/theme.ts` holds the current match's |
+| `src/render/` | canvas, camera, HUD, bursts, sound | presentation: reads state, writes nothing back, answers events. The camera (zoom, pan, follow) is the renderer's and never reaches the simulation. "Mine" on a screen is `localSeat === null` or `seatOf(team) === localSeat` |
+| `src/controls.ts` | keys to packed input, rebindable | layouts `shared` (taking turns, online) and `split` (free-for-all on one keyboard: one `Input` per player). The bindings are the player's (Settings, Controls). F2 and F11 live in `src/ui/screen.ts`, because they also work in the menu |
+| `src/ui/` | menus, the settings dialog, the land painter | presentation and choices only: what is chosen reaches a match as a `MatchSetup` |
+| `src/net/session.ts` | the co-op session | the payload is the host's `MatchSetup`; events reach the renderer only once their tick is `settled` |
+| `tests/` | `npm test` | `sim.test.mjs` and `rules.test.mjs` before `match.test.mjs`; all must pass before a change ships. Each mode, and three teams, has its own rewind test; each mode, and four teams on painted land, its own lag test |
 | `docs/future.md` | wanted, not built | ideas are asked for by number; built ones move to "Built" and the rest keep their numbers |
 
 ## Start here

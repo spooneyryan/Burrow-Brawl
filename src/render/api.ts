@@ -12,11 +12,15 @@ import type { GameEvent, State } from '../sim/index.js'
 
 /** How this screen relates to the match. */
 export interface ViewInfo {
-  /** The team this screen plays, or null when both teams share this keyboard. */
-  localTeam: number | null
+  /**
+   * The seat this screen plays, or null when every team shares this keyboard.
+   * Online, this screen's teams are those with `seatOf(team) === localSeat`
+   * (one each with two teams; with three or four, a player has two).
+   */
+  localSeat: number | null
   /** True in a networked match. */
   online: boolean
-  /** Display name per team index. */
+  /** Display name per team index, " (you)" already added where it belongs. */
   teamNames: readonly string[]
 }
 

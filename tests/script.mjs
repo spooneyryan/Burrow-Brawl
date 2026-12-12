@@ -24,7 +24,8 @@ export function scriptedInput(seat, tick) {
     jump: t === 30 && round % 4 === 1,
     flip: t === 35 && round % 5 === 2,
     fire: t >= 100 && t < 100 + charge,
-    weapon: t === 90 ? round % 4 : -1,
+    // All six, the digger and the shield included, so rewinds meet them too.
+    weapon: t === 90 ? round % 6 : -1,
   })
 }
 

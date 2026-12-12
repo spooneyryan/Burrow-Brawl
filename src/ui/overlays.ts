@@ -1,6 +1,6 @@
 // THE OVERLAYS over a match: pause, game over, notices, and two quiet lines.
 //
-//   pause   — Resume / Leave match. Also how "paused by the other player" shows.
+//   pause   — Resume / Settings / Leave match. Also how "paused by the other player" shows.
 //   over    — who won, Play again / Menu.
 //   notice  — what the session says must not pass silently: the other player
 //             left, the two games no longer match. Buttons are per notice.
@@ -21,6 +21,8 @@ export interface OverlayActions {
   again(): void
   /** Game over's "Menu". */
   menu(): void
+  /** Pause's "Settings": the dialog opens over the pause card, and gives focus back to `opener`. */
+  settings(opener: HTMLElement): void
 }
 
 export interface OverlayParts {
@@ -85,6 +87,7 @@ export function createOverlays(parts: OverlayParts, actions: OverlayActions): Ov
   const pauseDetail = part(parts.pause, '#pause-detail', HTMLElement)
   const pauseResume = part(parts.pause, '#pause-resume', HTMLButtonElement)
   const pauseLeave = part(parts.pause, '#pause-leave', HTMLButtonElement)
+  const pauseSettings = part(parts.pause, '#pause-settings', HTMLButtonElement)
 
   const overTitle = part(parts.over, '#over-title', HTMLElement)
   const overDetail = part(parts.over, '#over-detail', HTMLElement)
@@ -102,6 +105,7 @@ export function createOverlays(parts: OverlayParts, actions: OverlayActions): Ov
 
   pauseResume.addEventListener('click', () => actions.resume())
   pauseLeave.addEventListener('click', () => actions.leave())
+  pauseSettings.addEventListener('click', () => actions.settings(pauseSettings))
   overAgain.addEventListener('click', () => actions.again())
   overMenu.addEventListener('click', () => actions.menu())
   noticePrimary.addEventListener('click', () => notice?.primary.run())

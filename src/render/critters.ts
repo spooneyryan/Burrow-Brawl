@@ -17,24 +17,36 @@
 // replaced wholesale (a rematch, a rollback) and a kept reference would be
 // drawing a ghost. What little is remembered — when a mole was last hurt, last
 // moved, and its health as text — is keyed by `critter.id`.
+//
+// A shielded mole sits in a translucent bubble in its team's colour. Taking
+// turns, a small badge on the bubble says how many of its team's turns the
+// shield still lasts; in free-for-all a ring round the bubble drains as its
+// seconds run out, and the bubble flickers in the last few. The bubble pops
+// in with a ring closing on the mole, and pops out with one spreading away.
 
 import {
   CHARGE_TICKS,
   CRITTER_R,
+  MODE_FREE,
   PHASE_FREE,
   PHASE_RETREAT,
   PHASE_TURN,
+  TPS,
   WEAPONS,
   WEAPON_CLUSTER,
+  WEAPON_DIGGER,
   WEAPON_GRENADE,
   WEAPON_ROCKET,
+  WEAPON_SHIELD,
   WEAPON_SHOTGUN,
   aimVector,
+  seatOf,
   type Critter,
   type State,
 } from '../sim/index.js'
 import { critterName, teamTheme, type TeamTheme } from '../theme.js'
-import { FONT_STACK, TEXT_OUTLINE, clamp, outlinedText, roundRectPath } from './canvas-util.js'
+import { FONT_STACK, TEXT_OUTLINE, clamp, outlinedText, roundRectPath, withAlpha } from './canvas-util.js'
+import { drawWeaponIcon } from './weapon-icons.js'
 
 const TAU = Math.PI * 2
 
@@ -60,7 +72,7 @@ const SELECT_RING = 0.45
 /** Online, the other player's marker and aim, quieter than this player's. */
 const DIM_ALPHA = 0.55
 /** More teams than any rules allow, for the per-team memory below. */
-const MAX_TEAMS = 8
+const TEAM_SLOTS = 8
 /** Seconds after the last step that a mole still counts as walking. */
 const WALK_LINGER = 0.15
 
@@ -79,19 +91,43 @@ const POWER_COLOURS: readonly string[] = Array.from({ length: POWER_DOTS }, (_, 
 const DOTTED: number[] = [2, 5]
 const SOLID: number[] = []
 
-/** More than any rules allow (two teams of six); ids past it are drawn but not remembered. */
+/** More than any rules allow (four teams of six); ids past it are drawn but not remembered. */
 const MAX_IDS = 64
+
+/** The shield bubble: its radius, and where its centre sits above the mole's. */
+const BUBBLE_R = 17
+const BUBBLE_UP = 2
+/** Seconds a bubble takes to pop in, and to pop out. */
+const SHIELD_IN = 0.35
+const SHIELD_OUT = 0.45
+/** Free-for-all: the bubble flickers for this many last ticks. */
+const SHIELD_FLICKER_TICKS = 3 * TPS
+const BADGE_FONT = `800 9px ${FONT_STACK}`
+/** Turns-left badges, made once. */
+const BADGE_TEXT: readonly string[] = Array.from({ length: 21 }, (_, n) => String(n))
+/** Labels go under a mole this close to the top of the world, so they stay on screen. */
+const LABELS_BELOW_Y = 46
+
+/** A team colour's see-through shades for the bubble, made once per colour. */
+interface BubbleShades {
+  fill: string
+  rim: string
+  glow: string
+}
 
 export interface CritterPainter {
   /** The moles themselves, and the weapon in each controlled one's paws. Under the water. */
   drawBodies(ctx: CanvasRenderingContext2D, state: State, clock: number): void
   /**
    * Names, health, the markers, the aim and the power meters. Over everything.
-   * `localTeam` is the team this screen plays, or null at a shared keyboard.
+   * `localSeat` is the seat this screen plays, or null at a shared keyboard;
+   * a team is this screen's when its seat is (`seatOf`).
    */
-  drawOverlays(ctx: CanvasRenderingContext2D, state: State, clock: number, localTeam: number | null): void
+  drawOverlays(ctx: CanvasRenderingContext2D, state: State, clock: number, localSeat: number | null): void
   /** A mole was hurt at `clock`: flash it. */
   hurt(id: number, clock: number): void
+  /** A mole's shield went up (`on`) or wore off at `clock`. */
+  shield(id: number, on: boolean, clock: number): void
   /** A mole was just selected at `clock`: ring it. */
   highlight(id: number, clock: number): void
   /** Forget everything remembered per mole. */
@@ -124,13 +160,27 @@ export function createCritterPainter(): CritterPainter {
   const hpShown = new Float64Array(MAX_IDS).fill(NaN)
   const hpText: string[] = new Array<string>(MAX_IDS).fill('')
   // The weapon tag per team, redone only when the weapon or its ammo changes.
-  const tagWeapon = new Int32Array(MAX_TEAMS).fill(-2)
-  const tagAmmo = new Int32Array(MAX_TEAMS).fill(-2)
-  const tagText: string[] = new Array<string>(MAX_TEAMS).fill('')
-  const tagWidth = new Float64Array(MAX_TEAMS).fill(-1)
+  const tagWeapon = new Int32Array(TEAM_SLOTS).fill(-2)
+  const tagAmmo = new Int32Array(TEAM_SLOTS).fill(-2)
+  const tagText: string[] = new Array<string>(TEAM_SLOTS).fill('')
+  const tagWidth = new Float64Array(TEAM_SLOTS).fill(-1)
   // The longest reload seen since each team's cooldown last started, so the
   // ring fills from empty whatever the simulation's numbers are.
-  const reloadFrom = new Float64Array(MAX_TEAMS)
+  const reloadFrom = new Float64Array(TEAM_SLOTS)
+  // When each mole's shield last went up or came down, and which.
+  const shieldAt = new Float64Array(MAX_IDS).fill(-Infinity)
+  const shieldUp = new Uint8Array(MAX_IDS)
+  // Bubble shades by colour: teams are the players' own, so they are made as met.
+  const shades = new Map<string, BubbleShades>()
+
+  function shadesOf(color: string): BubbleShades {
+    let found = shades.get(color)
+    if (!found) {
+      found = { fill: withAlpha(color, 0.16), rim: withAlpha(color, 0.85), glow: withAlpha(color, 0.35) }
+      shades.set(color, found)
+    }
+    return found
+  }
 
   function healthText(critter: Critter): string {
     const id = critter.id
@@ -143,7 +193,7 @@ export function createCritterPainter(): CritterPainter {
   }
 
   function weaponTag(state: State, team: number): string {
-    if (team < 0 || team >= MAX_TEAMS) return ''
+    if (team < 0 || team >= TEAM_SLOTS) return ''
     const weaponId = state.weapon[team] ?? WEAPON_ROCKET
     const rounds = state.ammo[team]?.[weaponId] ?? -1
     if (tagWeapon[team] !== weaponId || tagAmmo[team] !== rounds) {
@@ -178,9 +228,9 @@ export function createCritterPainter(): CritterPainter {
         // A hurt mole jolts sideways for a moment.
         const jolt = flash > 0 ? Math.sin(clock * 90) * 1.4 * flash : 0
         // The weapon goes in first, behind the mole, so it never hides the face.
-        if (critter.grounded && selectedOf(state, critter.team) === id && mayAct(state, critter.team)) {
-          drawHeldWeapon(ctx, critter, state.weapon[critter.team] ?? WEAPON_ROCKET)
-        }
+        const holding = critter.grounded && selectedOf(state, critter.team) === id && mayAct(state, critter.team)
+        const held = holding ? (state.weapon[critter.team] ?? WEAPON_ROCKET) : -1
+        if (held >= 0 && held !== WEAPON_SHIELD) drawHeldWeapon(ctx, critter, held)
         drawMole(
           ctx,
           critter.x + jolt,
@@ -193,10 +243,18 @@ export function createCritterPainter(): CritterPainter {
           flash,
           tilt,
         )
+        // The shield crest is held up in front, not along the aim.
+        if (held === WEAPON_SHIELD) {
+          drawWeaponIcon(ctx, WEAPON_SHIELD, critter.x + critter.facing * 11, critter.y + 1, 12)
+        }
+        if (critter.shield > 0) {
+          const since = known && shieldUp[id] === 1 ? clock - shieldAt[id]! : Infinity
+          drawBubble(ctx, critter, state, clock, since, shadesOf(teamTheme(critter.team).color))
+        }
       }
     },
 
-    drawOverlays(ctx, state, clock, localTeam) {
+    drawOverlays(ctx, state, clock, localSeat) {
       ctx.font = LABEL_FONT
       ctx.textAlign = 'center'
       ctx.textBaseline = 'alphabetic'
@@ -208,9 +266,79 @@ export function createCritterPainter(): CritterPainter {
         const theme = teamTheme(critter.team)
         const x = Math.round(critter.x)
         const y = Math.round(critter.y)
-        outlinedText(ctx, critterName(critter.team, critter.slot), x, y - 30, theme.color)
-        outlinedText(ctx, healthText(critter), x, y - 17, theme.color)
+        const below = y < LABELS_BELOW_Y
+        outlinedText(ctx, critterName(critter.team, critter.slot), x, below ? y + 38 : y - 30, theme.color)
+        outlinedText(ctx, healthText(critter), x, below ? y + 25 : y - 17, theme.color)
       }
+
+      // What is left of each shield: a badge of turns, or a draining ring.
+      const free = state.phase === PHASE_FREE
+      // A shield counts ticks in free-for-all and turns otherwise, whatever the phase.
+      const ticking = state.rules.mode === MODE_FREE
+      const shieldTicks = Math.max(1, (state.rules.shieldSeconds | 0) * TPS)
+      for (const critter of state.critters) {
+        if (!critter.alive || critter.shield <= 0) continue
+        const theme = teamTheme(critter.team)
+        const bx = critter.x
+        const by = critter.y - BUBBLE_UP
+        if (ticking) {
+          const left = clamp(critter.shield / shieldTicks, 0, 1)
+          ctx.beginPath()
+          ctx.arc(bx, by, BUBBLE_R + 3, 0, TAU)
+          ctx.lineWidth = 3.4
+          ctx.strokeStyle = 'rgba(22, 15, 10, 0.55)'
+          ctx.stroke()
+          ctx.beginPath()
+          ctx.arc(bx, by, BUBBLE_R + 3, -Math.PI / 2, -Math.PI / 2 + TAU * left)
+          ctx.lineWidth = 2
+          ctx.strokeStyle = theme.color
+          ctx.stroke()
+        } else {
+          const turns = Math.max(0, Math.round(critter.shield))
+          const cx = bx + 13
+          const cy = by + 10
+          ctx.beginPath()
+          ctx.arc(cx, cy, 6, 0, TAU)
+          ctx.fillStyle = theme.dark
+          ctx.fill()
+          ctx.lineWidth = 1.4
+          ctx.strokeStyle = theme.color
+          ctx.stroke()
+          ctx.font = BADGE_FONT
+          ctx.textBaseline = 'middle'
+          ctx.fillStyle = '#ffffff'
+          ctx.fillText(turns < BADGE_TEXT.length ? BADGE_TEXT[turns]! : String(turns), cx, cy + 0.5)
+          ctx.textBaseline = 'alphabetic'
+        }
+      }
+
+      // A shield coming up: a ring closing in on the bubble. Going down: one spreading away.
+      for (const critter of state.critters) {
+        const id = critter.id
+        if (!critter.alive || id < 0 || id >= MAX_IDS) continue
+        const since = clock - shieldAt[id]!
+        const up = shieldUp[id] === 1
+        const life = up ? SHIELD_IN : SHIELD_OUT
+        if (!(since >= 0 && since < life)) continue
+        const t = since / life
+        const color = teamTheme(critter.team).color
+        const r = up ? BUBBLE_R + 20 * (1 - t) * (1 - t) : BUBBLE_R + 16 * (1 - (1 - t) * (1 - t))
+        ctx.globalAlpha = up ? 0.35 + 0.65 * (1 - t) : 1 - t
+        ctx.beginPath()
+        ctx.arc(critter.x, critter.y - BUBBLE_UP, r, 0, TAU)
+        ctx.lineWidth = up ? 3 : 2.2
+        ctx.strokeStyle = up ? '#ffffff' : color
+        ctx.stroke()
+        if (up) {
+          ctx.beginPath()
+          ctx.arc(critter.x, critter.y - BUBBLE_UP, r + 2.5, 0, TAU)
+          ctx.lineWidth = 1.5
+          ctx.strokeStyle = color
+          ctx.stroke()
+        }
+        ctx.globalAlpha = 1
+      }
+      ctx.font = LABEL_FONT
 
       // A ring spreading from a mole that was just selected.
       for (const critter of state.critters) {
@@ -229,9 +357,9 @@ export function createCritterPainter(): CritterPainter {
       }
 
       const phase = state.phase
-      const free = phase === PHASE_FREE
       if (!free && phase !== PHASE_TURN && phase !== PHASE_RETREAT) return
-      const teams = state.selected ? Math.min(state.selected.length, MAX_TEAMS) : 0
+      const teams = state.selected ? Math.min(state.selected.length, state.rules.teams | 0, TEAM_SLOTS) : 0
+      const chargeTicks = Math.max(1, (state.rules.chargeTicks | 0) || CHARGE_TICKS)
       for (let team = 0; team < teams; team += 1) {
         // Taking turns, only the active team is in control, whatever else is set.
         if (!free && team !== state.activeTeam) continue
@@ -239,37 +367,44 @@ export function createCritterPainter(): CritterPainter {
         if (!critter || !critter.alive) continue
         const theme = teamTheme(team)
         // Online, the other player's mole is marked, but more quietly than this one's.
-        const mine = localTeam === null || localTeam === team
+        const mine = localSeat === null || seatOf(team) === localSeat
         if (!mine) ctx.globalAlpha = DIM_ALPHA
         const bob = (Math.sin(clock * 6.5 + team * 1.9) * 0.5 + 0.5) * 7
-        drawMarker(ctx, critter.x, critter.y - 44 - (mine ? bob : bob * 0.4), theme, mine ? 1 : 0.72)
+        // Never off the top of the world: at worst it sits on the mole's hat.
+        const tip = Math.max(critter.y - 44 - (mine ? bob : bob * 0.4), 20)
+        drawMarker(ctx, critter.x, tip, theme, mine ? 1 : 0.72)
         if (mayAct(state, team)) {
           const cooldown = free ? perTeam(state.cooldown, team) : 0
           if (cooldown > reloadFrom[team]!) reloadFrom[team] = cooldown
           else if (cooldown <= 0) reloadFrom[team] = 0
           const reload = cooldown > 0 ? 1 - cooldown / Math.max(reloadFrom[team]!, 1) : 1
-          drawAim(ctx, critter, perTeam(state.charge, team), theme, reload, mine ? 1 : DIM_ALPHA)
+          drawAim(ctx, critter, perTeam(state.charge, team) / chargeTicks, theme, reload, mine ? 1 : DIM_ALPHA)
         }
         ctx.globalAlpha = 1
         // At a shared keyboard in free-for-all, a tag says which weapon each mole holds.
-        if (free && localTeam === null) {
+        if (free && localSeat === null) {
           const text = weaponTag(state, team)
           if (text) {
             ctx.font = TAG_FONT
             if (tagWidth[team]! < 0) tagWidth[team] = ctx.measureText(text).width
-            const w = tagWidth[team]! + 10
+            const icon = TAG_H - 1
+            const w = tagWidth[team]! + 12 + icon
             const x = Math.round(critter.x)
-            const y = Math.round(critter.y) + TAG_Y
+            const y = Math.round(critter.y) + (critter.y < LABELS_BELOW_Y ? TAG_Y + 28 : TAG_Y)
+            // Nothing left of it: the tag greys out, as the weapon bar does.
+            if (tagAmmo[team] === 0) ctx.globalAlpha = 0.5
             roundRectPath(ctx, x - w / 2, y - TAG_H / 2, w, TAG_H, TAG_H / 2)
             ctx.fillStyle = 'rgba(14, 10, 8, 0.74)'
             ctx.fill()
             ctx.lineWidth = 1
             ctx.strokeStyle = theme.color
             ctx.stroke()
+            drawWeaponIcon(ctx, tagWeapon[team]!, x - w / 2 + 4 + icon / 2, y, icon)
             ctx.textBaseline = 'middle'
             ctx.fillStyle = theme.color
-            ctx.fillText(text, x, y + 0.5)
+            ctx.fillText(text, x + (icon + 2) / 2, y + 0.5)
             ctx.textBaseline = 'alphabetic'
+            ctx.globalAlpha = 1
           }
         }
       }
@@ -277,6 +412,12 @@ export function createCritterPainter(): CritterPainter {
 
     hurt(id, clock) {
       if (id >= 0 && id < MAX_IDS) hurtAt[id] = clock
+    },
+
+    shield(id, on, clock) {
+      if (id < 0 || id >= MAX_IDS) return
+      shieldAt[id] = clock
+      shieldUp[id] = on ? 1 : 0
     },
 
     highlight(id, clock) {
@@ -293,6 +434,9 @@ export function createCritterPainter(): CritterPainter {
       tagAmmo.fill(-2)
       tagWidth.fill(-1)
       reloadFrom.fill(0)
+      shieldAt.fill(-Infinity)
+      shieldUp.fill(0)
+      shades.clear()
     },
   }
 }
@@ -452,6 +596,9 @@ function drawHeldWeapon(ctx: CanvasRenderingContext2D, critter: Critter, weapon:
     ctx.fillStyle = '#3b3c42'
     ctx.fillRect(9, -1.6, 14, 2.4)
     ctx.strokeRect(9, -1.6, 14, 2.4)
+  } else if (weapon === WEAPON_DIGGER) {
+    // The digger itself, nose out along the aim.
+    drawWeaponIcon(ctx, WEAPON_DIGGER, 13, 0, 15)
   } else if (weapon === WEAPON_GRENADE || weapon === WEAPON_CLUSTER) {
     ctx.beginPath()
     ctx.arc(12.5, 0, 3.6, 0, TAU)
@@ -471,6 +618,56 @@ function drawHeldWeapon(ctx: CanvasRenderingContext2D, critter: Critter, weapon:
     ctx.fillRect(21, -2.8, 2.4, 5.6)
   }
   ctx.restore()
+}
+
+/**
+ * The shield bubble round a mole: a see-through tint of its team's colour, a
+ * rim, and a glint that drifts round it. `since` is seconds since it went up
+ * (Infinity when unknown), for the pop-in; in free-for-all it flickers in its
+ * last seconds.
+ */
+function drawBubble(
+  ctx: CanvasRenderingContext2D,
+  critter: Critter,
+  state: State,
+  clock: number,
+  since: number,
+  shade: BubbleShades,
+): void {
+  const ticking = state.rules.mode === MODE_FREE
+  if (ticking && critter.shield < SHIELD_FLICKER_TICKS && Math.floor(clock * 9) % 2 === 1) return
+  // Pops in with a little overshoot.
+  let grow = 1
+  if (since < SHIELD_IN) {
+    const t = since / SHIELD_IN
+    grow = 1 + Math.sin(t * Math.PI) * 0.18 - (1 - t) * (1 - t) * 0.6
+  }
+  const r = BUBBLE_R * grow + Math.sin(clock * 2.4 + critter.id) * 0.5
+  const x = critter.x
+  const y = critter.y - BUBBLE_UP
+  ctx.beginPath()
+  ctx.arc(x, y, r, 0, TAU)
+  ctx.fillStyle = shade.fill
+  ctx.fill()
+  ctx.lineWidth = 3.5
+  ctx.strokeStyle = shade.glow
+  ctx.stroke()
+  ctx.lineWidth = 1.5
+  ctx.strokeStyle = shade.rim
+  ctx.stroke()
+  // The glint, drifting slowly round the top.
+  const a = -2.2 + Math.sin(clock * 0.9 + critter.id) * 0.35
+  ctx.beginPath()
+  ctx.arc(x, y, r - 3, a, a + 0.85)
+  ctx.lineCap = 'round'
+  ctx.lineWidth = 2
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)'
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.arc(x + Math.cos(a + 1.2) * (r - 4), y + Math.sin(a + 1.2) * (r - 4), 1.1, 0, TAU)
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.7)'
+  ctx.fill()
+  ctx.lineCap = 'butt'
 }
 
 /** A downward arrow in the team colour, white-edged so it reads on any ground. `s` scales it about its tip. */
@@ -497,13 +694,13 @@ function drawMarker(ctx: CanvasRenderingContext2D, x: number, tip: number, team:
 
 /**
  * The crosshair, a dotted guide to it, and — while charging — the power meter
- * along it. `reload` below 1 is a team reloading: the crosshair fades and a
+ * along it (`power` 0 to 1, the charge against the rules' time to full power). `reload` below 1 is a team reloading: the crosshair fades and a
  * ring fills round it. `alpha` is the caller's opacity, kept throughout.
  */
 function drawAim(
   ctx: CanvasRenderingContext2D,
   critter: Critter,
-  charge: number,
+  power: number,
   team: TeamTheme,
   reload: number,
   alpha: number,
@@ -515,8 +712,8 @@ function drawAim(
   const cy = y + aim.y * CROSSHAIR_AT
   ctx.lineCap = 'round'
 
-  if (charge > 0) {
-    const power = clamp(charge / CHARGE_TICKS, 0, 1)
+  if (power > 0) {
+    power = clamp(power, 0, 1)
     // The whole track faintly, so the player can see how far there is to go.
     ctx.beginPath()
     for (let k = 0; k < POWER_DOTS; k += 1) {

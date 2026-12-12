@@ -7,7 +7,7 @@
  * generic (.btn, .dialog, .panel) and the demos' are too (.stage, .status).
  *
  * The team colours are not written here. src/main.ts copies them from
- * src/theme.ts into --team-0, --team-0-dark, --team-0-light (and -1), so the
+ * src/theme.ts into --team-0, --team-0-dark, --team-0-light (to --team-3), so the
  * menus and the canvas wear one palette from one place.
  */
 
@@ -62,6 +62,10 @@ body.game {
 .game input {
   font: inherit;
   color: inherit;
+}
+
+.game input[type="color"] {
+  color-scheme: dark;
 }
 
 .game kbd {
@@ -188,9 +192,14 @@ body.game {
   pointer-events: none;
 }
 
-/* With the left player's weapon bar down there, the counter sits above it. */
+/*
+ * With a weapon bar in each bottom corner (six weapons stacked: taller than
+ * any fixed offset could promise), the counter moves to the bottom middle,
+ * between them and below the toast.
+ */
 .game .arena:has(.weapon-bar-right:not([hidden])) .fps {
-  bottom: 136px;
+  left: 50%;
+  transform: translateX(-50%);
 }
 
 /*
@@ -869,6 +878,586 @@ body.game {
 
 .game .dialog-detail:empty {
   display: none;
+}
+
+/* -- the home panels' extras ------------------------------------------------- */
+
+.game .panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.game .panel-head .panel-title {
+  margin: 0;
+}
+
+/* A small button that does not shout: "More rules…", "Change keys…". */
+.game .btn-quiet {
+  padding: 0.16rem 0.6rem;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.game .btn-quiet:hover {
+  border-color: var(--soil-600);
+  background: var(--soil-800);
+  color: var(--cream);
+}
+
+/* A value set in Advanced that no pill has: said, not hidden. */
+.game .seg-custom {
+  color: var(--warn);
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Free-for-all is two teams: the count is shown, not offered. */
+.game .seg.is-locked .seg-options {
+  opacity: 0.45;
+}
+
+.game .seg-options input:disabled,
+.game .seg-options input:disabled + .seg-pill {
+  cursor: not-allowed;
+}
+
+.game .seg-land .seg-pill {
+  white-space: nowrap;
+}
+
+.game .land-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 2px 0 8px calc(7.2rem + 10px);
+}
+
+.game .land-thumb {
+  width: 128px;
+  height: 72px;
+  border: 1px solid var(--soil-600);
+  border-radius: 6px;
+  background: var(--soil-900);
+}
+
+.game .legend-unbound {
+  color: var(--faint);
+  font-style: italic;
+}
+
+/* -- the settings dialog ------------------------------------------------------ */
+
+/* Above the pause card it can be opened from. */
+.game .overlay-settings {
+  z-index: 25;
+  background: rgba(18, 12, 8, 0.62);
+}
+
+.game .settings-card {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 10px;
+  width: min(1000px, 100%);
+  height: min(780px, calc(100vh - 32px));
+  padding: 18px 22px 12px;
+  border: 1px solid var(--soil-600);
+  border-radius: 20px;
+  background: var(--card);
+  box-shadow: 0 26px 70px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.game .settings-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+}
+
+.game .settings-head .screen-title {
+  font-size: 1.4rem;
+}
+
+.game .settings-head #settings-done {
+  margin-left: auto;
+}
+
+.game .settings-tabs {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--soil-600);
+  border-radius: 11px;
+  background: var(--soil-900);
+}
+
+.game .settings-tab {
+  padding: 0.34rem 0.85rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.game .settings-tab:hover {
+  color: var(--cream);
+}
+
+.game .settings-tab.is-current {
+  background: var(--sand);
+  color: #2d2015;
+}
+
+.game .settings-note {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.game .settings-note.is-warning {
+  border: 1px solid #a8742c;
+  color: var(--warn);
+}
+
+.game .settings-panel {
+  min-height: 0;
+  overflow: auto;
+  padding: 2px 6px 6px 2px;
+  outline: none;
+}
+
+.game .settings-status {
+  min-height: 1.3em;
+  margin: 0;
+}
+
+.game .settings-intro {
+  margin: 0 0 10px;
+}
+
+.game .settings-panel > .actions {
+  margin-top: 12px;
+}
+
+/* One focus ring for the dialog's own controls too. */
+.game .settings-tab:focus-visible,
+.game .key-slot:focus-visible,
+.game .key-clear:focus-visible,
+.game .rule-reset:focus-visible,
+.game .rule-number:focus-visible,
+.game .settings-panel input:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* -- Controls tab ---- */
+
+.game .keys-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.game .keys-set .panel-note {
+  margin-bottom: 6px;
+}
+
+.game .keys-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+
+.game .keys-table th {
+  padding: 2px 8px 2px 0;
+  color: var(--muted);
+  font-weight: 500;
+  text-align: left;
+}
+
+.game .keys-table tr + tr th,
+.game .keys-table tr + tr td {
+  border-top: 1px solid rgba(125, 93, 64, 0.22);
+}
+
+.game .key-cell {
+  width: 7.4rem;
+  padding: 2px 0;
+  white-space: nowrap;
+}
+
+.game .key-slot {
+  min-width: 4.6rem;
+  padding: 0.16em 0.5em;
+  border: 1px solid var(--soil-600);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: var(--soil-900);
+  color: var(--cream);
+  font: 700 0.78rem/1.25 ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+  cursor: pointer;
+}
+
+.game .key-slot:hover {
+  border-color: var(--soil-500);
+}
+
+.game .key-slot.is-empty {
+  border-style: dashed;
+  color: var(--faint);
+  font-weight: 500;
+}
+
+.game .key-slot.is-listening {
+  border-color: var(--warn);
+  background: #3a2a10;
+  color: var(--warn);
+  animation: bb-listen 1s ease-in-out infinite alternate;
+}
+
+@keyframes bb-listen {
+  from { box-shadow: 0 0 0 0 rgba(255, 207, 122, 0.4); }
+  to { box-shadow: 0 0 0 4px rgba(255, 207, 122, 0); }
+}
+
+.game .key-slot.is-conflict {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.game .key-clear {
+  width: 1.4rem;
+  margin-left: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--faint);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.game .key-clear:hover {
+  background: var(--soil-700);
+  color: var(--cream);
+}
+
+.game .keys-conflicts:empty {
+  display: none;
+}
+
+.game .keys-conflicts {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.game .keys-conflict {
+  padding: 7px 9px;
+  border: 1px solid rgba(255, 154, 134, 0.55);
+  border-radius: 9px;
+  background: rgba(80, 24, 14, 0.35);
+  font-size: 0.84rem;
+}
+
+.game .keys-conflict p {
+  margin: 0 0 6px;
+  color: var(--danger);
+}
+
+.game .keys-fixes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* -- Teams tab ---- */
+
+.game .teams-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.game .team-card {
+  --swatch: var(--sand);
+  margin: 0;
+  min-width: 0;
+  border-left: 5px solid var(--swatch);
+}
+
+.game .team-card legend {
+  padding: 0 6px;
+}
+
+.game .team-card.is-out {
+  opacity: 0.6;
+}
+
+.game .team-badge {
+  margin-left: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--soil-800);
+  color: var(--faint);
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+}
+
+.game .team-badge.is-in {
+  background: var(--swatch);
+  color: #1c130c;
+}
+
+.game .team-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.game .settings-panel .field input {
+  padding: 0.38rem 0.55rem;
+  font-size: 0.92rem;
+}
+
+.game .field-color input[type="color"] {
+  width: 3.4rem;
+  height: 2.1rem;
+  padding: 2px;
+  cursor: pointer;
+}
+
+.game .team-moles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 8px;
+}
+
+.game .field-mole {
+  font-size: 0.78rem;
+}
+
+.game .field-mole.is-unused {
+  opacity: 0.5;
+}
+
+/* -- Advanced rules tab ---- */
+
+.game .rules-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.game .rules-group {
+  margin: 0 0 12px;
+  min-width: 0;
+}
+
+.game .rules-group legend {
+  padding: 0 6px;
+}
+
+.game .rule-row {
+  display: grid;
+  grid-template-columns: minmax(10rem, 15rem) minmax(0, 1fr) 1.8rem;
+  align-items: center;
+  gap: 2px 12px;
+  padding: 4px 0 4px 8px;
+  border-left: 3px solid transparent;
+}
+
+.game .rule-row + .rule-row {
+  border-top: 1px solid rgba(125, 93, 64, 0.2);
+}
+
+.game .rule-row.is-changed {
+  border-left-color: var(--sand);
+}
+
+.game .rule-row.is-idle .rule-label,
+.game .rule-row.is-idle .rule-control,
+.game .rule-row.is-locked .rule-control {
+  opacity: 0.5;
+}
+
+.game .rule-label {
+  color: var(--cream);
+  font-size: 0.9rem;
+}
+
+.game .rule-row.is-changed .rule-label::after {
+  content: " •";
+  color: var(--sand);
+}
+
+.game .rule-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.game .rule-control input[type="range"] {
+  flex: 1 1 8rem;
+  max-width: 16rem;
+  accent-color: var(--sand);
+}
+
+.game .rule-number {
+  width: 5rem;
+  padding: 0.24rem 0.4rem;
+  border: 1px solid var(--soil-600);
+  border-radius: 7px;
+  background: var(--soil-900);
+  color: var(--cream);
+  font-variant-numeric: tabular-nums;
+}
+
+.game .rule-number:disabled {
+  opacity: 0.6;
+}
+
+.game .rule-unit {
+  min-width: 2.2rem;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.game .rule-reset {
+  width: 1.8rem;
+  height: 1.8rem;
+  padding: 0;
+  border: 1px solid var(--soil-600);
+  border-radius: 7px;
+  background: var(--soil-800);
+  color: var(--sand);
+  cursor: pointer;
+}
+
+.game .rule-reset:hover {
+  background: var(--soil-700);
+}
+
+.game .rule-help {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--faint);
+  font-size: 0.8rem;
+}
+
+.game .rule-row .check input {
+  accent-color: var(--sand);
+}
+
+.game .weapon-rules {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.game .weapon-rules th,
+.game .weapon-rules td {
+  padding: 4px 8px 4px 4px;
+  text-align: left;
+}
+
+.game .weapon-rules thead th {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.game .weapon-rules tbody tr {
+  border-top: 1px solid rgba(125, 93, 64, 0.22);
+}
+
+.game .weapon-rules tbody th {
+  font-weight: 700;
+}
+
+.game .weapon-rules td.is-changed {
+  box-shadow: inset 3px 0 0 var(--sand);
+}
+
+.game .weapon-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.game .weapon-cell .rule-number {
+  width: 4.4rem;
+}
+
+.game .weapon-cell .rule-unit {
+  min-width: 0;
+}
+
+.game .check-small {
+  gap: 4px;
+  color: var(--muted);
+}
+
+.game .check-small input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--sand);
+}
+
+.game .weapon-none {
+  color: var(--warn);
+  font-size: 0.78rem;
+}
+
+.game .weapon-na {
+  color: var(--faint);
+}
+
+@media (max-width: 860px) {
+  .game .keys-grid,
+  .game .teams-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .game .rule-row {
+    grid-template-columns: minmax(0, 1fr) 1.8rem;
+  }
+
+  .game .rule-label {
+    grid-column: 1;
+  }
+
+  .game .rule-reset {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .game .rule-control {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game .key-slot.is-listening {
+    animation: none;
+  }
 }
 
 /* -- narrow and short windows ------------------------------------------------ */

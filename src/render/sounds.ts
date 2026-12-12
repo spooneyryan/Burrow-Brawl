@@ -9,7 +9,7 @@
 // silence, never an exception, which is why every play goes through `play`.
 
 import { createSfxPlayer, createSfxPreset, normalizeSfx, type SfxDefinition } from '@ccllc/arcade/sfx'
-import { WEAPON_ROCKET, WEAPON_SHOTGUN } from '../sim/index.js'
+import { WEAPON_DIGGER, WEAPON_ROCKET, WEAPON_SHIELD, WEAPON_SHOTGUN } from '../sim/index.js'
 
 /** A preset nudged into this game's own sound. */
 const shape = (preset: string, overrides: Partial<SfxDefinition>): SfxDefinition =>
@@ -23,6 +23,17 @@ const BOOM_SMALL = shape('Explosion', { name: 'Boom (small)', frequency: 185, sl
 const LAUNCH_ROCKET = normalizeSfx({ name: 'Rocket launch', wave: 'noise', frequency: 380, slide: 1.4, attack: 0.02, sustain: 0.1, decay: 0.32, lowPassCutoff: 2600, lowPassSweep: 1.6, volume: 0.42 })
 const LAUNCH_THROW = normalizeSfx({ name: 'Throw', wave: 'square', duty: 0.25, frequency: 240, slide: 2.6, sustain: 0.03, decay: 0.11, highPassCutoff: 160, volume: 0.3 })
 const LAUNCH_SHOTGUN = normalizeSfx({ name: 'Shotgun', wave: 'noise', frequency: 760, slide: -2.6, sustain: 0.03, decay: 0.3, punch: 0.85, lowPassCutoff: 9000, lowPassSweep: -3, bitDepth: 10, volume: 0.6 })
+
+/** The digger set off: a short motor whirr winding up. */
+const LAUNCH_DIGGER = normalizeSfx({ name: 'Digger off', wave: 'saw', frequency: 110, slide: 1.8, sustain: 0.06, decay: 0.16, lowPassCutoff: 2200, repeatRate: 28, volume: 0.24 })
+/** The digger bites into the earth: a crunch, low and gritty. */
+const DIG = normalizeSfx({ name: 'Dig', wave: 'noise', frequency: 220, slide: -0.8, attack: 0.005, sustain: 0.05, decay: 0.28, punch: 0.5, lowPassCutoff: 1500, bitDepth: 8, volume: 0.46 })
+/** While a digger tunnels: a soft, short grind, played now and then. */
+const GRIND = normalizeSfx({ name: 'Grind', wave: 'noise', frequency: 140, sustain: 0.05, decay: 0.09, lowPassCutoff: 900, repeatRate: 18, volume: 0.2 })
+/** A shield goes up: a bright shimmer rising. */
+const SHIELD_UP = normalizeSfx({ name: 'Shield up', wave: 'sine', frequency: 520, slide: 1.4, vibratoDepth: 0.6, vibratoRate: 14, attack: 0.02, sustain: 0.16, decay: 0.38, flangerOffset: 3, flangerSweep: 4, volume: 0.3 })
+/** A shield wears off: a soft pop falling away. */
+const SHIELD_DOWN = normalizeSfx({ name: 'Shield down', wave: 'triangle', frequency: 900, slide: -2.4, attack: 0.002, sustain: 0.04, decay: 0.24, flangerOffset: 2, volume: 0.28 })
 
 const BOUNCE = normalizeSfx({ name: 'Tock', wave: 'triangle', frequency: 520, slide: -2.6, sustain: 0.01, decay: 0.07, volume: 0.36 })
 const SPLASH = normalizeSfx({ name: 'Splash', wave: 'noise', frequency: 1400, slide: -1.6, attack: 0.01, sustain: 0.07, decay: 0.55, lowPassCutoff: 3200, lowPassSweep: -1.5, volume: 0.46 })
@@ -52,12 +63,15 @@ const FANFARE: readonly (readonly [SfxDefinition, number])[] = [
 const ALL: readonly SfxDefinition[] = [
   BOOM_BIG, BOOM_MID, BOOM_SMALL, LAUNCH_ROCKET, LAUNCH_THROW, LAUNCH_SHOTGUN,
   BOUNCE, SPLASH, JUMP, LAND, HURT, DEATH, CHIME, SELECT,
+  LAUNCH_DIGGER, DIG, GRIND, SHIELD_UP, SHIELD_DOWN,
   ...GO.map(([definition]) => definition),
   ...FANFARE.map(([definition]) => definition),
 ]
 
 /** The same sound twice inside this many milliseconds is one sound: five bomblets, one bang. */
 const REPEAT_GAP_MS = 35
+/** The digger's grind at most this often, however many are tunnelling. */
+const GRIND_GAP_MS = 230
 
 export interface Sounds {
   muted: boolean
@@ -76,6 +90,12 @@ export interface Sounds {
   /** A mole was selected; `volume` 0 to 1. */
   select(volume?: number): void
   fanfare(): void
+  /** A shield went up (`on`) or wore off. */
+  shield(on: boolean): void
+  /** A digger met the earth. */
+  dig(): void
+  /** A digger is tunnelling: a quiet grind, rate-limited here, so call it every frame it is. */
+  grind(): void
   /** Cut anything scheduled (the fanfare's later notes). */
   stop(): void
   dispose(): void
@@ -94,6 +114,7 @@ export function createSounds(): Sounds {
   const timers = new Set<ReturnType<typeof setTimeout>>()
   const warming = new Set<ReturnType<typeof setTimeout>>()
   let warmed = false
+  let grindAt = -Infinity
 
   const now = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now())
 
@@ -180,6 +201,9 @@ export function createSounds(): Sounds {
     launch(weapon) {
       if (weapon === WEAPON_SHOTGUN) play(LAUNCH_SHOTGUN)
       else if (weapon === WEAPON_ROCKET) play(LAUNCH_ROCKET)
+      else if (weapon === WEAPON_DIGGER) play(LAUNCH_DIGGER)
+      // The shield has its own sound, on its own event.
+      else if (weapon === WEAPON_SHIELD) return
       else play(LAUNCH_THROW)
     },
     bounce: () => play(BOUNCE),
@@ -195,6 +219,15 @@ export function createSounds(): Sounds {
     select: (volume = 1) => play(SELECT, volume),
     fanfare() {
       for (const [definition, ms] of FANFARE) later(definition, ms)
+    },
+    shield: (on) => play(on ? SHIELD_UP : SHIELD_DOWN),
+    dig: () => play(DIG),
+    grind() {
+      const at = now()
+      if (at - grindAt < GRIND_GAP_MS) return
+      grindAt = at
+      // A little variation, so a long tunnel does not drone.
+      play(GRIND, 0.5 + Math.random() * 0.3)
     },
 
     stop,
