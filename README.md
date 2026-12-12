@@ -5,6 +5,8 @@ landscape that is grown fresh for every match, or painted by you, and blown
 apart one crater at a time. Take turns, or play a free-for-all where
 everybody fires at once. Last burrow with a mole standing wins.
 
+**Play it at <https://burrow-brawl.azurewebsites.net/>.**
+
 Two people play it on one keyboard, or on two machines online. Built on
 [GameBase](../GameBase/GameBase/AGENTS.md), linked from the clone beside this
 folder.
@@ -171,6 +173,32 @@ is dug, which keeps a save at about ten microseconds.
 | `npm run build` | typecheck and build into `host/wwwroot` |
 | `npm run serve` | the built game and the relay on <http://localhost:5123> |
 | `npm run serve:lan` | the same, reachable from other machines |
+
+## Where it is published
+
+An Azure App Service, `burrow-brawl` in `max12charact_group`, on the
+`max12charact-servplan` B1 plan the other .NET games share: Linux,
+`DOTNETCORE|10.0`, HTTPS only, WebSockets and Always On switched on (the
+relay keeps matches in memory, so an app that unloads when idle would drop
+them), started with `dotnet Host.dll`. `/health/relay` shows the relay's
+counters, and its log is on (`az webapp log tail -g max12charact_group -n
+burrow-brawl`).
+
+There is no pipeline, because the build needs the GameBase clone beside this
+folder. To publish again, from this folder:
+
+1. `npm run build` and `npm test`.
+2. `dotnet publish host -c Release -o <payload folder>`. The build put the
+   game in `host/wwwroot`, so it rides along.
+3. Zip the *contents* of that folder with forward-slash paths (Linux reads
+   the zip): Python's `zipfile`, or `tar.exe -a -cf payload.zip -C <payload
+   folder> *` from `System32`, not GNU tar.
+4. `az webapp deploy -g max12charact_group -n burrow-brawl --type zip
+   --src-path payload.zip --clean true --restart true`.
+5. Check <https://burrow-brawl.azurewebsites.net/health/relay> answers.
+
+Players on an older tab must reload after a deploy that moves
+`RULES_VERSION`, or the two builds will not pair.
 
 ## GameBase is linked, not copied
 
