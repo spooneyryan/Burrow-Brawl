@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Rollback · GameBase demo</title>
+    <link rel="stylesheet" href="../../src/styles.css" />
+  </head>
+  <body>
+    <main class="guide">
+      <div class="demo-top"><p class="eyebrow">Feature demo</p><a class="back" href="../">All demos</a></div>
+      <h1>Rollback</h1>
+      <p class="lede">Immediate local input with snapshot, prediction, rewind, and re-simulation.</p>
+      <section class="stage" aria-label="Runnable demo"><div class="demo-controls"><button id="host">Host rollback match</button><label>Diagnostic lag <input id="lag" type="range" min="0" max="300" value="150" /></label></div><canvas id="game" width="720" height="260"></canvas><p id="output" class="status">Run the generated relay, then open this page twice.</p></section>
+      <section class="guide-section"><h2>What it does</h2><p>This focused page loads the exact public module selected for Rollback and makes its available runtime surface visible. It is intentionally isolated from every other optional demo.</p></section>
+      <section class="guide-section"><h2>Run it</h2><p>From the project root, run <code>npm install</code> once and then <code>npm run dev</code>. Return to this page from the demo index.</p></section>
+      <section class="guide-section"><h2>How it works</h2><p>The complete source is <a href="./demo.ts">beside this page</a> and reproduced below. The import uses a supported package entry point rather than a repository path.</p><pre><code>// Snapshot + restore buy immediate local input. Every prediction is checked later.
+import { createCoop } from "@ccllc/coop";
+import { coopUrl, fingerprintOf } from "@ccllc/coop/determinism";
+
+const hostButton = document.querySelector("#host"); const lag = document.querySelector("#lag"); const canvas = document.querySelector("#game"); const output = document.querySelector("#output");
+if (!(hostButton instanceof HTMLButtonElement) || !(lag instanceof HTMLInputElement) || !(canvas instanceof HTMLCanvasElement) || !(output instanceof HTMLElement)) throw new Error("Demo host is incomplete");
+const context = canvas.getContext("2d"); if (!context) throw new Error("Canvas is unavailable");
+const surface = canvas; const draw = context; const outputElement = output;
+let state = { tick: 0, positions: { host: 180, guest: 540 } }; let direction = 1;
+addEventListener("keydown", (event) =&gt; { if (event.code === "ArrowLeft") direction = -1; if (event.code === "ArrowRight") direction = 1; });
+const session = createCoop&lt;number&gt;({ url: coopUrl(), token: "builder-rollback-v1", hooks: {
+  localInput() { return direction; }, start() { state = { tick: 0, positions: { host: 180, guest: 540 } }; },
+  step(inputs) { state.tick += 1; state.positions.host += Number(inputs[0]) * 2; state.positions.guest += Number(inputs[1]) * 2; }, isFinished() { return false; },
+  snapshot() { return structuredClone(state); }, restore(snapshot) { state = structuredClone(snapshot as typeof state); }, fingerprint() { return fingerprintOf([state.tick, state.positions.host, state.positions.guest]); },
+}, on: { status(text) { output.textContent = text; } } });
+session.lagMs = Number(lag.value); lag.addEventListener("input", () =&gt; { session.lagMs = Number(lag.value); });
+hostButton.addEventListener("click", () =&gt; session.host({ name: "Rollback lab", levelName: "Snapshot proof", payload: null, seed: 42 }));
+function frame(now: number) { session.pump(now); draw.clearRect(0, 0, surface.width, surface.height); draw.fillStyle = "#65d6c3"; draw.fillRect(state.positions.host, 90, 32, 32); draw.fillStyle = "#ff7a61"; draw.fillRect(state.positions.guest, 140, 32, 32); outputElement.textContent = (session.running ? "running" : outputElement.textContent) + " · rollbacks " + session.stats.rollbacks + " · re-simulated " + session.stats.resimulated; requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+</code></pre></section>
+      <section class="guide-section"><h2>Caveats</h2><ul>
+          <li><strong>required:</strong> Co-op requires a deterministic fixed-timestep simulation over quantized inputs before networking is added.</li>
+        </ul></section>
+      <section class="guide-section"><h2>Use it in your game</h2><p>Copy <code>demo.ts</code> into your own source area, keep the public import, then replace the output element with your game state or editor host. Add one behavior at a time while keeping this page as a known-good comparison.</p></section>
+      <section class="guide-section"><h2>Read next</h2><p>Open the installed package's README for the complete contract. The generated <code>builder-selection.json</code> records why this package and any prerequisites were included.</p></section>
+    </main>
+    <script type="module" src="./demo.ts"></script>
+  </body>
+</html>

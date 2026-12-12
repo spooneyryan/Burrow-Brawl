@@ -1,0 +1,134 @@
+# Burrow Brawl
+
+Two burrows of moles take turns lobbing rockets, grenades and worse across a
+landscape that is grown fresh for every match and blown apart one crater at a
+time. Last burrow with a mole standing wins.
+
+Two people play it on one keyboard, or on two machines online. Built on
+[GameBase](../GameBase/GameBase/AGENTS.md), linked from the clone beside this
+folder.
+
+## Play
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+Open the address Vite prints and choose **Play here** for two players on one
+keyboard. The moles take turns; whoever's turn it is uses the keys below.
+
+| Key | Does |
+|---|---|
+| ← → (or A D) | walk |
+| ↑ ↓ (or W S) | aim — tap for fine steps, hold to sweep |
+| Space | hold to wind up a throw, release to let go; press to fire the shotgun |
+| Enter | jump forward |
+| Backspace | backflip, high and backwards |
+| 1–4, Q E | choose a weapon (before you use it this turn) |
+| M | mute |
+| Esc | pause |
+
+Once a shot is away you have three seconds to scramble clear; then everything
+has to lie still before the next turn. Getting hurt ends your turn. Water is
+fatal, and so is running out of health — a fallen mole goes off with a small
+bang of its own.
+
+### The weapons
+
+| Weapon | Ammo | |
+|---|---|---|
+| Rocket | unlimited | flies with the wind, bursts on contact |
+| Grenade | unlimited | bounces, bursts after three seconds |
+| Cluster | 3 a match | a grenade that scatters five bomblets |
+| Shotgun | unlimited | two instant shots per turn, straight along the aim |
+
+## Play online
+
+Online play needs the relay, a small .NET server that pairs two players and
+passes their inputs back and forth. It never runs the game: each browser runs
+the whole simulation and only the keys pressed cross the wire, so the two
+machines agree because they compute the same thing, not because a server
+tells them. It needs the .NET 10 SDK.
+
+**On one machine, to try it** — two browser windows side by side:
+
+```bash
+npm run build
+```
+
+```bash
+npm run serve
+```
+
+Open <http://localhost:5123> twice. In one choose **Host online game**, in
+the other **Join online game**. (`npm run dev` works too while the relay is
+running: Vite passes the WebSocket through to it.)
+
+**On your home network** — the same, with the server listening beyond this
+machine:
+
+```bash
+npm run serve:lan
+```
+
+The other player opens `http://<this machine's address>:5123`. Windows asks
+once whether to let the server through the firewall; allow it on private
+networks.
+
+**Over the internet**, the relay has to run somewhere both players can reach
+— a small cloud host, or a port forwarded on your router to 5123. The game
+finds the relay beside the page it was served from, so whoever hosts the page
+hosts the relay too, and nothing in the game needs changing.
+
+A **private** lobby stays out of the public list and gives a four-letter code
+to read out; the other player types it into **Join**.
+
+## How it is built
+
+| | |
+|---|---|
+| `src/sim/` | the simulation: terrain, moles, weapons, turns. Deterministic — no clock, no `Math.random`, no `Math.sin` — so both machines compute the same match from the same seed and inputs |
+| `src/render/` | everything you see and hear. Reads the simulation, never changes it |
+| `src/net/session.ts` | GameBase's co-op session with rollback: your own keys act at once, the other player's are predicted, and a wrong guess is rewound and replayed invisibly |
+| `src/main.ts`, `src/ui/`, `src/controls.ts` | the page, menus, lobby and keyboard |
+| `host/` | the relay server, compiled from the GameBase clone |
+| `tests/` | the simulation against itself, and two players over simulated bad links |
+| `demos/` | the GameBase feature demos this project started with, still runnable |
+
+The ground is a bitmap, one byte a pixel, so any explosion can remove any
+part of it — tunnels and overhangs included. Rollback saves the whole match
+every tick; the ground is shared between saves and only copied when a crater
+is dug, which keeps a save at about ten microseconds.
+
+## Commands
+
+| | |
+|---|---|
+| `npm run dev` | the game, with hot reload |
+| `npm test` | the simulation tests and the two-player network tests |
+| `npm run build` | typecheck and build into `host/wwwroot` |
+| `npm run serve` | the built game and the relay on <http://localhost:5123> |
+| `npm run serve:lan` | the same, reachable from other machines |
+
+## GameBase is linked, not copied
+
+`package.json` points at `../GameBase/GameBase/packages/*`, and
+`host/Host.csproj` compiles the relay from the same folder.
+
+- **Keep the clone where it is.** The paths are relative, so this folder and
+  the clone can move together. If they come apart, correct the `file:` paths
+  in `package.json` and the `Compile Include` in `host/Host.csproj`, then run
+  `npm install` again.
+- **Update by pulling there.** `git pull` in the clone and this project is on
+  the new code.
+- **`@ccllc/coop` and `@ccllc/coop-testkit` are compiled.** In the clone, run
+  `npm run setup:clone` after every pull.
+- **Another machine needs the same layout**, or the package feed.
+  `docs/GAMEMAKER.md` in the clone says how to move to the feed.
+
+`builder-selection.json` records what GameMaker was asked for, and
+`AGENTS.md` is the guide for an agent working on this project.

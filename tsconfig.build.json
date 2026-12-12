@@ -1,0 +1,24 @@
+{
+  // A SECOND config, for one reason: the tests import the compiled simulation
+  // rather than the TypeScript, so a green test is a statement about the code
+  // that ships. `tsconfig.json` is noEmit and is what your editor reads.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "allowImportingTsExtensions": false,
+    // A red typecheck must not leave a dist/ behind for the tests to run
+    // against -- that is how a broken build passes its own suite.
+    "noEmitOnError": true,
+    "outDir": "dist",
+    "rootDir": "src",
+    "declaration": false,
+    // Emptied deliberately. tsconfig.json lists vite/client and node because
+    // that is what an EDITOR needs to understand vite.config.ts; src/ is
+    // browser code and needs neither, and inheriting them makes the build
+    // depend on dev dependencies it does not use.
+    "types": []
+  },
+  // Only the simulation: it is all the tests import, and it must build with
+  // no DOM, no Vite and nothing from the renderer or the shell.
+  "include": ["src/sim"]
+}

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Runtime sound effects · GameBase demo</title>
+    <link rel="stylesheet" href="../../src/styles.css" />
+  </head>
+  <body>
+    <main class="guide">
+      <div class="demo-top"><p class="eyebrow">Feature demo</p><a class="back" href="../">All demos</a></div>
+      <h1>Runtime sound effects</h1>
+      <p class="lede">Versioned synthesized effects, cached playback, WAV rendering, and no asset pipeline.</p>
+      <section class="stage" aria-label="Runnable demo"><div class="demo-controls"><button id="primary">Play Coin</button><button id="secondary">Play Laser</button></div><pre id="output">Audio starts only after your click.</pre></section>
+      <section class="guide-section"><h2>What it does</h2><p>This focused page loads the exact public module selected for Runtime sound effects and makes its available runtime surface visible. It is intentionally isolated from every other optional demo.</p></section>
+      <section class="guide-section"><h2>Run it</h2><p>From the project root, run <code>npm install</code> once and then <code>npm run dev</code>. Return to this page from the demo index.</p></section>
+      <section class="guide-section"><h2>How it works</h2><p>The complete source is <a href="./demo.ts">beside this page</a> and reproduced below. The import uses a supported package entry point rather than a repository path.</p><pre><code>// Synthesized definitions are tiny data; the player caches their rendered audio.
+import { createSfxPlayer, createSfxPreset, sfxDuration } from "@ccllc/arcade/sfx";
+
+const coinButton = document.querySelector("#primary");
+const laserButton = document.querySelector("#secondary");
+const output = document.querySelector("#output");
+if (!(coinButton instanceof HTMLButtonElement) || !(laserButton instanceof HTMLButtonElement) || !(output instanceof HTMLElement)) throw new Error("Demo host is incomplete");
+const player = createSfxPlayer();
+const sounds = { Coin: createSfxPreset("Coin"), Laser: createSfxPreset("Laser") };
+const outputElement = output;
+
+coinButton.addEventListener("click", async () =&gt; {
+  // resume belongs inside the click: browsers deliberately gate audio on a gesture.
+  await player.resume(); player.play(sounds.Coin);
+  outputElement.textContent = "Coin · " + sounds.Coin.wave + " · " + sfxDuration(sounds.Coin).toFixed(2) + " seconds";
+});
+laserButton.addEventListener("click", async () =&gt; {
+  await player.resume(); player.play(sounds.Laser);
+  outputElement.textContent = "Laser · " + sounds.Laser.wave + " · " + sfxDuration(sounds.Laser).toFixed(2) + " seconds";
+});
+</code></pre></section>
+      <section class="guide-section"><h2>Caveats</h2><ul>
+          <li><strong>important:</strong> Browsers may not start audio until a user gesture; the demo must make that boundary visible.</li>
+          <li><strong>important:</strong> The SFX render worker must be emitted beside the consumer bundle and verified instead of silently relying on the main-thread fallback.</li>
+        </ul></section>
+      <section class="guide-section"><h2>Use it in your game</h2><p>Copy <code>demo.ts</code> into your own source area, keep the public import, then replace the output element with your game state or editor host. Add one behavior at a time while keeping this page as a known-good comparison.</p></section>
+      <section class="guide-section"><h2>Read next</h2><p>Open the installed package's README for the complete contract. The generated <code>builder-selection.json</code> records why this package and any prerequisites were included.</p></section>
+    </main>
+    <script type="module" src="./demo.ts"></script>
+  </body>
+</html>

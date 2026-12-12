@@ -1,0 +1,9 @@
+{
+  "profiles": {
+    "host": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:5123",
+      "launchBrowser": false
+    }
+  }
+}

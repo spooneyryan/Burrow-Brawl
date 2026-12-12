@@ -1,0 +1,5 @@
+node_modules/
+dist/
+host/wwwroot/
+host/bin/
+host/obj/

@@ -1,0 +1,258 @@
+{
+  "schemaVersion": 1,
+  "generatedBy": "GameBase Project Builder",
+  "shell": {
+    "id": "vite-ts",
+    "label": "TypeScript + Vite",
+    "status": "first",
+    "automatic": true,
+    "reason": "Determinism kit and Two-player co-op and relay plus 1 more require TypeScript, a bundler, or a host process, so Vite was added automatically."
+  },
+  "packagesFrom": "clone",
+  "linkedTo": "../GameBase/GameBase",
+  "links": {
+    "@ccllc/arcade": "file:../GameBase/GameBase/packages/arcade",
+    "@ccllc/coop": "file:../GameBase/GameBase/packages/coop",
+    "@ccllc/coop-testkit": "file:../GameBase/GameBase/packages/coop-testkit"
+  },
+  "requestedFeatures": [
+    {
+      "id": "arcade.input",
+      "label": "Keyboard, gamepad, touch, and twin-stick input"
+    },
+    {
+      "id": "arcade.sfx",
+      "label": "Runtime sound effects"
+    },
+    {
+      "id": "arcade.burst",
+      "label": "Explosion designer"
+    },
+    {
+      "id": "arcade.hud",
+      "label": "HUD designer"
+    },
+    {
+      "id": "coop.rollback",
+      "label": "Rollback"
+    }
+  ],
+  "automaticFeatures": [
+    {
+      "id": "arcade.foundation",
+      "label": "Game loop and display",
+      "requiredBy": [
+        "arcade.input",
+        "arcade.sfx",
+        "arcade.burst",
+        "arcade.hud"
+      ]
+    },
+    {
+      "id": "coop.determinism",
+      "label": "Determinism kit",
+      "requiredBy": [
+        "coop.session"
+      ]
+    },
+    {
+      "id": "coop.session",
+      "label": "Two-player co-op and relay",
+      "requiredBy": [
+        "coop.rollback"
+      ]
+    }
+  ],
+  "packages": [
+    {
+      "id": "npm:@ccllc/arcade",
+      "name": "@ccllc/arcade",
+      "version": "2.0.52",
+      "ecosystem": "npm",
+      "role": "runtime",
+      "minVersion": "2.0.25",
+      "selectedBy": [
+        "arcade.foundation",
+        "arcade.input",
+        "arcade.sfx",
+        "arcade.burst",
+        "arcade.hud"
+      ]
+    },
+    {
+      "id": "npm:@ccllc/coop",
+      "name": "@ccllc/coop",
+      "version": "2.0.52",
+      "ecosystem": "npm",
+      "role": "runtime",
+      "selectedBy": [
+        "coop.determinism",
+        "coop.session",
+        "coop.rollback"
+      ]
+    },
+    {
+      "id": "npm:@ccllc/coop-testkit",
+      "name": "@ccllc/coop-testkit",
+      "version": "2.0.52",
+      "ecosystem": "npm",
+      "role": "development",
+      "selectedBy": [
+        "coop.session"
+      ]
+    },
+    {
+      "id": "nuget:CCLLC.Coop.Relay",
+      "name": "CCLLC.Coop.Relay",
+      "version": "2.0.52",
+      "ecosystem": "nuget",
+      "role": "server",
+      "selectedBy": [
+        "coop.session"
+      ]
+    }
+  ],
+  "requirements": [
+    {
+      "id": "runtime:browser",
+      "kind": "runtime",
+      "label": "Browser runtime",
+      "description": "The generated project runs in a browser.",
+      "status": "provided-by-shell"
+    },
+    {
+      "id": "shell:bundler",
+      "kind": "shell",
+      "label": "JavaScript bundler",
+      "description": "Bare package imports are resolved by a build tool such as Vite.",
+      "status": "provided-by-shell"
+    },
+    {
+      "id": "tool:node>=22.13",
+      "kind": "tool",
+      "label": "Node.js 22.13 or newer",
+      "description": "Matches the engine floor declared by every npm package in this repository.",
+      "status": "provided-by-shell"
+    },
+    {
+      "id": "tool:dotnet>=10",
+      "kind": "tool",
+      "label": ".NET 10 SDK",
+      "description": "Required to build and run the current CCLLC.Coop.Relay host.",
+      "status": "required-on-machine"
+    }
+  ],
+  "caveats": [
+    {
+      "id": "packages.clone",
+      "level": "required",
+      "kind": "setup",
+      "text": "GameBase is linked from the local clone by path: not copied, and not installed from a feed. The project works only while that folder stays where it is, and pulling there updates it."
+    },
+    {
+      "id": "packages.clone-build",
+      "level": "required",
+      "kind": "setup",
+      "text": "@ccllc/coop, @ccllc/coop-testkit and @ccllc/studio are compiled, and a link sees only what the clone has built. Run npm install and npm run build:npm in the clone once, and again after every pull."
+    },
+    {
+      "id": "coop.deterministic",
+      "level": "required",
+      "kind": "architecture",
+      "text": "Co-op requires a deterministic fixed-timestep simulation over quantized inputs before networking is added."
+    },
+    {
+      "id": "coop.version-family",
+      "level": "required",
+      "kind": "versioning",
+      "text": "The co-op client and relay must use the same GameBase version family or they intentionally refuse to pair."
+    },
+    {
+      "id": "coop.dotnet10",
+      "level": "required",
+      "kind": "tooling",
+      "text": "The current relay host targets .NET 10."
+    },
+    {
+      "id": "testkit.development-only",
+      "level": "required",
+      "kind": "dependency",
+      "text": "@ccllc/coop-testkit is a devDependency and must never enter the production bundle."
+    },
+    {
+      "id": "audio.user-gesture",
+      "level": "important",
+      "kind": "browser",
+      "text": "Browsers may not start audio until a user gesture; the demo must make that boundary visible."
+    },
+    {
+      "id": "sfx.worker",
+      "level": "important",
+      "kind": "deployment",
+      "text": "The SFX render worker must be emitted beside the consumer bundle and verified instead of silently relying on the main-thread fallback."
+    },
+    {
+      "id": "burst.contract",
+      "level": "important",
+      "kind": "versioning",
+      "text": "The explosion designer needs the @ccllc/arcade version that carries the burst module, so this selection raises the generated dependency floor and accepts that version dev-channel prereleases until its stable release exists."
+    },
+    {
+      "id": "burst.presentation",
+      "level": "important",
+      "kind": "architecture",
+      "text": "Bursts are presentation: fire them from drained events outside the deterministic step, never from inside it. They may differ between two players and that is intended."
+    },
+    {
+      "id": "hud.contract",
+      "level": "important",
+      "kind": "versioning",
+      "text": "The HUD designer needs the @ccllc/arcade version that carries the hud module, so this selection raises the generated dependency floor and accepts that version dev-channel prereleases until its stable release exists."
+    },
+    {
+      "id": "hud.presentation",
+      "level": "important",
+      "kind": "architecture",
+      "text": "A HUD is presentation: mount it over the canvas and feed it from the render pass after each step, never from inside the deterministic step. It reads state and writes nothing back, and its author CSS is scoped to a shadow root."
+    },
+    {
+      "id": "virtual-path.relative",
+      "level": "important",
+      "kind": "deployment",
+      "text": "Generated asset and WebSocket URLs stay relative so the project works below a virtual directory."
+    },
+    {
+      "id": "coop.two-player",
+      "level": "informational",
+      "kind": "scope",
+      "text": "The current session and relay product deliberately support two players per match."
+    }
+  ],
+  "demos": [
+    {
+      "featureId": "arcade.input",
+      "id": "input-controls",
+      "label": "Keyboard, gamepad, touch, and twin-stick input"
+    },
+    {
+      "featureId": "arcade.sfx",
+      "id": "sound-effects",
+      "label": "Runtime sound effects"
+    },
+    {
+      "featureId": "arcade.burst",
+      "id": "explosion-designer",
+      "label": "Explosion designer"
+    },
+    {
+      "featureId": "arcade.hud",
+      "id": "hud-designer",
+      "label": "HUD designer"
+    },
+    {
+      "featureId": "coop.rollback",
+      "id": "rollback",
+      "label": "Rollback"
+    }
+  ]
+}

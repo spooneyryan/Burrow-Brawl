@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Explosion designer · GameBase demo</title>
+    <link rel="stylesheet" href="../../src/styles.css" />
+  </head>
+  <body>
+    <main class="guide">
+      <div class="demo-top"><p class="eyebrow">Feature demo</p><a class="back" href="../">All demos</a></div>
+      <h1>Explosion designer</h1>
+      <p class="lede">Designed explosions: a document, presets, and one frame drawn smooth, pixel-snapped, baked to a sheet, or exported as SVG.</p>
+      <section class="stage" aria-label="Runnable demo"><p class="play-hint">Pick a preset, drag the sliders, and click the field to set one off. The same document is drawn smooth on the left and as pixel art on the right — one recipe, two looks. Export the current frame as SVG, or bake the whole thing into a sprite sheet.</p>
+<div class="demo-controls" id="burst-presets"></div>
+<div class="demo-controls">
+  <label>Particles <input id="burst-count" type="range" min="1" max="120" step="1" /></label>
+  <label>Speed <input id="burst-speed" type="range" min="10" max="500" step="10" /></label>
+  <label>Gravity <input id="burst-gravity" type="range" min="-300" max="900" step="20" /></label>
+  <label>Life <input id="burst-life" type="range" min="10" max="200" step="5" /></label>
+  <label>Pixel grid <input id="burst-grid" type="range" min="1" max="8" step="1" /></label>
+</div>
+<div class="demo-controls">
+  <button id="burst-fire">Fire (or click a field)</button>
+  <button id="burst-svg">Export this frame as SVG</button>
+  <button id="burst-bake">Bake a sprite sheet</button>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start">
+  <figure style="margin:0;flex:1 1 300px"><figcaption style="opacity:.7;font-size:.9em;margin-bottom:4px">Vector</figcaption><canvas id="burst-smooth" width="320" height="260" style="width:100%;max-width:320px;display:block"></canvas></figure>
+  <figure style="margin:0;flex:1 1 300px"><figcaption style="opacity:.7;font-size:.9em;margin-bottom:4px">Pixel art</figcaption><canvas id="burst-pixel" width="320" height="260" style="width:100%;max-width:320px;display:block;image-rendering:pixelated"></canvas></figure>
+</div>
+<canvas id="burst-sheet" width="640" height="64" aria-label="Baked sprite sheet" style="max-width:100%;margin-top:12px;image-rendering:pixelated"></canvas>
+<pre id="output">Loading…</pre></section>
+      <section class="guide-section"><h2>What it does</h2><p>This focused page loads the exact public module selected for Explosion designer and makes its available runtime surface visible. It is intentionally isolated from every other optional demo.</p></section>
+      <section class="guide-section"><h2>Run it</h2><p>From the project root, run <code>npm install</code> once and then <code>npm run dev</code>. Return to this page from the demo index.</p></section>
+      <section class="guide-section"><h2>How it works</h2><p>The complete source is <a href="./demo.ts">beside this page</a> and reproduced below. The import uses a supported package entry point rather than a repository path.</p><pre><code>// An explosion designer over the burst module: presets, live sliders, and
+// the SAME document drawn two ways at once — smooth vector shapes on the
+// left, pixel-snapped and palette-quantized on the right. That is the
+// module's central claim made visible: bake, not branch. One recipe, one
+// frame, several emitters.
+//
+// The module owns everything that decides what an explosion IS. This page
+// owns the sliders, the two canvases, and the export buttons.
+import { createLoop } from "@ccllc/arcade/core";
+import {
+  advanceBurst,
+  bakeBurstSheet,
+  burstDuration,
+  burstFrame,
+  burstPresetNames,
+  burstToSvg,
+  createBurstPreset,
+  createBurstRuntime,
+  drawBurst,
+  normalizeBurst,
+} from "@ccllc/arcade/burst";
+
+const presetBar = document.querySelector("#burst-presets");
+const smoothCanvas = document.querySelector("#burst-smooth");
+const pixelCanvas = document.querySelector("#burst-pixel");
+const sheetCanvas = document.querySelector("#burst-sheet");
+const output = document.querySelector("#output");
+const fireButton = document.querySelector("#burst-fire");
+const svgButton = document.querySelector("#burst-svg");
+const bakeButton = document.querySelector("#burst-bake");
+const sliders = {
+  count: document.querySelector("#burst-count"),
+  speed: document.querySelector("#burst-speed"),
+  gravity: document.querySelector("#burst-gravity"),
+  life: document.querySelector("#burst-life"),
+  grid: document.querySelector("#burst-grid"),
+};
+if (!(smoothCanvas instanceof HTMLCanvasElement) || !(pixelCanvas instanceof HTMLCanvasElement) ||
+    !(sheetCanvas instanceof HTMLCanvasElement) || !(output instanceof HTMLElement) ||
+    !(presetBar instanceof HTMLElement) || !(fireButton instanceof HTMLButtonElement) ||
+    !(svgButton instanceof HTMLButtonElement) || !(bakeButton instanceof HTMLButtonElement)) {
+  throw new Error("Demo host is incomplete");
+}
+// Fresh consts carry the narrowed element types into the closures below.
+const outputLine = output;
+const smooth = smoothCanvas;
+const pixel = pixelCanvas;
+const sheet = sheetCanvas;
+const smoothCtx = smooth.getContext("2d");
+const pixelCtx = pixel.getContext("2d");
+const sheetCtx = sheet.getContext("2d");
+if (!smoothCtx || !pixelCtx || !sheetCtx) throw new Error("This browser has no 2D canvas");
+
+let burst = createBurstPreset("Blast");
+let grid = 3;
+let note = "Blast · click a field to set one off";
+const live = [createBurstRuntime(burst)].slice(0, 0);
+
+// -- presets, from the module's own list rather than a copy of it --
+const presetButtons = burstPresetNames().map((name) =&gt; {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = name;
+  button.addEventListener("click", () =&gt; choose(name));
+  presetBar.append(button);
+  return { name, button };
+});
+
+function readSliders() {
+  return {
+    count: Number(sliders.count instanceof HTMLInputElement ? sliders.count.value : 24),
+    speed: Number(sliders.speed instanceof HTMLInputElement ? sliders.speed.value : 120),
+    gravity: Number(sliders.gravity instanceof HTMLInputElement ? sliders.gravity.value : 240),
+    life: Number(sliders.life instanceof HTMLInputElement ? sliders.life.value : 55) / 100,
+  };
+}
+
+function showSliders() {
+  // The sliders describe the FIRST moving layer, which is the one an
+  // author is nearly always tuning; a full editor gets a layer list.
+  const layer = burst.layers.find((entry) =&gt; entry.kind === "spark" || entry.kind === "smoke" || entry.kind === "shard")
+    ?? burst.layers[0];
+  if (!layer) return;
+  if (sliders.count instanceof HTMLInputElement) sliders.count.value = String(layer.count);
+  if (sliders.speed instanceof HTMLInputElement) sliders.speed.value = String(Math.round(layer.speed));
+  if (sliders.gravity instanceof HTMLInputElement) sliders.gravity.value = String(Math.round(layer.gravity));
+  if (sliders.life instanceof HTMLInputElement) sliders.life.value = String(Math.round(layer.life * 100));
+  if (sliders.grid instanceof HTMLInputElement) sliders.grid.value = String(grid);
+}
+
+function applySliders() {
+  const values = readSliders();
+  if (sliders.grid instanceof HTMLInputElement) grid = Number(sliders.grid.value) || 1;
+  const target = burst.layers.find((entry) =&gt; entry.kind === "spark" || entry.kind === "smoke" || entry.kind === "shard")
+    ?? burst.layers[0];
+  if (!target) return;
+  // Edited through normalize, so the sliders cannot put the document into
+  // a state a saved file could not also be in.
+  burst = normalizeBurst({
+    ...burst,
+    layers: burst.layers.map((layer) =&gt; (layer === target
+      ? { ...layer, count: values.count, speed: values.speed, gravity: values.gravity, life: values.life }
+      : layer)),
+  });
+  note = burst.name + " · " + values.count + " particles, " + burstDuration(burst).toFixed(2) + "s";
+}
+
+for (const slider of Object.values(sliders)) {
+  if (slider instanceof HTMLInputElement) slider.addEventListener("input", () =&gt; { applySliders(); fire(); });
+}
+
+// Defaults rather than type annotations throughout: this source is emitted
+// as both .js and .ts, so annotations are unavailable and a default is what
+// the strict build infers from.
+function choose(name = "Blast") {
+  burst = createBurstPreset(name);
+  for (const entry of presetButtons) entry.button.disabled = entry.name === name;
+  showSliders();
+  note = burst.name + " · " + burstDuration(burst).toFixed(2) + "s";
+  fire();
+}
+
+function fire(x = 160, y = 140) {
+  live.push(createBurstRuntime(burst, x, y));
+  if (live.length &gt; 6) live.shift();
+}
+
+fireButton.addEventListener("click", () =&gt; fire());
+for (const canvas of [smooth, pixel]) {
+  canvas.addEventListener("pointerdown", (event) =&gt; {
+    const rect = canvas.getBoundingClientRect();
+    fire((event.clientX - rect.left) * (320 / rect.width), (event.clientY - rect.top) * (260 / rect.height));
+  });
+}
+
+svgButton.addEventListener("click", () =&gt; {
+  // The frame on screen, as a standalone vector file.
+  const svg = burstToSvg(burst, 0.12, { size: 128 });
+  outputLine.textContent = svg.length + " bytes of SVG for the frame at 0.12s:\n\n" + svg.slice(0, 600) +
+    (svg.length &gt; 600 ? "\n…" : "");
+});
+
+bakeButton.addEventListener("click", () =&gt; {
+  const baked = bakeBurstSheet(burst, {
+    createCanvas: (width, height) =&gt; {
+      const made = document.createElement("canvas");
+      made.width = width;
+      made.height = height;
+      return made;
+    },
+    fps: 20,
+    size: 64,
+    pixelGrid: grid,
+    palette: burst.palette,
+  });
+  sheet.width = Math.min(1280, baked.canvas.width);
+  sheet.height = baked.size;
+  sheetCtx.clearRect(0, 0, sheet.width, sheet.height);
+  sheetCtx.drawImage(baked.canvas, 0, 0);
+  outputLine.textContent = "Baked " + baked.frames + " frames at " + baked.size + "px, " +
+    baked.fps + "fps — " + baked.duration.toFixed(2) + "s of explosion as one texture. " +
+    "A game blits a cell per frame instead of drawing " + burst.layers.length + " layers of particles.";
+});
+
+// One painter, called twice. The two canvases differ ONLY in the options
+// handed to drawBurst, which is the module's whole claim in four lines:
+// same document, same frame, two looks.
+const paint = (ctx = smoothCtx, isPixel = false) =&gt; {
+  ctx.fillStyle = "#07111f";
+  ctx.fillRect(0, 0, 320, 260);
+  for (const runtime of live) {
+    drawBurst(ctx, burstFrame(runtime), isPixel ? { pixelGrid: grid, palette: burst.palette } : {});
+  }
+};
+
+choose("Blast");
+
+createLoop({
+  fixedStep: 1 / 60,
+  update(step) {
+    for (let index = live.length - 1; index &gt;= 0; index -= 1) {
+      const runtime = live[index];
+      if (!runtime) continue;
+      if (!advanceBurst(runtime, step)) live.splice(index, 1);
+    }
+  },
+  render() {
+    paint(smoothCtx, false);
+    paint(pixelCtx, true);
+    outputLine.textContent = note + " · " + live.length + " playing";
+  },
+}).start();
+</code></pre></section>
+      <section class="guide-section"><h2>Caveats</h2><ul>
+          <li><strong>important:</strong> The explosion designer needs the @ccllc/arcade version that carries the burst module, so this selection raises the generated dependency floor and accepts that version dev-channel prereleases until its stable release exists.</li>
+          <li><strong>important:</strong> Bursts are presentation: fire them from drained events outside the deterministic step, never from inside it. They may differ between two players and that is intended.</li>
+        </ul></section>
+      <section class="guide-section"><h2>Use it in your game</h2><p>Copy <code>demo.ts</code> into your own source area, keep the public import, then replace the output element with your game state or editor host. Add one behavior at a time while keeping this page as a known-good comparison.</p></section>
+      <section class="guide-section"><h2>Read next</h2><p>Open the installed package's README for the complete contract. The generated <code>builder-selection.json</code> records why this package and any prerequisites were included.</p></section>
+    </main>
+    <script type="module" src="./demo.ts"></script>
+  </body>
+</html>

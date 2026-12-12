@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Burrow Brawl</title>
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body class="game">
+    <!--
+      The stage. The renderer sizes the canvas itself (createDisplay, letterboxing
+      a 1600x900 world inside it), so the canvas simply fills this container and
+      the HUD layer lies exactly over the same box. Focusable but not a tab stop:
+      it is where focus goes while a match is being played.
+    -->
+    <main id="arena" class="arena" tabindex="-1" aria-label="Burrow Brawl">
+      <canvas id="arena-canvas" class="arena-canvas" aria-label="The battlefield"></canvas>
+      <div id="hud" class="hud-layer"></div>
+      <div id="weapon-bar" class="weapon-bar" aria-label="Weapons" hidden></div>
+      <div id="net-readout" class="net-readout" hidden></div>
+      <div id="banner" class="banner" role="status" hidden></div>
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    </main>
+
+    <!-- The menu, and the online lobby, which is three screens of one card. -->
+    <section id="menu" class="overlay overlay-menu" aria-label="Menu">
+      <div class="menu-card">
+        <div id="menu-home" class="menu-screen menu-home">
+          <div class="menu-intro">
+            <h1 class="title"><span class="title-a">Burrow</span> <span class="title-b">Brawl</span></h1>
+            <p class="pitch">Two mole clans, one crumbling hill: take turns lobbing rockets, grenades and worse until only one burrow stands.</p>
+            <div class="play-options">
+              <button id="play-here" class="btn btn-primary btn-big" type="button">
+                <span>Play here</span><small>2 players, one keyboard</small>
+              </button>
+              <button id="open-host" class="btn btn-big" type="button">
+                <span>Host online game</span><small>Wait for a friend, or invite one by code</small>
+              </button>
+              <button id="open-join" class="btn btn-big" type="button">
+                <span>Join online game</span><small>Pick an open game, or type a code</small>
+              </button>
+            </div>
+          </div>
+
+          <div class="menu-side">
+            <section class="panel rules" aria-labelledby="rules-title">
+              <h2 id="rules-title" class="panel-title">Match rules</h2>
+              <div class="seg" role="radiogroup" aria-labelledby="rules-moles">
+                <span id="rules-moles" class="seg-label">Moles per team</span>
+                <div class="seg-options">
+                  <label><input type="radio" name="moles" value="2" /><span class="seg-pill">2</span></label>
+                  <label><input type="radio" name="moles" value="3" /><span class="seg-pill">3</span></label>
+                  <label><input type="radio" name="moles" value="4" checked /><span class="seg-pill">4</span></label>
+                  <label><input type="radio" name="moles" value="5" /><span class="seg-pill">5</span></label>
+                  <label><input type="radio" name="moles" value="6" /><span class="seg-pill">6</span></label>
+                </div>
+              </div>
+              <div class="seg" role="radiogroup" aria-labelledby="rules-turn">
+                <span id="rules-turn" class="seg-label">Turn length</span>
+                <div class="seg-options">
+                  <label><input type="radio" name="turn" value="20" /><span class="seg-pill">20 s</span></label>
+                  <label><input type="radio" name="turn" value="30" /><span class="seg-pill">30 s</span></label>
+                  <label><input type="radio" name="turn" value="45" checked /><span class="seg-pill">45 s</span></label>
+                  <label><input type="radio" name="turn" value="60" /><span class="seg-pill">60 s</span></label>
+                </div>
+              </div>
+              <div class="seg" role="radiogroup" aria-labelledby="rules-health">
+                <span id="rules-health" class="seg-label">Health</span>
+                <div class="seg-options">
+                  <label><input type="radio" name="health" value="50" /><span class="seg-pill">50</span></label>
+                  <label><input type="radio" name="health" value="100" checked /><span class="seg-pill">100</span></label>
+                  <label><input type="radio" name="health" value="150" /><span class="seg-pill">150</span></label>
+                  <label><input type="radio" name="health" value="200" /><span class="seg-pill">200</span></label>
+                </div>
+              </div>
+              <p class="panel-note">Used by Play here and Host. Joining plays by the host's rules.</p>
+            </section>
+
+            <section class="panel" aria-labelledby="controls-title">
+              <h2 id="controls-title" class="panel-title">Controls</h2>
+              <dl class="legend">
+                <div><dt><kbd>&larr;</kbd><kbd>&rarr;</kbd> <kbd>A</kbd><kbd>D</kbd></dt><dd>Walk</dd></div>
+                <div><dt><kbd>&uarr;</kbd><kbd>&darr;</kbd> <kbd>W</kbd><kbd>S</kbd></dt><dd>Aim</dd></div>
+                <div><dt><kbd>Space</kbd></dt><dd>Hold to charge, release to throw</dd></div>
+                <div><dt><kbd>Enter</kbd></dt><dd>Jump</dd></div>
+                <div><dt><kbd>Backspace</kbd></dt><dd>Backflip</dd></div>
+                <div><dt><kbd>1</kbd>&ndash;<kbd>4</kbd> <kbd>Q</kbd><kbd>E</kbd></dt><dd>Pick weapon</dd></div>
+                <div><dt><kbd>M</kbd></dt><dd>Sound on/off</dd></div>
+                <div><dt><kbd>Esc</kbd></dt><dd>Pause</dd></div>
+                <div><dt><kbd>F3</kbd> <kbd>`</kbd></dt><dd>Net stats (online)</dd></div>
+              </dl>
+            </section>
+          </div>
+        </div>
+
+        <div id="menu-host" class="menu-screen menu-narrow" hidden>
+          <h2 class="screen-title">Host an online game</h2>
+          <form id="host-form" class="stack">
+            <label class="field">
+              <span>Your name</span>
+              <input id="host-name" type="text" maxlength="24" autocomplete="off" spellcheck="false" />
+            </label>
+            <label class="check">
+              <input id="host-private" type="checkbox" />
+              <span>Private (invite by code)</span>
+            </label>
+            <p class="panel-note">Rules: <span id="host-rules"></span></p>
+            <div class="actions">
+              <button id="host-start" class="btn btn-primary" type="submit">Start hosting</button>
+              <button id="host-back" class="btn" type="button">Back</button>
+            </div>
+          </form>
+          <div id="host-waiting" class="stack" hidden>
+            <p class="waiting">Waiting for a player<span class="dots" aria-hidden="true"></span></p>
+            <div id="host-code-box" class="code-box" hidden>
+              <span class="code-label">Give them this code</span>
+              <span id="host-code" class="code"></span>
+              <span class="panel-note">They type it under Join online game.</span>
+            </div>
+            <p id="host-public" class="panel-note" hidden>Your game is in the list for anyone joining Burrow Brawl.</p>
+            <div class="actions">
+              <button id="host-cancel" class="btn" type="button">Cancel</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="menu-join" class="menu-screen menu-narrow" hidden>
+          <h2 class="screen-title">Join an online game</h2>
+          <div class="list-head">
+            <h3 class="panel-title">Open games</h3>
+            <button id="join-refresh" class="btn btn-small" type="button">Refresh</button>
+          </div>
+          <ul id="lobby-list" class="lobby-list" aria-label="Open games"></ul>
+          <p id="lobby-empty" class="lobby-empty">Looking for games&hellip;</p>
+          <form id="code-form" class="code-form">
+            <label class="field">
+              <span>Have a code?</span>
+              <input id="join-code" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" />
+            </label>
+            <button id="join-code-go" class="btn btn-primary" type="submit">Join by code</button>
+          </form>
+          <div class="actions">
+            <button id="join-back" class="btn" type="button">Back</button>
+          </div>
+        </div>
+
+        <footer class="menu-foot">
+          <p id="menu-status" class="menu-status" role="status" aria-live="polite"></p>
+          <a class="demos-link" href="./demos/">GameBase demos</a>
+        </footer>
+      </div>
+    </section>
+
+    <section id="pause" class="overlay overlay-dim" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>
+      <div class="dialog">
+        <h2 id="pause-title" class="dialog-title">Paused</h2>
+        <p id="pause-detail" class="dialog-detail"></p>
+        <div class="actions">
+          <button id="pause-resume" class="btn btn-primary" type="button">Resume</button>
+          <button id="pause-leave" class="btn" type="button">Leave match</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="over" class="overlay overlay-dim" role="dialog" aria-modal="true" aria-labelledby="over-title" hidden>
+      <div class="dialog">
+        <p class="dialog-eyebrow">Match over</p>
+        <h2 id="over-title" class="dialog-title dialog-title-big"></h2>
+        <p id="over-detail" class="dialog-detail"></p>
+        <div class="actions">
+          <button id="over-again" class="btn btn-primary" type="button">Play again</button>
+          <button id="over-menu" class="btn" type="button">Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="notice" class="overlay overlay-dim" role="alertdialog" aria-modal="true" aria-labelledby="notice-title" aria-describedby="notice-detail" hidden>
+      <div class="dialog">
+        <h2 id="notice-title" class="dialog-title"></h2>
+        <p id="notice-detail" class="dialog-detail"></p>
+        <div class="actions">
+          <button id="notice-primary" class="btn btn-primary" type="button"></button>
+          <button id="notice-secondary" class="btn" type="button"></button>
+        </div>
+      </div>
+    </section>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

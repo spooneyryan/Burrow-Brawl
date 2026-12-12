@@ -1,0 +1,42 @@
+// The whole server-side integration: static files and a relay.
+//
+// It is the same eight lines whatever the game is, because the relay never
+// looks inside a frame.
+
+using CCLLC.Coop;
+
+var app = WebApplication.CreateBuilder(args).Build();
+
+app.UseWebSockets();
+
+app.Map("/ws/mp", async ctx =>
+{
+    if (!ctx.WebSockets.IsWebSocketRequest) { ctx.Response.StatusCode = 400; return; }
+    using var socket = await ctx.WebSockets.AcceptWebSocketAsync();
+    await Relay.Run(socket);
+});
+
+// Say what it is doing. Without this the relay is silent, and "is anyone
+// playing?" can only be answered with a debugger.
+Relay.Log = (evt, data) => Console.WriteLine(data is null ? $"relay: {evt}" : $"relay: {evt} {data}");
+app.MapGet("/health/relay", () => Relay.Stats());
+
+// A trailing slash is not cosmetic under a virtual directory: /MyGame without
+// one makes the browser resolve every relative asset against the site root, and
+// the page is blank. Harmless at a site root, so it is always here.
+app.Use(async (ctx, next) =>
+{
+    if (ctx.Request.Path == "" && ctx.Request.PathBase.HasValue)
+    {
+        ctx.Response.Redirect($"{ctx.Request.PathBase}/{ctx.Request.QueryString}", permanent: false);
+        return;
+    }
+    await next();
+});
+
+app.UseDefaultFiles();
+app.UseStaticFiles();
+app.MapFallbackToFile("index.html");
+
+Console.WriteLine("Burrow Brawl: http://localhost:5123  (open two windows)");
+app.Run();

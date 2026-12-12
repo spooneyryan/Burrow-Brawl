@@ -1,0 +1,110 @@
+// Step 10 of GameBase's co-op procedure, and the only test that catches the
+// failure that matters: two clients over a laggy link, compared against each
+// other, tick by settled tick.
+//
+// @ccllc/coop-testkit runs both on a simulated clock, so half a minute of play
+// costs a fraction of a second and the same seed gives the same link every run.
+
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createMatch, expectHealthy } from '@ccllc/coop-testkit'
+import { createSim, fingerprint, normalizeRules, restore, snapshot, step } from '../dist/sim/index.js'
+import { TEST_RULES, scriptedInput } from './script.mjs'
+
+/** One seat, recording what it held at the end of each tick. */
+function seatUnder(seat) {
+  let sim = null
+  const settled = new Map()
+  return {
+    get sim() {
+      return sim
+    },
+    settled,
+    hooks: {
+      localInput: (tick) => scriptedInput(seat, tick),
+      // Exactly what the game does: the rules arrive as the host's payload.
+      start: (ctx) => {
+        sim = createSim(ctx.seed, normalizeRules(ctx.payload))
+        settled.clear()
+      },
+      step: (inputs) => {
+        step(sim, inputs)
+        settled.set(sim.tick - 1, fingerprint(sim))
+      },
+      // `false` on purpose: a finished match stops being stepped, and a test
+      // that ended early would compare two very short histories.
+      isFinished: () => false,
+      snapshot: (reuse) => snapshot(sim, reuse),
+      restore: (snap) => restore(sim, snap),
+      fingerprint: () => fingerprint(sim),
+    },
+  }
+}
+
+function compareSettled(label, seats) {
+  let compared = 0
+  for (const [tick, print] of seats[0].settled) {
+    if (!seats[1].settled.has(tick)) continue
+    assert.equal(print, seats[1].settled.get(tick), `${label}: the two games differ at tick ${tick}`)
+    compared += 1
+  }
+  return compared
+}
+
+for (const [label, link] of [
+  ['a desk', {}],
+  ['80ms', { latencyMs: 80 }],
+  ['150ms with jitter', { latencyMs: 150, jitterMs: 40 }],
+]) {
+  test(`two players agree over ${label}`, () => {
+    const seats = [seatUnder(0), seatUnder(1)]
+    const match = createMatch({
+      token: 'burrow-brawl-test',
+      seed: 4242,
+      payload: TEST_RULES,
+      link: { seed: 1, ...link },
+      hooks: (seat) => seats[seat].hooks,
+    })
+
+    match.advance(30_000)
+    // THE DRAIN. A rollback client's newest ticks are provisional by design
+    // and are SUPPOSED to differ mid-flight; comparing without this is the
+    // documented way to make correct netcode look broken.
+    assert.ok(match.drain(), `${label}: the link never settled`)
+
+    // Rollback only runs when something is predicted, which needs a link.
+    expectHealthy(match, { rollback: Object.keys(link).length > 0 })
+
+    const compared = compareSettled(label, seats)
+    assert.ok(compared > 1200, `${label}: too little shared history (${compared})`)
+    // ...and the match was a match: shots landed and turns changed hands.
+    const sim = seats[0].sim
+    assert.ok(sim.turnNumber >= 3, `${label}: only ${sim.turnNumber} turns`)
+    assert.notEqual(sim.terrainHash, createSim(match.host.seed, TEST_RULES).terrainHash, `${label}: no crater`)
+    match.dispose()
+  })
+}
+
+test('a deliberately broken seat is caught', () => {
+  // Watch it fail before trusting it green. A desync test nobody has seen
+  // fail proves nothing.
+  const seats = [seatUnder(0), seatUnder(1)]
+  const match = createMatch({
+    token: 'burrow-brawl-test',
+    seed: 4242,
+    payload: TEST_RULES,
+    link: { latencyMs: 80, seed: 2 },
+    hooks: (seat) =>
+      seat === 0
+        ? seats[0].hooks
+        : {
+            ...seats[1].hooks,
+            // Seat 1 hears its own walk-left button wrong.
+            step: (inputs) => seats[1].hooks.step([inputs[0], (inputs[1] ?? 0) ^ 1]),
+          },
+  })
+  match.advance(15_000)
+  match.drain()
+  assert.ok(match.desyncs.length > 0, 'a divergence must be reported')
+  match.dispose()
+})
