@@ -43,11 +43,12 @@ export interface Snap {
   turnTicks: number
   settleTicks: number
   wind: number
-  charge: number
-  shotsLeft: number
-  cooldown: number
-  aimHold: number
   winner: number
+  selected: number[]
+  charge: number[]
+  shotsLeft: number[]
+  cooldown: number[]
+  aimHold: number[]
   weapon: number[]
   /** `ammo[team][weapon]`, flattened team by team. */
   ammo: number[]
@@ -72,6 +73,11 @@ export function snapshot(state: State, reuse?: Snap): Snap {
   const snap: Snap =
     reuse ??
     ({
+      selected: [],
+      charge: [],
+      shotsLeft: [],
+      cooldown: [],
+      aimHold: [],
       weapon: [],
       ammo: [],
       nextSlot: [],
@@ -94,11 +100,12 @@ export function snapshot(state: State, reuse?: Snap): Snap {
   snap.turnTicks = state.turnTicks
   snap.settleTicks = state.settleTicks
   snap.wind = state.wind
-  snap.charge = state.charge
-  snap.shotsLeft = state.shotsLeft
-  snap.cooldown = state.cooldown
-  snap.aimHold = state.aimHold
   snap.winner = state.winner
+  copyInto(snap.selected, state.selected)
+  copyInto(snap.charge, state.charge)
+  copyInto(snap.shotsLeft, state.shotsLeft)
+  copyInto(snap.cooldown, state.cooldown)
+  copyInto(snap.aimHold, state.aimHold)
   copyInto(snap.weapon, state.weapon)
   copyInto(snap.nextSlot, state.nextSlot)
   copyInto(snap.prevInput, state.prevInput)
@@ -158,11 +165,12 @@ export function restore(state: State, snap: Snap): void {
   state.turnTicks = snap.turnTicks
   state.settleTicks = snap.settleTicks
   state.wind = snap.wind
-  state.charge = snap.charge
-  state.shotsLeft = snap.shotsLeft
-  state.cooldown = snap.cooldown
-  state.aimHold = snap.aimHold
   state.winner = snap.winner
+  copyInto(state.selected, snap.selected)
+  copyInto(state.charge, snap.charge)
+  copyInto(state.shotsLeft, snap.shotsLeft)
+  copyInto(state.cooldown, snap.cooldown)
+  copyInto(state.aimHold, snap.aimHold)
   copyInto(state.weapon, snap.weapon)
   copyInto(state.nextSlot, snap.nextSlot)
   copyInto(state.prevInput, snap.prevInput)
@@ -222,11 +230,10 @@ export function fingerprint(state: State): number {
   h = mixInt(h, state.turnTicks)
   h = mixInt(h, state.settleTicks)
   h = mixInt(h, state.wind)
-  h = mixInt(h, state.charge)
-  h = mixInt(h, state.shotsLeft)
-  h = mixInt(h, state.cooldown)
-  h = mixInt(h, state.aimHold)
   h = mixInt(h, state.winner)
+  for (const team of [state.selected, state.charge, state.shotsLeft, state.cooldown, state.aimHold]) {
+    for (const value of team) h = mixInt(h, value)
+  }
   for (const weapon of state.weapon) h = mixInt(h, weapon)
   for (const team of state.ammo) for (const rounds of team) h = mixInt(h, rounds)
   for (const slot of state.nextSlot) h = mixInt(h, slot)

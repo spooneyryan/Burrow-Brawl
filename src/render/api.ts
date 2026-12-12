@@ -27,6 +27,26 @@ export interface RendererOptions {
   hud: HTMLElement
 }
 
+/**
+ * The view onto the world. Pointer input (wheel, trackpad pinch, drags, touch)
+ * is the renderer's own, on the canvas's parent element; the keyboard is the
+ * shell's, through this.
+ */
+export interface CameraControl {
+  /**
+   * Multiply the zoom by `factor`, eased, about a point given in client
+   * coordinates (a pointer event's clientX/clientY; default: the view's
+   * centre). The zoom stays between 1 and 4. About a point, it holds the world
+   * under that point still and pauses following, as a wheel does; about the
+   * centre (the keyboard's case) the camera carries on following.
+   */
+  zoomBy(factor: number, clientX?: number, clientY?: number): void
+  /** Back to the whole world, eased, and follow on. */
+  reset(): void
+  /** Current zoom, 1 = whole world. */
+  readonly zoom: number
+}
+
 export interface Renderer {
   /**
    * Draw one frame of `state`. Called every animation frame, whether or not a
@@ -39,8 +59,10 @@ export interface Renderer {
    * re-simulated, each exactly once, in order.
    */
   handleEvents(events: readonly GameEvent[], state: State, view: ViewInfo): void
-  /** A new match is starting: drop every effect in flight. */
+  /** A new match is starting: drop every effect in flight, and show the whole world again at once. */
   reset(): void
+  /** Zoom and pan. */
+  readonly camera: CameraControl
   /** Call from a user gesture, so the browser lets sound start. */
   resumeAudio(): void
   muted: boolean

@@ -22,6 +22,8 @@ export const BIT_FIRE = 6
 /** Bits 7 to 9 carry a weapon choice: 0 is "no change", n is weapon n - 1. */
 const WEAPON_SHIFT = 7
 const WEAPON_MASK = 7
+/** Free-for-all: control the team's next mole. */
+export const BIT_SWITCH = 10
 
 export interface Controls {
   left: boolean
@@ -37,13 +39,19 @@ export interface Controls {
   fire: boolean
   /** Weapon id to switch to, or -1 to keep the current one. */
   weapon: number
+  /** Free-for-all: take control of the team's next mole. */
+  switchMole?: boolean
 }
 
 export const NO_INPUT: Input = 0
 
 export function packInput(c: Controls): Input {
   const select = c.weapon >= 0 && c.weapon < WEAPON_MASK ? c.weapon + 1 : 0
-  return packBits([c.left, c.right, c.up, c.down, c.jump, c.flip, c.fire]) | (select << WEAPON_SHIFT)
+  return (
+    packBits([c.left, c.right, c.up, c.down, c.jump, c.flip, c.fire]) |
+    (select << WEAPON_SHIFT) |
+    (c.switchMole ? 1 << BIT_SWITCH : 0)
+  )
 }
 
 export const held = (input: Input, bit: number): boolean => bitAt(input, bit)

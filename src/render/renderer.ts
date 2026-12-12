@@ -11,10 +11,13 @@
 //   effects           bursts, smoke, tracers, damage numbers, banner, shake
 //   sounds            synthesized effects, from events
 //   hud               the screen-anchored readouts, as a HUD document
+//   camera            zoom and pan, eased, following the action
+//   camera-input      the wheel, pinch and drags that move the camera
 //
 // One frame, back to front: sky, ground, rocket smoke, moles, projectiles,
 // water, bursts and tracers, labels and aim, damage numbers — all of that
-// shaken together — then the banner, which belongs to the screen.
+// shaken together and seen through the camera — then the banner, which
+// belongs to the screen, as does the HUD.
 
 import { createDisplay } from '@ccllc/arcade/platform'
 import {
@@ -29,6 +32,8 @@ import {
 } from '../sim/index.js'
 import { critterName, teamTheme } from '../theme.js'
 import type { Renderer, RendererOptions, ViewInfo } from './api.js'
+import { createCamera, type DesignPoint } from './camera.js'
+import { attachCameraInput } from './camera-input.js'
 import { createCritterPainter } from './critters.js'
 import { createEffects } from './effects.js'
 import { createGameHud } from './hud.js'
@@ -39,6 +44,12 @@ import { createTerrainLayer } from './terrain-painter.js'
 
 /** The longest step any effect takes in one frame: a hidden tab should not fast-forward a burst. */
 const MAX_DT = 0.1
+/** Terrain drawn this far past the camera's view, so a screen shake never shows its edge. */
+const TERRAIN_MARGIN = 16
+/** The banner and sound for the start of a free-for-all. */
+const BEGIN_TEXT = 'Free-for-all — go!'
+const BEGIN_COLOR = '#ffd166'
+const BEGIN_DARK = '#6b4a12'
 
 export function createRenderer(options: RendererOptions): Renderer {
   const display = createDisplay(options.canvas, { designWidth: WORLD_W, designHeight: WORLD_H, mode: 'letterbox' })
@@ -53,6 +64,24 @@ export function createRenderer(options: RendererOptions): Renderer {
   const sounds = createSounds()
   const hud = createGameHud(options.hud, display)
 
+  // Client coordinates (CSS pixels, as a pointer event has them) to design
+  // space: the letterboxed world at zoom 1. Correct at any letterbox size,
+  // since it reads the canvas's box and the display's viewport each time.
+  function toDesign(clientX: number, clientY: number, out: DesignPoint): void {
+    const box = display.canvas.getBoundingClientRect()
+    const viewport = display.viewport
+    const scale = viewport.scale || 1
+    out.x = (clientX - box.left - viewport.offsetX) / scale
+    out.y = (clientY - box.top - viewport.offsetY) / scale
+  }
+  const camera = createCamera(toDesign)
+  // The arena holds the canvas and the HUD layer over it. The layer must let
+  // pointer events through to reach the arena's canvas; its CSS says so, and
+  // so does this, in case a stylesheet ever does not.
+  options.hud.style.pointerEvents = 'none'
+  const inputHost = options.canvas.parentElement ?? options.canvas
+  const detachInput = attachCameraInput(inputHost, camera, toDesign, () => 1 / (display.viewport.scale || 1))
+
   let lastNow = Number.NaN
   let disposed = false
 
@@ -64,6 +93,7 @@ export function createRenderer(options: RendererOptions): Renderer {
     terrain.sync(state.terrain, state.terrainHash)
     effects.advance(dt)
     scene.advance(dt, state.wind)
+    camera.update(dt, state, view)
     const clock = effects.clock
     for (let i = 0; i < state.projectiles.length; i += 1) {
       const p = state.projectiles[i]!
@@ -74,25 +104,33 @@ export function createRenderer(options: RendererOptions): Renderer {
     // behind the canvas.
     display.clear()
     ctx.save()
-    // Keep the world inside its letterbox, shaking or not.
+    // Keep the world inside its letterbox, shaking or not, zoomed or not.
     ctx.beginPath()
     ctx.rect(0, 0, WORLD_W, WORLD_H)
     ctx.clip()
+    // The shake is in screen terms, so a blast rattles the view the same at any zoom.
     const shake = effects.shake
     if (shake > 0) ctx.translate((Math.random() * 2 - 1) * shake, (Math.random() * 2 - 1) * shake)
+    const viewport = display.viewport
+    camera.apply(ctx, viewport.scale * viewport.dpr)
 
     scene.drawSky(ctx)
     // The ground is a bitmap at world resolution; scaled up, crisp edges read
-    // as deliberate where smoothing would read as blur.
+    // as deliberate where smoothing would read as blur. Only the part in view
+    // is drawn, so a close zoom does not pay for the whole field.
+    const sx = Math.max(0, Math.floor(camera.left) - TERRAIN_MARGIN)
+    const sy = Math.max(0, Math.floor(camera.top) - TERRAIN_MARGIN)
+    const sw = Math.min(WORLD_W, Math.ceil(camera.right) + TERRAIN_MARGIN) - sx
+    const sh = Math.min(WORLD_H, Math.ceil(camera.bottom) + TERRAIN_MARGIN) - sy
     ctx.imageSmoothingEnabled = false
-    ctx.drawImage(terrain.canvas, 0, 0)
+    if (sw > 0 && sh > 0) ctx.drawImage(terrain.canvas, sx, sy, sw, sh, sx, sy, sw, sh)
     ctx.imageSmoothingEnabled = true
     effects.drawBehind(ctx)
     critters.drawBodies(ctx, state, clock)
     drawProjectiles(ctx, state)
     scene.drawWater(ctx, clock)
     effects.drawFront(ctx)
-    critters.drawOverlays(ctx, state, clock)
+    critters.drawOverlays(ctx, state, clock, view.localTeam)
     effects.drawFloaters(ctx)
     ctx.restore()
 
@@ -102,6 +140,10 @@ export function createRenderer(options: RendererOptions): Renderer {
 
   function handleEvents(events: readonly GameEvent[], state: State, view: ViewInfo): void {
     if (disposed) return
+    // A turn or a match beginning has its own sound; a selection that comes
+    // with it stays quiet.
+    let announced = false
+    for (const event of events) if (event.type === 'turn' || event.type === 'begin') announced = true
     for (const event of events) {
       switch (event.type) {
         case 'explosion':
@@ -151,6 +193,15 @@ export function createRenderer(options: RendererOptions): Renderer {
           sounds.chime()
           break
         }
+        case 'begin':
+          effects.banner(BEGIN_TEXT, BEGIN_COLOR, BEGIN_DARK)
+          sounds.go()
+          break
+        case 'select':
+          critters.highlight(event.critter, effects.clock)
+          // Online, the other player's switch is quieter than this player's own.
+          if (!announced) sounds.select(view.localTeam === null || event.team === view.localTeam ? 1 : 0.5)
+          break
         case 'over':
           sounds.fanfare()
           break
@@ -166,6 +217,18 @@ export function createRenderer(options: RendererOptions): Renderer {
       critters.clear()
       sounds.stop()
       terrain.invalidate()
+      camera.snapHome()
+    },
+    camera: {
+      zoomBy(factor: number, clientX?: number, clientY?: number) {
+        if (!disposed) camera.zoomBy(factor, clientX, clientY)
+      },
+      reset() {
+        camera.reset()
+      },
+      get zoom() {
+        return camera.zoom
+      },
     },
     resumeAudio() {
       sounds.resume()
@@ -179,6 +242,7 @@ export function createRenderer(options: RendererOptions): Renderer {
     dispose() {
       if (disposed) return
       disposed = true
+      detachInput()
       hud.dispose()
       sounds.dispose()
       display.destroy()

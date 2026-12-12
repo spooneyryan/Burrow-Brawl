@@ -2,9 +2,13 @@
 //
 //   top-left / top-right   each team's total health, as a bar in its colour
 //   top-centre             one panel: seconds left in the turn (or the
-//                          retreat), and under it the wind as a word, an
+//                          retreat; blank in free-for-all, which has no
+//                          turns), and under it the wind as a word, an
 //                          arrow and a two-sided bar
-//   bottom-left            the active team's weapon and its ammunition
+//   bottom-left            a team's weapon and its ammunition: taking
+//                          turns, the active team's; in free-for-all online,
+//                          this player's; in free-for-all at one keyboard,
+//                          hidden, because a tag under each mole says it
 //
 // Bottom-centre and bottom-right are left empty on purpose: the shell keeps
 // its weapon bar and its network readout there, anchored to the window.
@@ -22,6 +26,8 @@
 import { mountHud, normalizeHud, type HudDefinition, type HudView } from '@ccllc/arcade/hud'
 import type { Display, Viewport } from '@ccllc/arcade/platform'
 import {
+  MODE_FREE,
+  PHASE_FREE,
   PHASE_RETREAT,
   PHASE_TURN,
   TEAM_COUNT,
@@ -37,6 +43,8 @@ import type { ViewInfo } from './api.js'
 import { FONT_STACK } from './canvas-util.js'
 
 const teamField = (team: number): string => `team-${team}`
+/** Set on the HUD's root while the weapon readout is hidden. */
+const NO_WEAPON = 'data-no-weapon'
 
 function buildHud(names: readonly string[]): HudDefinition {
   const teamCss: string[] = []
@@ -103,6 +111,8 @@ function buildHud(names: readonly string[]): HudDefinition {
       '.hud-field[data-field="wind-left"] { justify-self: end; }',
       '.hud-field[data-field="wind-right"] { justify-self: start; }',
       '.hud-field[data-field="wind-left"] .hud-bar { transform: scaleX(-1); }',
+      // Free-for-all at one keyboard: the weapons are on the moles instead.
+      `.hud[${NO_WEAPON}] .hud-slot[data-slot="bottom-left"] { display: none; }`,
     ].join('\n'),
   })
 }
@@ -148,6 +158,7 @@ export function createGameHud(host: HTMLElement, display: Display): GameHud {
   let weaponShown = ''
   let ammoShown = ''
   let windShown = NaN
+  let weaponHidden: boolean | null = null
 
   function forget(): void {
     barShown.fill(NaN)
@@ -155,6 +166,7 @@ export function createGameHud(host: HTMLElement, display: Display): GameHud {
     weaponShown = '\u0000'
     ammoShown = '\u0000'
     windShown = NaN
+    weaponHidden = null
   }
   forget()
 
@@ -194,7 +206,11 @@ export function createGameHud(host: HTMLElement, display: Display): GameHud {
         }
       }
 
-      const timing = state.phase === PHASE_TURN || state.phase === PHASE_RETREAT
+      // Turns are timed; free-for-all is not (its turnTicks counts to the next
+      // change of wind, which is no countdown for a player to race), so the
+      // timer stays blank there.
+      const free = state.rules.mode === MODE_FREE || state.phase === PHASE_FREE
+      const timing = !free && (state.phase === PHASE_TURN || state.phase === PHASE_RETREAT)
       const seconds = timing ? Math.max(0, Math.ceil(state.turnTicks / TPS)) : -1
       const timer = seconds < 0 ? '' : seconds < SECONDS_TEXT.length ? SECONDS_TEXT[seconds]! : String(seconds)
       if (timer !== timerShown) {
@@ -202,16 +218,24 @@ export function createGameHud(host: HTMLElement, display: Display): GameHud {
         view.set('timer', timer)
       }
 
-      const team = state.activeTeam
-      const weaponId = state.weapon[team] ?? 0
-      const weapon = WEAPONS[weaponId]
+      // Whose weapon: taking turns, the active team's (none between turns);
+      // in free-for-all, this player's online, and nobody's at one keyboard.
+      const team = free ? (info.localTeam ?? -1) : state.activeTeam
+      const hidden = free && info.localTeam === null
+      if (hidden !== weaponHidden) {
+        weaponHidden = hidden
+        view.element.toggleAttribute(NO_WEAPON, hidden)
+      }
+      const known = team >= 0 && team < state.weapon.length
+      const weaponId = known ? (state.weapon[team] ?? 0) : -1
+      const weapon = weaponId >= 0 ? WEAPONS[weaponId] : undefined
       const weaponName = weapon ? weapon.name : ''
       if (weaponName !== weaponShown) {
         weaponShown = weaponName
         view.set('weapon', weaponName)
       }
-      const rounds = state.ammo[team]?.[weaponId] ?? -1
-      const ammo = rounds < 0 ? '∞' : rounds < SECONDS_TEXT.length ? SECONDS_TEXT[rounds]! : String(rounds)
+      const rounds = known && weaponId >= 0 ? (state.ammo[team]?.[weaponId] ?? -1) : -1
+      const ammo = !weapon ? '' : rounds < 0 ? '∞' : rounds < SECONDS_TEXT.length ? SECONDS_TEXT[rounds]! : String(rounds)
       if (ammo !== ammoShown) {
         ammoShown = ammo
         view.set('ammo', ammo)

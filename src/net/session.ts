@@ -22,6 +22,7 @@ import { createCoop, type CoopLobby, type CoopSession, type DesyncReport } from 
 import { coopUrl, mintSeed } from '@ccllc/coop/determinism'
 import type { Renderer, ViewInfo } from '../render/api.js'
 import {
+  MODE_FREE,
   RULES_VERSION,
   TPS,
   createSim,
@@ -108,7 +109,8 @@ export interface OnlineSession {
 }
 
 /** Shown in the other player's lobby list beside the host's name. */
-const LEVEL_NAME = 'Burrow Brawl'
+/** What the lobby list says about a game: its mode, so a joiner knows which. */
+const levelName = (rules: Rules): string => (rules.mode === MODE_FREE ? 'Free-for-all' : 'Taking turns')
 
 /**
  * The backlog rule. A frame that comes this long after the last one means the
@@ -251,7 +253,7 @@ export function createSession(options: SessionOptions): OnlineSession {
     },
 
     host({ name, rules, private: isPrivate }) {
-      coop.host({ name, levelName: LEVEL_NAME, payload: rules, seed: mintSeed(), private: isPrivate })
+      coop.host({ name, levelName: levelName(rules), payload: rules, seed: mintSeed(), private: isPrivate })
     },
     list: () => coop.list(),
     join: (id) => coop.join(id),

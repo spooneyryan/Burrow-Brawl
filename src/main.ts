@@ -5,8 +5,9 @@
 //
 //   menu     — the title card over a still battlefield. Nothing steps.
 //   hotseat  — two players, one keyboard. This file steps the simulation on a
-//              fixed timestep (createLoop), feeding the same keys to both
-//              seats; the simulation obeys only the team whose turn it is.
+//              fixed timestep (createLoop). Taking turns, the same keys go to
+//              both seats and the simulation obeys only the team whose turn it
+//              is; in a free-for-all the keyboard is split, one half a seat.
 //   online   — GameBase's lockstep session owns the clock (src/net/session.ts).
 //              The loop only pumps it, and the local accumulator steps nothing.
 //
@@ -21,12 +22,24 @@ import { createControls, type WeaponSelection } from './controls.js'
 import { createSession } from './net/session.js'
 import type { ViewInfo } from './render/api.js'
 import { createRenderer } from './render/renderer.js'
-import { DEFAULT_RULES, TPS, WINNER_DRAW, createSim, drainEvents, isFinished, step, type Rules, type State } from './sim/index.js'
+import {
+  DEFAULT_RULES,
+  MODE_FREE,
+  TPS,
+  WINNER_DRAW,
+  createSim,
+  drainEvents,
+  isFinished,
+  step,
+  type Rules,
+  type State,
+} from './sim/index.js'
 import { TEAMS, teamTheme } from './theme.js'
 import { part } from './ui/dom.js'
 import { createMenu } from './ui/menu.js'
 import { createNetReadout } from './ui/netReadout.js'
 import { createOverlays } from './ui/overlays.js'
+import { createScreen } from './ui/screen.js'
 import { createWeaponBar } from './ui/weaponBar.js'
 
 type Mode = 'menu' | 'hotseat' | 'online'
@@ -56,6 +69,9 @@ function paintTeams(root: HTMLElement): void {
     root.style.setProperty(`--team-${index}-light`, team.light)
   })
 }
+
+/** One press of + or −: a quarter closer, or back out by as much. */
+const ZOOM_STEP = 1.25
 
 const sentence = (text: string): string => (text ? text.charAt(0).toUpperCase() + text.slice(1) : text)
 
@@ -107,11 +123,12 @@ function startGame(doc: Document): void {
   const controls = createControls({
     target: win,
     live: () => mode !== 'menu' && !overlays.blocking,
-    selection: (): WeaponSelection | null => {
+    selection: (player): WeaponSelection | null => {
       if (mode === 'menu') return null
-      // Online the keys always act for this seat; at one keyboard, for the
-      // team whose turn it is.
-      const team = mode === 'online' ? session.seat : shown.activeTeam
+      // Online the keys always act for this seat. At one keyboard, for the
+      // team whose turn it is, or split in a free-for-all, each half for its own.
+      const team = keysFor(player)
+      if (team < 0) return null
       return { weapon: shown.weapon[team] ?? 0, ammo: shown.ammo[team] ?? [] }
     },
     onPause: pause,
@@ -123,11 +140,34 @@ function startGame(doc: Document): void {
       const on = netReadout.toggle()
       overlays.toast(!on ? 'Net stats off' : mode === 'online' ? 'Net stats on' : 'Net stats show in online matches')
     },
+    onZoom: (direction) => {
+      if (direction === 0) renderer.camera.reset()
+      else renderer.camera.zoomBy(direction > 0 ? ZOOM_STEP : 1 / ZOOM_STEP)
+    },
   })
+
+  /** The team a player's keys act for: see `selection` above. -1 for nobody. */
+  function keysFor(player: number): number {
+    if (mode === 'online') return session.seat
+    if (controls.layout === 'split') return player
+    return shown.activeTeam
+  }
+
+  const screen = createScreen(
+    doc,
+    { fullscreenButton: part(doc, '#fullscreen', HTMLButtonElement), fps: part(arena, '#fps', HTMLElement) },
+    {
+      toast: (text) => overlays.toast(text),
+      refocus: () => {
+        if (mode !== 'menu' && !overlays.blocking) focusArena()
+      },
+    },
+  )
 
   const session = createSession({
     renderer,
-    localInput: () => controls.sample(),
+    // Online the keyboard is never split: one player, one seat.
+    localInput: () => controls.sample()[0] ?? 0,
     view: onlineView,
     on: {
       status: (text, kind) => {
@@ -233,6 +273,10 @@ function startGame(doc: Document): void {
   })
 
   const weaponBar = createWeaponBar(part(arena, '#weapon-bar', HTMLElement))
+  // The right-hand player's, in a free-for-all at one keyboard.
+  const weaponBarRight = createWeaponBar(part(arena, '#weapon-bar-right', HTMLElement), {
+    keyLabel: (id) => `Num${id + 1}`,
+  })
   const netReadout = createNetReadout(part(arena, '#net-readout', HTMLElement))
 
   // Browsers start sound only from a gesture. Every button on every card
@@ -253,6 +297,8 @@ function startGame(doc: Document): void {
     desyncShown = false
     overlays.hideAll()
     menu.hide()
+    // Two people at one keyboard at once need a half each. Online, never.
+    controls.layout = next === 'hotseat' && state.rules.mode === MODE_FREE ? 'split' : 'shared'
     controls.release()
     focusArena()
   }
@@ -276,10 +322,12 @@ function startGame(doc: Document): void {
     if (mode !== 'hotseat' || hotPaused || overShown) return
     const sim = shown
     if (isFinished(sim)) return
-    const input = controls.sample()
-    // One keyboard plays both teams: the same input in both seats, of which
-    // the simulation obeys only the active team's.
-    step(sim, [input, input])
+    const inputs = controls.sample()
+    // Taking turns, one keyboard plays both teams: the same input in both
+    // seats, of which the simulation obeys only the active team's. Split, a
+    // half each.
+    const left = inputs[0] ?? 0
+    step(sim, [left, controls.layout === 'split' ? (inputs[1] ?? 0) : left])
     const events = drainEvents(sim)
     if (events.length > 0) renderer.handleEvents(events, sim, HOTSEAT_VIEW)
     if (isFinished(sim)) showGameOver()
@@ -373,7 +421,10 @@ function startGame(doc: Document): void {
     }
 
     renderer.draw(shown, view, now)
-    weaponBar.update(mode !== 'menu' && !overShown ? shown : null)
+    screen.frame(now)
+    const playing = mode !== 'menu' && !overShown ? shown : null
+    weaponBar.update(playing, keysFor(0))
+    weaponBarRight.update(controls.layout === 'split' ? playing : null, 1)
     netReadout.update(now, mode === 'online' ? session.coop : null)
   }
 

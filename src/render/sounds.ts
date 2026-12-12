@@ -31,6 +31,14 @@ const LAND = normalizeSfx({ name: 'Thud', wave: 'noise', frequency: 70, slide: -
 const HURT = normalizeSfx({ name: 'Squeak', wave: 'square', duty: 0.25, frequency: 1100, arpAmount: -5, arpTime: 0.05, sustain: 0.04, decay: 0.1, volume: 0.2 })
 const DEATH = normalizeSfx({ name: 'Last squeak', wave: 'triangle', frequency: 460, slide: -1.1, vibratoDepth: 0.8, vibratoRate: 7, sustain: 0.26, decay: 0.45, volume: 0.42 })
 const CHIME = normalizeSfx({ name: 'Your turn', wave: 'sine', frequency: 784, arpAmount: 5, arpTime: 0.08, attack: 0.005, sustain: 0.08, decay: 0.45, volume: 0.28 })
+/** Tab to another mole: a short, quiet blip. */
+const SELECT = normalizeSfx({ name: 'Select', wave: 'sine', frequency: 1320, slide: 0.8, attack: 0.002, sustain: 0.015, decay: 0.06, volume: 0.16 })
+/** A free-for-all begins: two quick rising notes, then a bright held one. */
+const GO: readonly (readonly [SfxDefinition, number])[] = [
+  [normalizeSfx({ name: 'Go 1', wave: 'square', duty: 0.5, frequency: 587.33, sustain: 0.05, decay: 0.1, volume: 0.24 }), 0],
+  [normalizeSfx({ name: 'Go 2', wave: 'square', duty: 0.5, frequency: 587.33, sustain: 0.05, decay: 0.1, volume: 0.24 }), 150],
+  [normalizeSfx({ name: 'Go 3', wave: 'square', duty: 0.5, frequency: 880, arpAmount: 5, arpTime: 0.07, sustain: 0.18, decay: 0.4, volume: 0.28 }), 300],
+]
 
 /** A rising four-note figure for the end of a match: C, E, G, then a held C. */
 const FANFARE: readonly (readonly [SfxDefinition, number])[] = [
@@ -43,7 +51,9 @@ const FANFARE: readonly (readonly [SfxDefinition, number])[] = [
 /** Every sound above, for warming the player's cache before the first one is needed. */
 const ALL: readonly SfxDefinition[] = [
   BOOM_BIG, BOOM_MID, BOOM_SMALL, LAUNCH_ROCKET, LAUNCH_THROW, LAUNCH_SHOTGUN,
-  BOUNCE, SPLASH, JUMP, LAND, HURT, DEATH, CHIME, ...FANFARE.map(([definition]) => definition),
+  BOUNCE, SPLASH, JUMP, LAND, HURT, DEATH, CHIME, SELECT,
+  ...GO.map(([definition]) => definition),
+  ...FANFARE.map(([definition]) => definition),
 ]
 
 /** The same sound twice inside this many milliseconds is one sound: five bomblets, one bang. */
@@ -61,6 +71,10 @@ export interface Sounds {
   hurt(): void
   death(): void
   chime(): void
+  /** A free-for-all begins. */
+  go(): void
+  /** A mole was selected; `volume` 0 to 1. */
+  select(volume?: number): void
   fanfare(): void
   /** Cut anything scheduled (the fanfare's later notes). */
   stop(): void
@@ -175,6 +189,10 @@ export function createSounds(): Sounds {
     hurt: () => play(HURT),
     death: () => play(DEATH),
     chime: () => play(CHIME),
+    go() {
+      for (const [definition, ms] of GO) later(definition, ms)
+    },
+    select: (volume = 1) => play(SELECT, volume),
     fanfare() {
       for (const [definition, ms] of FANFARE) later(definition, ms)
     },

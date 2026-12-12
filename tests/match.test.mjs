@@ -9,10 +9,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createMatch, expectHealthy } from '@ccllc/coop-testkit'
 import { createSim, fingerprint, normalizeRules, restore, snapshot, step } from '../dist/sim/index.js'
-import { TEST_RULES, scriptedInput } from './script.mjs'
+import { FREE_RULES, TEST_RULES, freeInput, scriptedInput } from './script.mjs'
 
 /** One seat, recording what it held at the end of each tick. */
-function seatUnder(seat) {
+function seatUnder(seat, inputFor = scriptedInput) {
   let sim = null
   const settled = new Map()
   return {
@@ -21,7 +21,7 @@ function seatUnder(seat) {
     },
     settled,
     hooks: {
-      localInput: (tick) => scriptedInput(seat, tick),
+      localInput: (tick) => inputFor(seat, tick),
       // Exactly what the game does: the rules arrive as the host's payload.
       start: (ctx) => {
         sim = createSim(ctx.seed, normalizeRules(ctx.payload))
@@ -84,6 +84,28 @@ for (const [label, link] of [
     match.dispose()
   })
 }
+
+test('two players agree in a free-for-all over 150ms with jitter', () => {
+  // Free-for-all is the harder case for rollback: both seats' inputs decide
+  // every tick, so every change of either player's keys is a wrong guess.
+  const seats = [seatUnder(0, freeInput), seatUnder(1, freeInput)]
+  const match = createMatch({
+    token: 'burrow-brawl-test',
+    seed: 4242,
+    payload: FREE_RULES,
+    link: { seed: 3, latencyMs: 150, jitterMs: 40 },
+    hooks: (seat) => seats[seat].hooks,
+  })
+  match.advance(30_000)
+  assert.ok(match.drain(), 'the link never settled')
+  expectHealthy(match, { rollback: true })
+  const compared = compareSettled('free-for-all', seats)
+  assert.ok(compared > 1200, `too little shared history (${compared})`)
+  const sim = seats[0].sim
+  assert.notEqual(sim.terrainHash, createSim(match.host.seed, FREE_RULES).terrainHash, 'no crater')
+  assert.ok(sim.critters.some((c) => c.hp < FREE_RULES.health), 'nobody was hurt')
+  match.dispose()
+})
 
 test('a deliberately broken seat is caught', () => {
   // Watch it fail before trusting it green. A desync test nobody has seen

@@ -44,6 +44,7 @@ import {
   DEATH_DAMAGE,
   DEATH_KNOCK,
   FALL_DAMAGE_PER_SPEED,
+  FREE_RELOAD_TICKS,
   FALL_SAFE_SPEED,
   FLIP_VX,
   FLIP_VY,
@@ -56,6 +57,9 @@ import {
   MAX_CLIMB,
   MAX_DROP,
   MAX_FALL_SPEED,
+  MODE_FREE,
+  MODE_TURNS,
+  PHASE_FREE,
   PHASE_OVER,
   PHASE_RETREAT,
   PHASE_SETTLE,
@@ -79,13 +83,14 @@ import {
   WEAPON_GRENADE,
   WEAPON_ROCKET,
   WIND_ACCEL,
+  WIND_CHANGE_TICKS,
   WIND_MAX,
   WINNER_DRAW,
   WINNER_NONE,
   WORLD_W,
   type WeaponDef,
 } from './constants.js'
-import { BIT_DOWN, BIT_FIRE, BIT_FLIP, BIT_JUMP, BIT_LEFT, BIT_RIGHT, BIT_UP, held, weaponChoice } from './input.js'
+import { BIT_DOWN, BIT_FIRE, BIT_FLIP, BIT_JUMP, BIT_LEFT, BIT_RIGHT, BIT_SWITCH, BIT_UP, held, weaponChoice } from './input.js'
 import {
   carve,
   circleRing,
@@ -125,7 +130,7 @@ export function aimVector(critter: Critter): { x: number; y: number } {
 
 // -- rules -------------------------------------------------------------------
 
-export const DEFAULT_RULES: Rules = { crittersPerTeam: 4, health: 100, turnSeconds: 45 }
+export const DEFAULT_RULES: Rules = { crittersPerTeam: 4, health: 100, turnSeconds: 45, mode: MODE_TURNS }
 
 function clampInt(value: unknown, lo: number, hi: number, fallback: number): number {
   const n = typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : fallback
@@ -143,6 +148,7 @@ export function normalizeRules(value: unknown): Rules {
     crittersPerTeam: clampInt(v.crittersPerTeam, 1, 6, DEFAULT_RULES.crittersPerTeam),
     health: clampInt(v.health, 10, 500, DEFAULT_RULES.health),
     turnSeconds: clampInt(v.turnSeconds, 5, 120, DEFAULT_RULES.turnSeconds),
+    mode: clampInt(v.mode, MODE_TURNS, MODE_FREE, DEFAULT_RULES.mode),
   }
 }
 
@@ -165,20 +171,26 @@ export function createSim(seed: number, rules?: Partial<Rules>): State {
     turnTicks: 0,
     settleTicks: 0,
     wind: 0,
+    selected: [],
     weapon: [],
     ammo: [],
-    charge: 0,
-    shotsLeft: 0,
-    cooldown: 0,
-    aimHold: 0,
+    charge: [],
+    shotsLeft: [],
+    cooldown: [],
+    aimHold: [],
     nextSlot: [],
     prevInput: [],
     winner: WINNER_NONE,
     events: [],
   }
   for (let team = 0; team < TEAM_COUNT; team += 1) {
+    state.selected.push(-1)
     state.weapon.push(WEAPON_ROCKET)
     state.ammo.push(WEAPONS.map((weapon) => weapon.ammo))
+    state.charge.push(0)
+    state.shotsLeft.push(WEAPONS[WEAPON_ROCKET]!.shots)
+    state.cooldown.push(0)
+    state.aimHold.push(0)
     state.nextSlot.push(0)
     state.prevInput.push(0)
   }
@@ -187,8 +199,12 @@ export function createSim(seed: number, rules?: Partial<Rules>): State {
   // disagreed would say so at the first fingerprint rather than much later.
   state.terrainHash = terrainChecksum(state.terrain, FINGERPRINT_SEED)
   placeCritters(state)
-  state.activeTeam = nextInt(state, TEAM_COUNT)
-  beginTurn(state)
+  if (state.rules.mode === MODE_FREE) {
+    beginFree(state)
+  } else {
+    state.activeTeam = nextInt(state, TEAM_COUNT)
+    beginTurn(state)
+  }
   return state
 }
 
@@ -307,16 +323,18 @@ function beginTurn(state: State): void {
     }
   }
   state.activeCritter = chosen
+  for (let other = 0; other < TEAM_COUNT; other += 1) state.selected[other] = -1
+  state.selected[team] = chosen
   state.turnNumber += 1
   state.phase = PHASE_TURN
   state.turnTicks = state.rules.turnSeconds * TPS
   state.settleTicks = 0
-  state.charge = 0
-  state.cooldown = 0
-  state.aimHold = 0
+  state.charge[team] = 0
+  state.cooldown[team] = 0
+  state.aimHold[team] = 0
   // An empty weapon cannot stay selected across turns.
   if (state.ammo[team]![state.weapon[team]!] === 0) state.weapon[team] = WEAPON_ROCKET
-  state.shotsLeft = WEAPONS[state.weapon[team]!]!.shots
+  state.shotsLeft[team] = WEAPONS[state.weapon[team]!]!.shots
   state.wind = nextInt(state, WIND_MAX * 2 + 1) - WIND_MAX
   state.events.push({ type: 'turn', team, critter: chosen })
 }
@@ -326,11 +344,15 @@ function endTurn(state: State): void {
   if (state.phase !== PHASE_TURN && state.phase !== PHASE_RETREAT) return
   state.phase = PHASE_SETTLE
   state.settleTicks = 0
-  state.charge = 0
-  state.aimHold = 0
+  state.charge[state.activeTeam] = 0
+  state.aimHold[state.activeTeam] = 0
 }
 
 function advancePhase(state: State): void {
+  if (state.phase === PHASE_FREE) {
+    advanceFree(state)
+    return
+  }
   if (state.phase === PHASE_TURN || state.phase === PHASE_RETREAT) {
     state.turnTicks -= 1
     if (state.turnTicks <= 0) endTurn(state)
@@ -358,10 +380,7 @@ function advancePhase(state: State): void {
   // over — which is where chain reactions come from.
   for (const critter of state.critters) {
     if (critter.alive && critter.hp <= 0) {
-      critter.alive = false
-      critter.grounded = false
-      state.events.push({ type: 'death', critter: critter.id, x: critter.x, y: critter.y })
-      explode(state, critter.x, critter.y, DEATH_BLAST, DEATH_DAMAGE, DEATH_KNOCK)
+      kill(state, critter)
       state.settleTicks = 0
       return
     }
@@ -377,9 +396,7 @@ function advancePhase(state: State): void {
   }
   if (standing <= 1) {
     state.phase = PHASE_OVER
-    state.winner = standing === 1 ? last : WINNER_DRAW
-    state.activeCritter = -1
-    state.events.push({ type: 'over', winner: state.winner })
+    finish(state, standing === 1 ? last : WINNER_DRAW)
     return
   }
   let team = state.activeTeam
@@ -390,33 +407,142 @@ function advancePhase(state: State): void {
   beginTurn(state)
 }
 
+/** The match is decided: nobody controls anything from here on. */
+function finish(state: State, winner: number): void {
+  state.phase = PHASE_OVER
+  state.winner = winner
+  state.activeCritter = -1
+  for (let team = 0; team < TEAM_COUNT; team += 1) state.selected[team] = -1
+  state.events.push({ type: 'over', winner })
+}
+
+/** A critter out of health goes off with its own small bang. */
+function kill(state: State, critter: Critter): void {
+  critter.alive = false
+  critter.grounded = false
+  state.events.push({ type: 'death', critter: critter.id, x: critter.x, y: critter.y })
+  explode(state, critter.x, critter.y, DEATH_BLAST, DEATH_DAMAGE, DEATH_KNOCK)
+}
+
+// -- free-for-all --------------------------------------------------------------
+//
+// No turns: every team controls one mole at a time, all at once, and Tab
+// (BIT_SWITCH) hands control to the team's next mole. What a turn did is done
+// by other means here: a reload after each weapon's last shot stands in for
+// the end of a turn, the wind changes on a timer (`turnTicks` counts down to
+// it), and the fallen die as soon as they come to rest instead of waiting for
+// the world to settle.
+
+/**
+ * The team's next living mole after `from` by slot, or `from` itself when it
+ * is the only one left, or -1. One already at zero health, still in the air
+ * on its way to its death, is passed over.
+ */
+function nextMole(state: State, team: number, from: number): number {
+  const per = state.rules.crittersPerTeam
+  const current = state.critters[from]
+  const start = current && current.team === team ? current.slot : -1
+  for (let k = 1; k <= per; k += 1) {
+    const slot = (((start + k) % per) + per) % per
+    const critter = state.critters[team * per + slot]
+    if (critter && critter.alive && critter.hp > 0) return critter.id
+  }
+  return -1
+}
+
+/** Hand a team's control to `critter`, dropping whatever the last one was winding up. */
+function select(state: State, team: number, critter: number): void {
+  if (state.selected[team] === critter) return
+  state.selected[team] = critter
+  state.charge[team] = 0
+  state.aimHold[team] = 0
+  if (critter >= 0) state.events.push({ type: 'select', team, critter })
+}
+
+function beginFree(state: State): void {
+  state.phase = PHASE_FREE
+  state.activeTeam = -1
+  state.activeCritter = -1
+  state.turnTicks = WIND_CHANGE_TICKS
+  state.wind = nextInt(state, WIND_MAX * 2 + 1) - WIND_MAX
+  for (let team = 0; team < TEAM_COUNT; team += 1) state.selected[team] = nextMole(state, team, -1)
+  state.events.push({ type: 'begin' })
+}
+
+function advanceFree(state: State): void {
+  state.turnTicks -= 1
+  if (state.turnTicks <= 0) {
+    state.turnTicks = WIND_CHANGE_TICKS
+    state.wind = nextInt(state, WIND_MAX * 2 + 1) - WIND_MAX
+  }
+
+  // The fallen go as soon as they are on the ground. A bang can throw another
+  // mole to zero, which then goes when it lands: chains still happen.
+  for (const critter of state.critters) {
+    if (critter.alive && critter.hp <= 0 && critter.grounded) kill(state, critter)
+  }
+
+  for (let team = 0; team < TEAM_COUNT; team += 1) {
+    const current = state.critters[state.selected[team]!]
+    if (!current || !current.alive || current.hp <= 0) select(state, team, nextMole(state, team, state.selected[team]!))
+  }
+
+  let standing = 0
+  let last = WINNER_NONE
+  for (let team = 0; team < TEAM_COUNT; team += 1) {
+    if (teamStands(state, team)) {
+      standing += 1
+      last = team
+    }
+  }
+  if (standing > 1) {
+    state.settleTicks = 0
+    return
+  }
+  // One team left (or none): over once nothing is still flying or falling,
+  // so a last rocket in the air can still make it a draw.
+  let still = state.projectiles.length === 0
+  for (const critter of state.critters) if (critter.alive && (!critter.grounded || critter.hp <= 0)) still = false
+  if (!still) {
+    state.settleTicks = 0
+    return
+  }
+  state.settleTicks += 1
+  if (state.settleTicks >= SETTLE_TICKS) finish(state, standing === 1 ? last : WINNER_DRAW)
+}
+
 // -- the active critter ------------------------------------------------------
 
-/** Apply one tick of the active team's input to its critter. */
-function control(state: State, input: Input, prev: Input): void {
-  const critter = state.critters[state.activeCritter]
+/**
+ * Apply one tick of a team's input to the critter it controls: the active
+ * team's taking turns, every team's in free-for-all.
+ */
+function control(state: State, team: number, input: Input, prev: Input): void {
+  const free = state.phase === PHASE_FREE
+  const pressed = input & ~prev
+  if (free && held(pressed, BIT_SWITCH)) select(state, team, nextMole(state, team, state.selected[team]!))
+
+  const critter = state.critters[state.selected[team]!]
   if (!critter || !critter.alive) return
   if (!critter.grounded) {
     // Nothing answers in the air, and a throw being wound up is dropped.
-    state.charge = 0
-    state.aimHold = 0
+    state.charge[team] = 0
+    state.aimHold[team] = 0
     return
   }
-  const team = state.activeTeam
-  const pressed = input & ~prev
 
   const up = held(input, BIT_UP)
   const down = held(input, BIT_DOWN)
   if (up !== down) {
     // Creep first, so a tap is a fine adjustment; sweep once it is held.
-    const size = state.aimHold < AIM_SLOW_TICKS ? AIM_SLOW_STEP : AIM_FAST_STEP
-    state.aimHold += 1
+    const size = state.aimHold[team]! < AIM_SLOW_TICKS ? AIM_SLOW_STEP : AIM_FAST_STEP
+    state.aimHold[team] = state.aimHold[team]! + 1
     critter.aim = up ? Math.min(AIM_MAX, critter.aim + size) : Math.max(AIM_MIN, critter.aim - size)
   } else {
-    state.aimHold = 0
+    state.aimHold[team] = 0
   }
 
-  if (state.charge === 0) {
+  if (state.charge[team] === 0) {
     const dir = (held(input, BIT_RIGHT) ? 1 : 0) - (held(input, BIT_LEFT) ? 1 : 0)
     if (dir !== 0) {
       critter.facing = dir
@@ -427,29 +553,33 @@ function control(state: State, input: Input, prev: Input): void {
       else if (held(pressed, BIT_FLIP)) leap(state, critter, FLIP_VX, FLIP_VY)
     }
   }
-  if (state.phase !== PHASE_TURN || !critter.grounded) return
+  if ((state.phase !== PHASE_TURN && !free) || !critter.grounded) return
 
   let weapon = WEAPONS[state.weapon[team]!]!
-  // The weapon can change until it has been used this turn.
-  if (state.charge === 0 && state.shotsLeft === weapon.shots) {
+  // The weapon can change until it has been used: this turn, or in
+  // free-for-all this volley. A free-for-all team that has emptied its weapon
+  // may choose another while it reloads.
+  const unused = state.shotsLeft[team] === weapon.shots || (free && state.shotsLeft[team] === 0)
+  if (state.charge[team] === 0 && unused) {
     const choice = weaponChoice(input)
     if (choice >= 0 && choice < WEAPONS.length && choice !== weapon.id && state.ammo[team]![choice] !== 0) {
       state.weapon[team] = choice
       weapon = WEAPONS[choice]!
-      state.shotsLeft = weapon.shots
+      if (state.shotsLeft[team] !== 0) state.shotsLeft[team] = weapon.shots
     }
   }
+  if (state.cooldown[team]! > 0 || state.shotsLeft[team]! <= 0) return
 
   if (weapon.kind === 'launch') {
-    if (state.charge > 0) {
+    if (state.charge[team]! > 0) {
       // Held: wind up. Released, or wound all the way: throw.
-      if (held(input, BIT_FIRE) && state.charge < CHARGE_TICKS) state.charge += 1
-      else launch(state, critter, weapon, state.charge / CHARGE_TICKS)
+      if (held(input, BIT_FIRE) && state.charge[team]! < CHARGE_TICKS) state.charge[team] = state.charge[team]! + 1
+      else launch(state, team, critter, weapon, state.charge[team]! / CHARGE_TICKS)
     } else if (held(pressed, BIT_FIRE)) {
-      state.charge = 1
+      state.charge[team] = 1
     }
-  } else if (held(pressed, BIT_FIRE) && state.cooldown === 0) {
-    shoot(state, critter, weapon)
+  } else if (held(pressed, BIT_FIRE)) {
+    shoot(state, team, critter, weapon)
   }
 }
 
@@ -634,19 +764,25 @@ function projectileKind(weapon: number): number {
   return PROJ_ROCKET
 }
 
-/** Book a shot: ammunition, the shot count, and the retreat when it was the last. */
-function spend(state: State, weapon: WeaponDef): void {
-  const ammo = state.ammo[state.activeTeam]!
+/**
+ * Book a shot: ammunition and the shot count. The last shot of a weapon
+ * starts the retreat taking turns, and the reload in free-for-all.
+ */
+function spend(state: State, team: number, weapon: WeaponDef): void {
+  const ammo = state.ammo[team]!
   if (ammo[weapon.id]! > 0) ammo[weapon.id] = ammo[weapon.id]! - 1
-  state.charge = 0
-  state.shotsLeft -= 1
-  if (state.shotsLeft <= 0 && state.phase === PHASE_TURN) {
+  state.charge[team] = 0
+  state.shotsLeft[team] = state.shotsLeft[team]! - 1
+  if (state.shotsLeft[team]! > 0) return
+  if (state.phase === PHASE_TURN) {
     state.phase = PHASE_RETREAT
     state.turnTicks = RETREAT_TICKS
+  } else if (state.phase === PHASE_FREE) {
+    state.cooldown[team] = Math.max(state.cooldown[team]!, FREE_RELOAD_TICKS)
   }
 }
 
-function launch(state: State, critter: Critter, weapon: WeaponDef, power: number): void {
+function launch(state: State, team: number, critter: Critter, weapon: WeaponDef, power: number): void {
   const aim = aimVector(critter)
   const speed = LAUNCH_MIN_SPEED + (LAUNCH_MAX_SPEED - LAUNCH_MIN_SPEED) * power
   let x = critter.x + aim.x * (CRITTER_R + 6)
@@ -668,11 +804,11 @@ function launch(state: State, critter: Critter, weapon: WeaponDef, power: number
     team: critter.team,
   })
   state.events.push({ type: 'fire', weapon: weapon.id, team: critter.team, x, y })
-  spend(state, weapon)
+  spend(state, team, weapon)
 }
 
 /** The shotgun: a straight line that stops at the first earth or critter. */
-function shoot(state: State, critter: Critter, weapon: WeaponDef): void {
+function shoot(state: State, team: number, critter: Critter, weapon: WeaponDef): void {
   const aim = aimVector(critter)
   const x0 = critter.x + aim.x * (CRITTER_R + 2)
   const y0 = critter.y + aim.y * (CRITTER_R + 2)
@@ -694,9 +830,10 @@ function shoot(state: State, critter: Critter, weapon: WeaponDef): void {
   state.events.push({ type: 'fire', weapon: weapon.id, team: critter.team, x: x0, y: y0 })
   state.events.push({ type: 'shot', x0, y0, x1, y1 })
   // Booked BEFORE the damage: a shot that hurts the shooter ends the turn,
-  // and that must not be overwritten by the retreat.
-  spend(state, weapon)
-  state.cooldown = SHOTGUN_COOLDOWN
+  // and that must not be overwritten by the retreat. The pause between the
+  // two shots first, so a free-for-all reload after the last one wins.
+  state.cooldown[team] = SHOTGUN_COOLDOWN
+  spend(state, team, weapon)
   if (struck) {
     // A direct hit: full damage, thrown along the line of the shot, and no
     // crater — at point blank one would open under the shooter's own feet.
@@ -840,7 +977,8 @@ function detonate(state: State, p: Projectile, x: number, y: number): void {
 
 /**
  * Advance exactly one tick. `inputs` is indexed by team, which is also the
- * session's seat; only the active team's is obeyed.
+ * session's seat. Taking turns only the active team's is obeyed; in
+ * free-for-all, every team's.
  *
  * No time argument: a tick IS the unit of time. Reads nothing but its
  * arguments, writes nothing but `state`.
@@ -851,10 +989,25 @@ export function step(state: State, inputs: readonly Input[]): void {
   if (state.events.length > 512) state.events.length = 0
   if (state.phase === PHASE_OVER) return
 
-  if (state.cooldown > 0) state.cooldown -= 1
+  for (let team = 0; team < TEAM_COUNT; team += 1) {
+    if (state.cooldown[team]! <= 0) continue
+    state.cooldown[team] = state.cooldown[team]! - 1
+    if (state.cooldown[team] === 0 && state.shotsLeft[team]! <= 0 && state.phase === PHASE_FREE) {
+      // A free-for-all reload is done: a full volley of whatever is selected,
+      // or the rocket when that has run out.
+      if (state.ammo[team]![state.weapon[team]!] === 0) state.weapon[team] = WEAPON_ROCKET
+      state.shotsLeft[team] = WEAPONS[state.weapon[team]!]!.shots
+    }
+  }
   if (state.phase === PHASE_TURN || state.phase === PHASE_RETREAT) {
     const team = state.activeTeam
-    control(state, (inputs[team] ?? 0) | 0, state.prevInput[team] ?? 0)
+    control(state, team, (inputs[team] ?? 0) | 0, state.prevInput[team] ?? 0)
+  } else if (state.phase === PHASE_FREE) {
+    // Every team at once, in team order: on the rare tick two shots land
+    // together, both machines agree whose came first.
+    for (let team = 0; team < TEAM_COUNT; team += 1) {
+      control(state, team, (inputs[team] ?? 0) | 0, state.prevInput[team] ?? 0)
+    }
   }
   // Every team's last input is kept, not only the active one's: a key already
   // down when a turn begins is a hold, not a fresh press.

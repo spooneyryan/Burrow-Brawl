@@ -153,6 +153,143 @@ body.game {
   opacity: 0.38;
 }
 
+/*
+ * Free-for-all at one keyboard: a bar per player, each in its own bottom
+ * corner, where its player's hands are, and stacked so two fit on any width.
+ */
+.game .arena:has(.weapon-bar-right:not([hidden])) .weapon-bar {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  transform: none;
+}
+
+.game .arena:has(.weapon-bar-right:not([hidden])) .weapon-bar:not(.weapon-bar-right) {
+  left: 8px;
+}
+
+.game .arena .weapon-bar.weapon-bar-right {
+  left: auto;
+  right: 8px;
+}
+
+/* F2. Bottom left, out of the HUD's way, readable over sky and soil alike. */
+.game .fps {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 2;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.55);
+  color: var(--cream);
+  font: 600 0.72rem/1.4 ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* With the left player's weapon bar down there, the counter sits above it. */
+.game .arena:has(.weapon-bar-right:not([hidden])) .fps {
+  bottom: 136px;
+}
+
+/*
+ * Fullscreen, in the top right corner. Above the menu and dialogs too, so it
+ * can be reached from anywhere; small and quiet so it is not in the way.
+ */
+.game .corner-btn {
+  position: fixed;
+  top: 8px;
+  right: 8px;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid rgba(125, 93, 64, 0.55);
+  border-radius: 9px;
+  background: rgba(18, 12, 8, 0.6);
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0.7;
+  transition: opacity 0.12s ease, color 0.12s ease;
+}
+
+.game .corner-btn:hover,
+.game .corner-btn:focus-visible {
+  color: var(--cream);
+  opacity: 1;
+}
+
+.game .corner-btn:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.game .corner-btn svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.game .corner-btn .fs-leave,
+.game .corner-btn.is-full .fs-enter {
+  display: none;
+}
+
+.game .corner-btn.is-full .fs-leave {
+  display: inline;
+}
+
+.game .visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The camera: the battlefield can be dragged. */
+.game .arena-canvas {
+  cursor: grab;
+}
+
+.game .arena-canvas:active {
+  cursor: grabbing;
+}
+
+/* Turn length means nothing in a free-for-all. */
+.game .rules:has(input[name="mode"][value="1"]:checked) .seg-turn {
+  opacity: 0.4;
+}
+
+.game .legend-more {
+  margin-top: 8px;
+  font-size: 0.84rem;
+}
+
+.game .legend-more summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.game .legend-more summary:hover {
+  color: var(--cream);
+}
+
+.game .legend-more .legend {
+  margin-top: 6px;
+}
+
+.game .legend .legend-head {
+  color: var(--sand);
+  font-weight: 800;
+}
+
 .game .net-readout {
   position: absolute;
   right: 8px;

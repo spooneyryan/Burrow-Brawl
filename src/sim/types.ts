@@ -21,8 +21,10 @@ export interface Rules {
   crittersPerTeam: number
   /** Health each critter starts with. */
   health: number
-  /** Seconds a turn lasts before it is taken away. */
+  /** Seconds a turn lasts before it is taken away. Unused in free-for-all. */
   turnSeconds: number
+  /** MODE_TURNS or MODE_FREE. */
+  mode: number
 }
 
 export interface Critter {
@@ -82,6 +84,10 @@ export type GameEvent =
   /** A landing hard enough to hear. */
   | { type: 'land'; critter: number; x: number; y: number }
   | { type: 'turn'; team: number; critter: number }
+  /** A free-for-all match begins: everybody may act at once. */
+  | { type: 'begin' }
+  /** A team now controls this critter: Tab in free-for-all, or its last one fell. */
+  | { type: 'select'; team: number; critter: number }
   | { type: 'over'; winner: number }
 
 export interface State extends RandomState {
@@ -111,10 +117,16 @@ export interface State extends RandomState {
   projectiles: Projectile[]
 
   phase: Phase
-  /** Whose turn it is. Also the seat whose input is obeyed. */
+  /** Whose turn it is, and the seat whose input is obeyed. -1 in free-for-all. */
   activeTeam: number
-  /** Index into `critters` of the one under control, or -1. */
+  /** Index into `critters` of the turn's critter, or -1. -1 in free-for-all. */
   activeCritter: number
+  /**
+   * Per team: the critter that team is controlling right now, or -1. In
+   * free-for-all every team has one; taking turns, only the active team does,
+   * from the start of its turn until the world settles after it.
+   */
+  selected: number[]
   /** Counts turns from 0. */
   turnNumber: number
   /** Ticks left in the turn (PHASE_TURN) or in the retreat (PHASE_RETREAT). */
@@ -128,14 +140,17 @@ export interface State extends RandomState {
   weapon: number[]
   /** Rounds left per team, per weapon. -1 is unlimited. */
   ammo: number[][]
-  /** Ticks fire has been held this shot. 0 when not charging. */
-  charge: number
-  /** Shots the active weapon still has this turn. */
-  shotsLeft: number
-  /** Ticks until the next shotgun shot may be fired. */
-  cooldown: number
-  /** Ticks an aim key has been held: the aim creeps first, then sweeps. */
-  aimHold: number
+  /** Per team: ticks fire has been held this shot. 0 when not charging. */
+  charge: number[]
+  /** Per team: shots the selected weapon has left this turn, or this volley in free-for-all. */
+  shotsLeft: number[]
+  /**
+   * Per team: ticks until it may fire again. Between the two shotgun shots,
+   * and in free-for-all the reload after a weapon's last shot.
+   */
+  cooldown: number[]
+  /** Per team: ticks an aim key has been held. The aim creeps first, then sweeps. */
+  aimHold: number[]
   /** Per team: the slot that takes that team's next turn. */
   nextSlot: number[]
   /** Per team: last tick's input, for telling a press from a hold. */

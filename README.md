@@ -1,8 +1,9 @@
 # Burrow Brawl
 
-Two burrows of moles take turns lobbing rockets, grenades and worse across a
-landscape that is grown fresh for every match and blown apart one crater at a
-time. Last burrow with a mole standing wins.
+Two burrows of moles lob rockets, grenades and worse across a landscape that
+is grown fresh for every match and blown apart one crater at a time. Take
+turns, or play a free-for-all where everybody fires at once. Last burrow with
+a mole standing wins.
 
 Two people play it on one keyboard, or on two machines online. Built on
 [GameBase](../GameBase/GameBase/AGENTS.md), linked from the clone beside this
@@ -19,7 +20,15 @@ npm run dev
 ```
 
 Open the address Vite prints and choose **Play here** for two players on one
-keyboard. The moles take turns; whoever's turn it is uses the keys below.
+keyboard. Pick the mode under **Match rules** first:
+
+- **Take turns.** One mole moves at a time, and whoever's turn it is uses the
+  keys below.
+- **Free-for-all.** No turns: both players control one of their moles at the
+  same time, and Tab hands control to your next mole. Each weapon reloads for
+  a second and a half after its last shot, the wind changes every twenty
+  seconds, and a mole out of health goes as soon as it lands. On one keyboard
+  the keys are split in two: see the next table.
 
 | Key | Does |
 |---|---|
@@ -29,10 +38,36 @@ keyboard. The moles take turns; whoever's turn it is uses the keys below.
 | Enter | jump forward |
 | Backspace | backflip, high and backwards |
 | 1–4, Q E | choose a weapon (before you use it this turn) |
+| Tab | free-for-all: control your next mole |
 | M | mute |
 | Esc | pause |
 
-Once a shot is away you have three seconds to scramble clear; then everything
+Free-for-all on one keyboard:
+
+| | Left player | Right player |
+|---|---|---|
+| walk, aim | A D, W S | ← →, ↑ ↓ |
+| fire (hold to wind up) | Space | Enter |
+| jump, backflip | F, R | Right Shift, / |
+| next mole | Tab | . |
+| weapon | 1–4, Q E | Numpad 1–4, , |
+
+For everyone, in any mode:
+
+| Key or mouse | Does |
+|---|---|
+| mouse wheel, pinch | zoom in and out about the pointer |
+| drag (any button), two fingers | pan |
+| + − | zoom in and out |
+| 0 | back to the whole hill |
+| F11, or the corner button | fullscreen |
+| F2 | frame rate counter (remembered) |
+| F3 | network stats, online |
+
+Zoomed in, the camera follows the shot in the air or your mole, until you pan
+it yourself; it picks up again a few seconds later.
+
+Taking turns, once a shot is away you have three seconds to scramble clear; then everything
 has to lie still before the next turn. Getting hurt ends your turn. Water is
 fatal, and so is running out of health — a fallen mole goes off with a small
 bang of its own.
@@ -44,7 +79,7 @@ bang of its own.
 | Rocket | unlimited | flies with the wind, bursts on contact |
 | Grenade | unlimited | bounces, bursts after three seconds |
 | Cluster | 3 a match | a grenade that scatters five bomblets |
-| Shotgun | unlimited | two instant shots per turn, straight along the aim |
+| Shotgun | unlimited | two instant shots per turn (per reload in free-for-all), straight along the aim |
 
 ## Play online
 
@@ -91,7 +126,7 @@ to read out; the other player types it into **Join**.
 
 | | |
 |---|---|
-| `src/sim/` | the simulation: terrain, moles, weapons, turns. Deterministic — no clock, no `Math.random`, no `Math.sin` — so both machines compute the same match from the same seed and inputs |
+| `src/sim/` | the simulation: terrain, moles, weapons, turns and free-for-all. Deterministic — no clock, no `Math.random`, no `Math.sin` — so both machines compute the same match from the same seed and inputs |
 | `src/render/` | everything you see and hear. Reads the simulation, never changes it |
 | `src/net/session.ts` | GameBase's co-op session with rollback: your own keys act at once, the other player's are predicted, and a wrong guess is rewound and replayed invisibly |
 | `src/main.ts`, `src/ui/`, `src/controls.ts` | the page, menus, lobby and keyboard |

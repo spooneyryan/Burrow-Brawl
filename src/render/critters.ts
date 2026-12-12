@@ -2,6 +2,12 @@
 // colour, the name and health above, the marker on whoever is in control, and
 // that mole's aim and power.
 //
+// "In control" is per team: `state.selected[team]`. Taking turns only the
+// active team has one; in free-for-all every team does, and each shows its own
+// marker, aim and power at once — plus, on a shared keyboard, a tag under the
+// mole naming the weapon it holds, and while a team reloads, a ring filling
+// round its crosshair.
+//
 // The design is this game's own: a round, short-furred digger with a pink
 // snout, spade-like front paws and a miner's hard hat with a lamp. Flat
 // shading — a fill per part and a dark outline on the body — because at nine
@@ -15,8 +21,10 @@
 import {
   CHARGE_TICKS,
   CRITTER_R,
+  PHASE_FREE,
   PHASE_RETREAT,
   PHASE_TURN,
+  WEAPONS,
   WEAPON_CLUSTER,
   WEAPON_GRENADE,
   WEAPON_ROCKET,
@@ -41,8 +49,18 @@ const EYE = '#120c0a'
 const LAMP = '#ffe27a'
 
 const LABEL_FONT = `700 12px ${FONT_STACK}`
+const TAG_FONT = `700 10px ${FONT_STACK}`
+/** Where the weapon tag's middle sits, below the mole's centre. */
+const TAG_Y = 22
+const TAG_H = 13
 /** Seconds a mole flashes after it is hurt. */
 const HURT_FLASH = 0.35
+/** Seconds the ring round a newly selected mole takes to spread and fade. */
+const SELECT_RING = 0.45
+/** Online, the other player's marker and aim, quieter than this player's. */
+const DIM_ALPHA = 0.55
+/** More teams than any rules allow, for the per-team memory below. */
+const MAX_TEAMS = 8
 /** Seconds after the last step that a mole still counts as walking. */
 const WALK_LINGER = 0.15
 
@@ -65,23 +83,54 @@ const SOLID: number[] = []
 const MAX_IDS = 64
 
 export interface CritterPainter {
-  /** The moles themselves, and the weapon in the active one's paws. Under the water. */
+  /** The moles themselves, and the weapon in each controlled one's paws. Under the water. */
   drawBodies(ctx: CanvasRenderingContext2D, state: State, clock: number): void
-  /** Names, health, the active marker, the aim and the power meter. Over everything. */
-  drawOverlays(ctx: CanvasRenderingContext2D, state: State, clock: number): void
+  /**
+   * Names, health, the markers, the aim and the power meters. Over everything.
+   * `localTeam` is the team this screen plays, or null at a shared keyboard.
+   */
+  drawOverlays(ctx: CanvasRenderingContext2D, state: State, clock: number, localTeam: number | null): void
   /** A mole was hurt at `clock`: flash it. */
   hurt(id: number, clock: number): void
+  /** A mole was just selected at `clock`: ring it. */
+  highlight(id: number, clock: number): void
   /** Forget everything remembered per mole. */
   clear(): void
 }
 
+/** The critter `team` controls, or -1. Reads nothing out of range. */
+function selectedOf(state: State, team: number): number {
+  const selected = state.selected
+  return selected ? (selected[team] ?? -1) : -1
+}
+
+/** May `team` aim and fire right now? */
+function mayAct(state: State, team: number): boolean {
+  return state.phase === PHASE_FREE || (state.phase === PHASE_TURN && team === state.activeTeam)
+}
+
+/** A per-team number from a field that is an array per team. */
+function perTeam(values: readonly number[] | undefined, team: number): number {
+  const value = values ? values[team] : undefined
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0
+}
+
 export function createCritterPainter(): CritterPainter {
   const hurtAt = new Float64Array(MAX_IDS).fill(-Infinity)
+  const selectedAt = new Float64Array(MAX_IDS).fill(-Infinity)
   const movedAt = new Float64Array(MAX_IDS).fill(-Infinity)
   const lastX = new Float64Array(MAX_IDS).fill(NaN)
   // Health as text, redone only when the number changes.
   const hpShown = new Float64Array(MAX_IDS).fill(NaN)
   const hpText: string[] = new Array<string>(MAX_IDS).fill('')
+  // The weapon tag per team, redone only when the weapon or its ammo changes.
+  const tagWeapon = new Int32Array(MAX_TEAMS).fill(-2)
+  const tagAmmo = new Int32Array(MAX_TEAMS).fill(-2)
+  const tagText: string[] = new Array<string>(MAX_TEAMS).fill('')
+  const tagWidth = new Float64Array(MAX_TEAMS).fill(-1)
+  // The longest reload seen since each team's cooldown last started, so the
+  // ring fills from empty whatever the simulation's numbers are.
+  const reloadFrom = new Float64Array(MAX_TEAMS)
 
   function healthText(critter: Critter): string {
     const id = critter.id
@@ -93,9 +142,22 @@ export function createCritterPainter(): CritterPainter {
     return hpText[id]!
   }
 
+  function weaponTag(state: State, team: number): string {
+    if (team < 0 || team >= MAX_TEAMS) return ''
+    const weaponId = state.weapon[team] ?? WEAPON_ROCKET
+    const rounds = state.ammo[team]?.[weaponId] ?? -1
+    if (tagWeapon[team] !== weaponId || tagAmmo[team] !== rounds) {
+      tagWeapon[team] = weaponId
+      tagAmmo[team] = rounds
+      const name = WEAPONS[weaponId]?.name ?? ''
+      tagText[team] = rounds >= 0 ? `${name} ×${rounds}` : name
+      tagWidth[team] = -1
+    }
+    return tagText[team]!
+  }
+
   return {
     drawBodies(ctx, state, clock) {
-      const active = state.critters[state.activeCritter]
       for (const critter of state.critters) {
         if (!critter.alive) continue
         const id = critter.id
@@ -116,7 +178,7 @@ export function createCritterPainter(): CritterPainter {
         // A hurt mole jolts sideways for a moment.
         const jolt = flash > 0 ? Math.sin(clock * 90) * 1.4 * flash : 0
         // The weapon goes in first, behind the mole, so it never hides the face.
-        if (critter === active && state.phase === PHASE_TURN && critter.grounded) {
+        if (critter.grounded && selectedOf(state, critter.team) === id && mayAct(state, critter.team)) {
           drawHeldWeapon(ctx, critter, state.weapon[critter.team] ?? WEAPON_ROCKET)
         }
         drawMole(
@@ -134,7 +196,7 @@ export function createCritterPainter(): CritterPainter {
       }
     },
 
-    drawOverlays(ctx, state, clock) {
+    drawOverlays(ctx, state, clock, localTeam) {
       ctx.font = LABEL_FONT
       ctx.textAlign = 'center'
       ctx.textBaseline = 'alphabetic'
@@ -150,23 +212,87 @@ export function createCritterPainter(): CritterPainter {
         outlinedText(ctx, healthText(critter), x, y - 17, theme.color)
       }
 
-      const active = state.critters[state.activeCritter]
-      if (!active || !active.alive) return
-      if (state.phase !== PHASE_TURN && state.phase !== PHASE_RETREAT) return
-      const theme = teamTheme(active.team)
-      drawMarker(ctx, active.x, active.y - 44 - (Math.sin(clock * 6.5) * 0.5 + 0.5) * 7, theme)
-      if (state.phase === PHASE_TURN) drawAim(ctx, active, state.charge, theme)
+      // A ring spreading from a mole that was just selected.
+      for (const critter of state.critters) {
+        const id = critter.id
+        if (!critter.alive || id < 0 || id >= MAX_IDS) continue
+        const since = clock - selectedAt[id]!
+        if (!(since >= 0 && since < SELECT_RING)) continue
+        const t = since / SELECT_RING
+        ctx.globalAlpha = 1 - t
+        ctx.beginPath()
+        ctx.arc(critter.x, critter.y, 12 + 16 * (1 - (1 - t) * (1 - t)), 0, TAU)
+        ctx.lineWidth = 3
+        ctx.strokeStyle = teamTheme(critter.team).color
+        ctx.stroke()
+        ctx.globalAlpha = 1
+      }
+
+      const phase = state.phase
+      const free = phase === PHASE_FREE
+      if (!free && phase !== PHASE_TURN && phase !== PHASE_RETREAT) return
+      const teams = state.selected ? Math.min(state.selected.length, MAX_TEAMS) : 0
+      for (let team = 0; team < teams; team += 1) {
+        // Taking turns, only the active team is in control, whatever else is set.
+        if (!free && team !== state.activeTeam) continue
+        const critter = state.critters[selectedOf(state, team)]
+        if (!critter || !critter.alive) continue
+        const theme = teamTheme(team)
+        // Online, the other player's mole is marked, but more quietly than this one's.
+        const mine = localTeam === null || localTeam === team
+        if (!mine) ctx.globalAlpha = DIM_ALPHA
+        const bob = (Math.sin(clock * 6.5 + team * 1.9) * 0.5 + 0.5) * 7
+        drawMarker(ctx, critter.x, critter.y - 44 - (mine ? bob : bob * 0.4), theme, mine ? 1 : 0.72)
+        if (mayAct(state, team)) {
+          const cooldown = free ? perTeam(state.cooldown, team) : 0
+          if (cooldown > reloadFrom[team]!) reloadFrom[team] = cooldown
+          else if (cooldown <= 0) reloadFrom[team] = 0
+          const reload = cooldown > 0 ? 1 - cooldown / Math.max(reloadFrom[team]!, 1) : 1
+          drawAim(ctx, critter, perTeam(state.charge, team), theme, reload, mine ? 1 : DIM_ALPHA)
+        }
+        ctx.globalAlpha = 1
+        // At a shared keyboard in free-for-all, a tag says which weapon each mole holds.
+        if (free && localTeam === null) {
+          const text = weaponTag(state, team)
+          if (text) {
+            ctx.font = TAG_FONT
+            if (tagWidth[team]! < 0) tagWidth[team] = ctx.measureText(text).width
+            const w = tagWidth[team]! + 10
+            const x = Math.round(critter.x)
+            const y = Math.round(critter.y) + TAG_Y
+            roundRectPath(ctx, x - w / 2, y - TAG_H / 2, w, TAG_H, TAG_H / 2)
+            ctx.fillStyle = 'rgba(14, 10, 8, 0.74)'
+            ctx.fill()
+            ctx.lineWidth = 1
+            ctx.strokeStyle = theme.color
+            ctx.stroke()
+            ctx.textBaseline = 'middle'
+            ctx.fillStyle = theme.color
+            ctx.fillText(text, x, y + 0.5)
+            ctx.textBaseline = 'alphabetic'
+          }
+        }
+      }
     },
 
     hurt(id, clock) {
       if (id >= 0 && id < MAX_IDS) hurtAt[id] = clock
     },
 
+    highlight(id, clock) {
+      if (id >= 0 && id < MAX_IDS) selectedAt[id] = clock
+    },
+
     clear() {
       hurtAt.fill(-Infinity)
+      selectedAt.fill(-Infinity)
       movedAt.fill(-Infinity)
       lastX.fill(NaN)
       hpShown.fill(NaN)
+      tagWeapon.fill(-2)
+      tagAmmo.fill(-2)
+      tagWidth.fill(-1)
+      reloadFrom.fill(0)
     },
   }
 }
@@ -347,16 +473,16 @@ function drawHeldWeapon(ctx: CanvasRenderingContext2D, critter: Critter, weapon:
   ctx.restore()
 }
 
-/** A downward arrow in the team colour, white-edged so it reads on any ground. */
-function drawMarker(ctx: CanvasRenderingContext2D, x: number, tip: number, team: TeamTheme): void {
+/** A downward arrow in the team colour, white-edged so it reads on any ground. `s` scales it about its tip. */
+function drawMarker(ctx: CanvasRenderingContext2D, x: number, tip: number, team: TeamTheme, s = 1): void {
   ctx.beginPath()
   ctx.moveTo(x, tip)
-  ctx.lineTo(x - 9, tip - 10)
-  ctx.lineTo(x - 3.5, tip - 10)
-  ctx.lineTo(x - 3.5, tip - 18)
-  ctx.lineTo(x + 3.5, tip - 18)
-  ctx.lineTo(x + 3.5, tip - 10)
-  ctx.lineTo(x + 9, tip - 10)
+  ctx.lineTo(x - 9 * s, tip - 10 * s)
+  ctx.lineTo(x - 3.5 * s, tip - 10 * s)
+  ctx.lineTo(x - 3.5 * s, tip - 18 * s)
+  ctx.lineTo(x + 3.5 * s, tip - 18 * s)
+  ctx.lineTo(x + 3.5 * s, tip - 10 * s)
+  ctx.lineTo(x + 9 * s, tip - 10 * s)
   ctx.closePath()
   ctx.lineJoin = 'round'
   ctx.lineWidth = 4
@@ -369,8 +495,19 @@ function drawMarker(ctx: CanvasRenderingContext2D, x: number, tip: number, team:
   ctx.fill()
 }
 
-/** The crosshair, a dotted guide to it, and — while charging — the power meter along it. */
-function drawAim(ctx: CanvasRenderingContext2D, critter: Critter, charge: number, team: TeamTheme): void {
+/**
+ * The crosshair, a dotted guide to it, and — while charging — the power meter
+ * along it. `reload` below 1 is a team reloading: the crosshair fades and a
+ * ring fills round it. `alpha` is the caller's opacity, kept throughout.
+ */
+function drawAim(
+  ctx: CanvasRenderingContext2D,
+  critter: Critter,
+  charge: number,
+  team: TeamTheme,
+  reload: number,
+  alpha: number,
+): void {
   const aim = aimVector(critter)
   const x = critter.x
   const y = critter.y
@@ -409,6 +546,25 @@ function drawAim(ctx: CanvasRenderingContext2D, critter: Critter, charge: number
     ctx.setLineDash(SOLID)
   }
 
+  const reloading = reload < 1
+  if (reloading) {
+    // The ring: a dark track, then the reload so far in the team colour, from twelve o'clock.
+    ctx.beginPath()
+    ctx.arc(cx, cy, 14, 0, TAU)
+    ctx.lineWidth = 4.5
+    ctx.strokeStyle = TEXT_OUTLINE
+    ctx.stroke()
+    const done = clamp(reload, 0, 1)
+    if (done > 0) {
+      ctx.beginPath()
+      ctx.arc(cx, cy, 14, -Math.PI / 2, -Math.PI / 2 + TAU * done)
+      ctx.lineWidth = 2.6
+      ctx.strokeStyle = team.color
+      ctx.stroke()
+    }
+    ctx.globalAlpha = alpha * 0.45
+  }
+
   // Crosshair: dark under light, so it reads over sky and soil.
   for (let pass = 0; pass < 2; pass += 1) {
     ctx.beginPath()
@@ -431,4 +587,5 @@ function drawAim(ctx: CanvasRenderingContext2D, critter: Critter, charge: number
   ctx.fillStyle = team.color
   ctx.fill()
   ctx.lineCap = 'butt'
+  ctx.globalAlpha = alpha
 }

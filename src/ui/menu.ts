@@ -10,7 +10,7 @@
 
 import type { CoopLobby } from '@ccllc/coop'
 import type { StatusKind } from '../net/session.js'
-import { DEFAULT_RULES, normalizeRules, type Rules } from '../sim/index.js'
+import { DEFAULT_RULES, MODE_FREE, normalizeRules, type Rules } from '../sim/index.js'
 import { part } from './dom.js'
 
 export type MenuScreen = 'home' | 'host' | 'join'
@@ -100,11 +100,14 @@ export function createMenu(root: HTMLElement, actions: MenuActions): Menu {
       crittersPerTeam: pick('moles', DEFAULT_RULES.crittersPerTeam),
       turnSeconds: pick('turn', DEFAULT_RULES.turnSeconds),
       health: pick('health', DEFAULT_RULES.health),
+      mode: pick('mode', DEFAULT_RULES.mode),
     })
   }
 
   const describe = (rules: Rules): string =>
-    `${rules.crittersPerTeam} moles a side, ${rules.turnSeconds} s turns, ${rules.health} health`
+    rules.mode === MODE_FREE
+      ? `free-for-all, ${rules.crittersPerTeam} moles a side, ${rules.health} health`
+      : `${rules.crittersPerTeam} moles a side, ${rules.turnSeconds} s turns, ${rules.health} health`
 
   function status(text: string, kind: StatusKind = 'info'): void {
     statusLine.textContent = text

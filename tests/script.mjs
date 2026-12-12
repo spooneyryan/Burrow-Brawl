@@ -30,3 +30,20 @@ export function scriptedInput(seat, tick) {
 
 /** Rules that make a short test eventful: few moles, short turns. */
 export const TEST_RULES = { crittersPerTeam: 3, health: 60, turnSeconds: 8 }
+
+/**
+ * What `seat` does on `tick` in free-for-all, where both seats are obeyed at
+ * once. The seats are out of step with each other, so they fire, walk and
+ * press Tab (`switchMole`) at different moments.
+ */
+export function freeInput(seat, tick) {
+  const shifted = tick + seat * 137
+  const switching = shifted % CYCLE === 200 && Math.floor(shifted / CYCLE) % 2 === 0
+  return scriptedInput(seat, shifted) | (switching ? 1 << SWITCH_BIT : 0)
+}
+
+/** BIT_SWITCH in src/sim/input.ts. */
+const SWITCH_BIT = 10
+
+/** TEST_RULES, in free-for-all. */
+export const FREE_RULES = { ...TEST_RULES, mode: 1 }

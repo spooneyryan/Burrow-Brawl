@@ -14,9 +14,10 @@ before adding a GameBase feature this project did not start with.
 
 ## This game
 
-Burrow Brawl is a turn-based artillery game for two teams of moles on
-procedurally generated, destructible ground, played hot-seat or online over
-`@ccllc/coop` with rollback. The README says how to play it. The rest of this
+Burrow Brawl is an artillery game for two teams of moles on procedurally
+generated, destructible ground, played hot-seat or online over `@ccllc/coop`
+with rollback. It has two modes, `Rules.mode`: taking turns, and a
+free-for-all where every team controls one mole at a time, all at once. The README says how to play it. The rest of this
 file is the generated GameBase guide and still applies.
 
 | Where | What | The rule that binds it |
@@ -24,9 +25,13 @@ file is the generated GameBase guide and still applies.
 | `src/sim/` | the deterministic simulation: `createSim`, `step`, `snapshot`/`restore`/`fingerprint`, events | no clock, no `Math.random`, no `Math.sin`/`cos` (aim uses `sin`/`cos` from `@ccllc/arcade/core`); walk arrays in order. **Any behaviour change bumps `RULES_VERSION`** in `constants.ts`, which is in the pairing token |
 | `src/sim/terrain.ts` | the ground as one byte a pixel; `carve` is the only writer | copy on write: snapshots share the array, `carve` copies when `terrainShared`. Never write `state.terrain` anywhere else |
 | `src/sim/snapshot.ts` | rollback | a new field in `State` goes in `Snap`, `snapshot`, `restore` and `fingerprint` together. `tests/sim.test.mjs` compares whole states after a rewind and fails on a missed field |
-| `src/render/` | canvas, HUD, bursts, sound | presentation: reads state, writes nothing back, answers events |
+| `src/sim/sim.ts` | both modes | per-team control state (`selected`, `charge`, `cooldown`, `shotsLeft`, `aimHold`) is arrays indexed by team in both. Taking turns only `[activeTeam]` moves; in free-for-all `activeTeam` is -1, so never index by it unguarded |
+| `src/sim/input.ts` | the packed input: bits 0–6 held keys, 7–9 a weapon choice, 10 next mole | a new bit is a rules change. Bits that mean "do this now" are latched for one tick in `src/controls.ts` |
+| `src/render/` | canvas, camera, HUD, bursts, sound | presentation: reads state, writes nothing back, answers events. The camera (zoom, pan, follow) is the renderer's and never reaches the simulation |
+| `src/controls.ts` | keys to packed input | layouts `shared` (taking turns, online) and `split` (free-for-all on one keyboard: one `Input` per player). F2 and F11 live in `src/ui/screen.ts`, because they also work in the menu |
 | `src/net/session.ts` | the co-op session | events reach the renderer only once their tick is `settled` |
-| `tests/` | `npm test` | `sim.test.mjs` before `match.test.mjs`; both must pass before a change ships |
+| `tests/` | `npm test` | `sim.test.mjs` before `match.test.mjs`; both must pass before a change ships. Each mode has its own rewind test and lag test |
+| `docs/future.md` | wanted, not built | ideas are asked for by number; built ones move to "Built" and the rest keep their numbers |
 
 ## Start here
 

@@ -10,7 +10,7 @@
 // quietly play different games.
 
 /** Bump whenever the simulation's behaviour changes in any way. */
-export const RULES_VERSION = 1
+export const RULES_VERSION = 2
 
 export const TPS = 60
 
@@ -194,7 +194,19 @@ export const PHASE_RETREAT = 1
 export const PHASE_SETTLE = 2
 /** The match is decided. */
 export const PHASE_OVER = 3
-export type Phase = 0 | 1 | 2 | 3
+/** Free-for-all: no turns, every team in control of one mole at once. */
+export const PHASE_FREE = 4
+export type Phase = 0 | 1 | 2 | 3 | 4
+
+/** `Rules.mode`: teams take turns, one mole at a time. */
+export const MODE_TURNS = 0
+/** `Rules.mode`: no turns; each team controls one mole at a time and may switch. */
+export const MODE_FREE = 1
+
+/** Free-for-all: ticks after a team's last shot of a weapon before it fires again. */
+export const FREE_RELOAD_TICKS = 90
+/** Free-for-all: ticks between changes of wind, since no turn changes it. */
+export const WIND_CHANGE_TICKS = 20 * 60
 
 /** `State.winner` before the match is decided, and when nobody is left. */
 export const WINNER_NONE = -1

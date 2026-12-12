@@ -8,13 +8,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  BIT_SWITCH,
   CRITTER_R,
+  FREE_RELOAD_TICKS,
+  MODE_FREE,
+  PHASE_FREE,
   PHASE_OVER,
   PHASE_RETREAT,
   PHASE_TURN,
   WATER_Y,
   WEAPON_ROCKET,
   WEAPON_SHOTGUN,
+  WIND_CHANGE_TICKS,
   WORLD_W,
   createSim,
   drainEvents,
@@ -26,7 +31,7 @@ import {
   solidAt,
   step,
 } from '../dist/sim/index.js'
-import { TEST_RULES, scriptedInput } from './script.mjs'
+import { FREE_RULES, TEST_RULES, freeInput, scriptedInput } from './script.mjs'
 
 const play = (state, from, to, inputFor = scriptedInput) => {
   for (let tick = from; tick < to; tick += 1) step(state, [inputFor(0, tick), inputFor(1, tick)])
@@ -240,10 +245,130 @@ test('the last team standing wins', () => {
 })
 
 test('rules from the wire are clamped, not trusted', () => {
-  assert.deepEqual(normalizeRules({ crittersPerTeam: 99, health: -5, turnSeconds: 'x' }), {
+  assert.deepEqual(normalizeRules({ crittersPerTeam: 99, health: -5, turnSeconds: 'x', mode: 7 }), {
     crittersPerTeam: 6,
     health: 10,
     turnSeconds: 45,
+    mode: MODE_FREE,
   })
-  assert.deepEqual(normalizeRules(null), { crittersPerTeam: 4, health: 100, turnSeconds: 45 })
+  assert.deepEqual(normalizeRules(null), { crittersPerTeam: 4, health: 100, turnSeconds: 45, mode: 0 })
+})
+
+// -- free-for-all --------------------------------------------------------------
+
+const SWITCH = 1 << BIT_SWITCH
+
+test('free-for-all: every team controls a mole at once, with no turns', () => {
+  const state = createSim(21, FREE_RULES)
+  assert.equal(state.phase, PHASE_FREE)
+  assert.equal(state.activeTeam, -1)
+  const ids = state.selected.slice()
+  assert.ok(ids.every((id) => id >= 0 && state.critters[id].team === state.selected.indexOf(id)))
+  const before = ids.map((id) => state.critters[id].aim)
+  // Both raise their aim on the same ticks: both are obeyed.
+  for (let i = 0; i < 20; i += 1) step(state, [press({ up: true }), press({ up: true })])
+  ids.forEach((id, team) => assert.ok(state.critters[id].aim > before[team], `team ${team} was not obeyed`))
+})
+
+test('free-for-all: Tab hands control to the next mole, and round again', () => {
+  const state = createSim(21, FREE_RULES)
+  drainEvents(state)
+  const first = state.selected[0]
+  step(state, [SWITCH, 0])
+  const second = state.selected[0]
+  assert.notEqual(second, first)
+  assert.equal(state.critters[second].team, 0)
+  assert.ok(drainEvents(state).some((e) => e.type === 'select' && e.team === 0 && e.critter === second))
+  // Held, not pressed again: no further switch.
+  for (let i = 0; i < 10; i += 1) step(state, [SWITCH, 0])
+  assert.equal(state.selected[0], second)
+  assert.equal(state.selected[1], createSim(21, FREE_RULES).selected[1], 'the other team kept its mole')
+  // Once round the team comes back to the first.
+  for (let k = 1; k < FREE_RULES.crittersPerTeam; k += 1) {
+    step(state, [0, 0])
+    step(state, [SWITCH, 0])
+  }
+  assert.equal(state.selected[0], first)
+})
+
+test('free-for-all: a weapon reloads after its last shot, then fires again', () => {
+  const state = createSim(21, FREE_RULES)
+  state.critters[state.selected[0]].aim = 90
+  const fires = () => drainEvents(state).filter((e) => e.type === 'fire' && e.team === 0).length
+  drainEvents(state)
+  step(state, [press({ fire: true }), 0])
+  step(state, [0, 0])
+  assert.equal(fires(), 1, 'a tap of fire throws at minimum power')
+  assert.equal(state.shotsLeft[0], 0)
+  assert.ok(state.cooldown[0] > FREE_RELOAD_TICKS - 5, 'reloading')
+  // Pressing during the reload does nothing.
+  for (let i = 0; i < 30; i += 1) step(state, [i % 2 ? press({ fire: true }) : 0, 0])
+  assert.equal(fires(), 0)
+  for (let i = 0; i < FREE_RELOAD_TICKS; i += 1) step(state, [0, 0])
+  assert.equal(state.cooldown[0], 0)
+  assert.equal(state.shotsLeft[0], 1)
+  // A weapon can be chosen after a reload, and the shotgun's pair then
+  // reloads after its second shot.
+  step(state, [press({ weapon: WEAPON_SHOTGUN }), 0])
+  assert.equal(state.weapon[0], WEAPON_SHOTGUN)
+  step(state, [press({ fire: true }), 0])
+  for (let i = 0; i < 40; i += 1) step(state, [0, 0])
+  step(state, [press({ fire: true }), 0])
+  assert.equal(fires(), 2)
+  assert.ok(state.cooldown[0] > 0 && state.shotsLeft[0] === 0)
+})
+
+test('free-for-all: the fallen go at once, and control passes on', () => {
+  const state = createSim(8, FREE_RULES)
+  const doomed = state.critters[state.selected[1]]
+  assert.ok(doomed.grounded)
+  doomed.hp = 0
+  drainEvents(state)
+  step(state, [0, 0])
+  const events = drainEvents(state)
+  assert.equal(doomed.alive, false)
+  assert.ok(events.some((e) => e.type === 'death' && e.critter === doomed.id))
+  const next = state.selected[1]
+  assert.ok(next >= 0 && next !== doomed.id && state.critters[next].alive && state.critters[next].team === 1)
+  assert.ok(events.some((e) => e.type === 'select' && e.team === 1 && e.critter === next))
+  assert.equal(state.phase, PHASE_FREE, 'the match goes on')
+})
+
+test('free-for-all: the last team standing wins', () => {
+  const state = createSim(8, FREE_RULES)
+  for (const critter of state.critters) if (critter.team === 0) critter.hp = 0
+  for (let i = 0; i < 2000 && state.phase !== PHASE_OVER; i += 1) step(state, [0, 0])
+  assert.equal(state.phase, PHASE_OVER)
+  assert.equal(state.winner, 1)
+  assert.deepEqual(state.selected, [-1, -1])
+})
+
+test('free-for-all: the wind changes on its own', () => {
+  const state = createSim(3, FREE_RULES)
+  const seen = new Set([state.wind])
+  for (let change = 0; change < 6; change += 1) {
+    for (let i = 0; i < WIND_CHANGE_TICKS; i += 1) step(state, [0, 0])
+    seen.add(state.wind)
+  }
+  // Seven draws from twenty-one values, and the seed fixes the answer.
+  assert.ok(seen.size > 1, 'the wind never changed')
+})
+
+test('free-for-all: the same inputs give the same brawl, and a rewind is invisible', () => {
+  const playFree = (state, from, to, inputFor = freeInput) => play(state, from, to, inputFor)
+  const control = playFree(createSim(99, FREE_RULES), 0, 2400)
+  assert.equal(fingerprint(control), fingerprint(playFree(createSim(99, FREE_RULES), 0, 2400)))
+  // The brawl did something: craters, damage, and a switch of mole.
+  assert.notEqual(control.terrainHash, createSim(99, FREE_RULES).terrainHash, 'no crater was dug')
+  assert.ok(control.critters.some((c) => c.hp < FREE_RULES.health), 'nobody was hurt')
+
+  for (const at of [500, 1300]) {
+    const subject = playFree(createSim(99, FREE_RULES), 0, at)
+    const snap = snapshot(subject)
+    playFree(subject, at, at + 400, (seat, tick) => freeInput(1 - seat, tick + 51))
+    restore(subject, snap)
+    playFree(subject, at, 2400)
+    assert.equal(fingerprint(subject), fingerprint(control), `rewind at ${at} left a trace`)
+    assert.deepEqual(comparable(subject), comparable(control), `rewind at ${at}: a field was not restored`)
+  }
 })
