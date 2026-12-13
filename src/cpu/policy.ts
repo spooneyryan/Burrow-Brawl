@@ -268,6 +268,56 @@ export function leapTo(dir: number, flip: boolean): Policy {
 }
 
 /**
+ * After the shot, in the seconds the rules give to get away: walk one way for
+ * `ticks`, or jump (`leap` 1) or flip backwards (`leap` 2) that way. Waits
+ * for the shot to go first (a thrown weapon is let go on the tick after its
+ * plan ends). DONE once standing again, or when the retreat is over.
+ */
+export function retreat(dir: number, ticks: number, leap: 0 | 1 | 2): Policy {
+  let waited = 0
+  let moved = 0
+  let jumped = false
+  let rested = 0
+  return (state) => {
+    const mole = moleOf(state)
+    if (!mole || !mole.alive || mole.hp <= 0) return DONE
+    if (state.phase === PHASE_TURN) return ++waited > 30 ? DONE : 0
+    if (state.phase !== PHASE_RETREAT) return DONE
+    if (leap > 0 && !jumped) {
+      if (!mole.grounded) return 0
+      // A flip goes backwards: face away from where it is going.
+      const face = leap === 2 ? -dir : dir
+      if (mole.facing !== face) return bit(face < 0 ? BIT_LEFT : BIT_RIGHT)
+      jumped = true
+      return bit(leap === 2 ? BIT_FLIP : BIT_JUMP)
+    }
+    if (leap === 0 && moved < ticks && mole.grounded) {
+      moved += 1
+      return bit(dir < 0 ? BIT_LEFT : BIT_RIGHT)
+    }
+    moved = ticks
+    if (!mole.grounded) {
+      rested = 0
+      return 0
+    }
+    return ++rested >= 2 ? DONE : 0
+  }
+}
+
+/** Replay recorded inputs from `from` on, as the real turn would: the acting team's seat fed, the other nothing. */
+export function feed(state: State, team: number, inputs: readonly Input[], from = 0): void {
+  const seat = seatOf(team)
+  const pair: Input[] = [0, 0]
+  for (let i = from; i < inputs.length; i += 1) {
+    pair[seat] = inputs[i]!
+    pair[1 - seat] = 0
+    step(state, pair)
+    state.events.length = 0
+    if (state.phase === PHASE_OVER) return
+  }
+}
+
+/**
  * Run a policy in a copy of the match and record what it pressed. Only the
  * acting team's seat is fed; the other gets nothing, which is what the real
  * turn feeds it too (src/cpu/pilot.ts).
@@ -316,7 +366,7 @@ export function playOut(state: State, limit: number, turns = 1, team = -1): void
 }
 
 /** A digger of `team`'s still underground, or the cluster it is about to become. */
-function digging(state: State, team: number): boolean {
+export function digging(state: State, team: number): boolean {
   return state.projectiles.some((p) => p.team === team && (p.kind === PROJ_DIGGER || p.kind === PROJ_DIGBOMB))
 }
 

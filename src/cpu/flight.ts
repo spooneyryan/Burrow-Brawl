@@ -26,10 +26,11 @@ import {
   WORLD_H,
   WORLD_W,
   teamStands,
+  type Critter,
   type State,
 } from '../sim/index.js'
 import { circleRing, ringHits, surfaceNormal } from '../sim/terrain.js'
-import { COVER, COVER_REACH, worthOf } from './judge.js'
+import { COVER, COVER_REACH, OWN_KILL, SELF, worthOf } from './judge.js'
 
 const RING = circleRing(PROJECTILE_R)
 const MAX_TICKS = 600
@@ -215,12 +216,8 @@ function moleNear(state: State, x0: number, y0: number, x1: number, y1: number):
   return false
 }
 
-/**
- * Roughly what a burst at (x, y) is worth to `team`: health taken from
- * enemies, less its own, counted twice. Knocks and falls are left to the
- * rehearsal; this only has to rank throws well enough to shortlist them.
- */
-export function guessWorth(state: State, team: number, weaponId: number, x: number, y: number): number {
+/** How hard and how wide a weapon's burst is, as the quick guess counts it. */
+function burstOf(state: State, weaponId: number): { damage: number; reach: number; extra: number; crater: number } {
   const rules = state.rules
   const weapon = WEAPONS[weaponId]!
   let blast = weapon.blast
@@ -236,8 +233,25 @@ export function guessWorth(state: State, team: number, weaponId: number, x: numb
   } else if (weaponId === WEAPON_CLUSTER) {
     extra = rules.bomblets * 6
   }
-  const reach = blast * 1.5 + CRITTER_R
-  const crater = (weapon.blast * rules.blast[weaponId]!) / 100
+  return { damage, reach: blast * 1.5 + CRITTER_R, extra, crater: (weapon.blast * rules.blast[weaponId]!) / 100 }
+}
+
+/** What a burst `d` pixels off does to a mole: the blast, and the bomblets round about. */
+function hurtAt(burst: { damage: number; reach: number; extra: number }, d: number): number {
+  let hurt = d < burst.reach ? burst.damage * (1 - d / burst.reach) : 0
+  if (burst.extra > 0) hurt += burst.extra * Math.max(0, 1 - d / (burst.reach + 40))
+  return hurt
+}
+
+/**
+ * Roughly what a burst at (x, y) is worth to `team`: health taken from
+ * enemies, less its own, counted twice. Knocks and falls are left to the
+ * rehearsal; this only has to rank throws well enough to shortlist them.
+ */
+export function guessWorth(state: State, team: number, weaponId: number, x: number, y: number): number {
+  const rules = state.rules
+  const burst = burstOf(state, weaponId)
+  const crater = burst.crater
   let worth = 0
   for (const c of state.critters) {
     if (!c.alive || c.hp <= 0 || (c.team !== team && !teamStands(state, c.team))) continue
@@ -252,12 +266,36 @@ export function guessWorth(state: State, team: number, weaponId: number, x: numb
       worth += (c.team === team ? -COVER : COVER) * earth
     }
     const d = Math.hypot(c.x - x, c.y - y)
-    if (d >= reach + (extra > 0 ? 40 : 0)) continue
-    let hurt = d < reach ? damage * (1 - d / reach) : 0
-    if (extra > 0) hurt += extra * Math.max(0, 1 - d / (reach + 40))
+    if (d >= burst.reach + (burst.extra > 0 ? 40 : 0)) continue
+    let hurt = hurtAt(burst, d)
     if (c.shield > 0) hurt = (hurt * rules.shieldPercent) / 100
     hurt = Math.min(hurt, c.hp + 20) * worthOf(state, c)
     worth += c.team === team ? -2 * hurt : hurt
   }
   return worth
+}
+
+/**
+ * Roughly what a burst at (x, y) costs `victim`, in the judge's points: its
+ * health lost, at its worth, counted as its own losses are (SELF), and a
+ * mole finished off (OWN_KILL). Nobody else is counted. For the threat
+ * (src/cpu/threat.ts): what the next player could do back.
+ */
+export function guessHarm(state: State, victim: number, weaponId: number, x: number, y: number): number {
+  const burst = burstOf(state, weaponId)
+  let harm = 0
+  for (const c of state.critters) {
+    if (c.team !== victim || !c.alive || c.hp <= 0) continue
+    const d = Math.hypot(c.x - x, c.y - y)
+    if (d >= burst.reach + (burst.extra > 0 ? 40 : 0)) continue
+    harm += harmTo(state, c, hurtAt(burst, d))
+  }
+  return harm
+}
+
+/** `hurt` done to one critter, in the judge's points, from its own side's view. */
+export function harmTo(state: State, c: Critter, hurt: number): number {
+  if (c.shield > 0) hurt = (hurt * state.rules.shieldPercent) / 100
+  const lost = Math.min(hurt, c.hp)
+  return SELF * lost * worthOf(state, c) + (hurt >= c.hp ? OWN_KILL : 0)
 }

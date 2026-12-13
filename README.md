@@ -63,10 +63,12 @@ first:
   play every team), and **Play here** says who you are up against. The CPU
   stands still a moment to think, then plays: it tries hundreds of shots in
   a copy of the match, from where its mole stands and from places it could
-  walk or jump to, and plays the one that does the most. Formidable thinks
-  longest and fires exactly what it tried; the lower levels think less and
-  their aim wanders. With nothing to hit it digs toward buried enemies or
-  sends a digger.
+  walk or jump to, and plays the one that does the most. From normal up it
+  weighs what you could do back from where your next mole will stand, and
+  hard and formidable try walking, jumping or flipping away after the shot.
+  Formidable thinks longest and fires exactly what it tried; the lower
+  levels think less and their aim wanders. With nothing to hit it digs
+  toward buried enemies or sends a digger.
 - **Land.** Grown from the seed, or **Painted**: **Paint…** opens a painter
   with a brush, an eraser, lines, rectangles, ellipses and a fill, a mirror
   for fair maps, and undo. Start from a grown hill, a blank sky, flat

@@ -58,6 +58,13 @@ export interface Level {
   readonly choice: number
   /** Raises its shield when the mole is hurt and an enemy is near. */
   readonly shields: boolean
+  /**
+   * Its best plans checked against the next player's best reply, this many
+   * each time round (src/cpu/threat.ts). 0: it never looks.
+   */
+  readonly threatTop: number
+  /** Ways of getting away after the shot it tries for its best few plans. 0: it stands where it fired. */
+  readonly retreats: number
 }
 
 const ALL = [WEAPON_ROCKET, WEAPON_GRENADE, WEAPON_CLUSTER, WEAPON_SHOTGUN, WEAPON_DIGGER, WEAPON_ROLLER, WEAPON_MOLOTOV, WEAPON_POISON]
@@ -78,6 +85,8 @@ export const LEVELS: Readonly<Record<number, Level>> = {
     chargeError: 7,
     choice: 4,
     shields: false,
+    threatTop: 0,
+    retreats: 0,
   },
   [CPU_NORMAL]: {
     name: 'Normal',
@@ -94,6 +103,8 @@ export const LEVELS: Readonly<Record<number, Level>> = {
     chargeError: 3,
     choice: 2,
     shields: true,
+    threatTop: 3,
+    retreats: 0,
   },
   [CPU_HARD]: {
     name: 'Hard',
@@ -110,6 +121,8 @@ export const LEVELS: Readonly<Record<number, Level>> = {
     chargeError: 1,
     choice: 1,
     shields: true,
+    threatTop: 5,
+    retreats: 4,
   },
   [CPU_FORMIDABLE]: {
     name: 'Formidable',
@@ -126,6 +139,8 @@ export const LEVELS: Readonly<Record<number, Level>> = {
     chargeError: 0,
     choice: 1,
     shields: true,
+    threatTop: 8,
+    retreats: 8,
   },
 }
 

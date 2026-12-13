@@ -18,6 +18,15 @@
 //   5. Still nothing worth firing at: a long walk toward the enemy, to pass
 //      (or shoot) from there.
 //
+// And after pass 3, and again at the end, a look at what comes back
+// (`check`): the best plans are played on to the next turn and the next
+// player's best reply from there is guessed (src/cpu/threat.ts); a share of
+// it comes off the score. At the end the best two are tried again with each
+// way of getting away in the seconds after the shot (walks, jumps and flips),
+// each rehearsed and checked the same way. Once anything has been checked,
+// only checked plans are played. Past a share of its budget it looks no
+// further afield (passes 4 and 5), so the end is reached in time.
+//
 // A rehearsal is exact (src/cpu/policy.ts), so a plan's score is what will
 // really happen, up to what the next turn brings. The level (src/cpu/levels.ts)
 // sets how far it gets, and how much its hands then wander from the plan.
@@ -41,13 +50,31 @@ import { cloneState } from './clone.js'
 import { guessFlight, guessWorth } from './flight.js'
 import { judge, measure, type Before } from './judge.js'
 import { levelOf, type Level } from './levels.js'
-import { aimAt, clampAim, leapTo, moleOf, playOut, rehearse, shoot, shotPlan, walkFor, type Policy, type ShotPlan } from './policy.js'
+import {
+  aimAt,
+  clampAim,
+  digging,
+  feed,
+  leapTo,
+  moleOf,
+  playOut,
+  rehearse,
+  retreat,
+  shoot,
+  shotPlan,
+  walkFor,
+  type Policy,
+  type ShotPlan,
+} from './policy.js'
+import { threatAfter } from './threat.js'
 
 export interface Plan {
   /** What to press, a tick each, from the tick the plan was made for. Nothing after. */
   inputs: Input[]
-  /** What the rehearsal scored (src/cpu/judge.ts). */
+  /** What it is worth: what the rehearsal scored (src/cpu/judge.ts), less a share of the threat it was checked for. */
   score: number
+  /** What the rehearsal alone scored: what the turn will do, by the judge. */
+  raw: number
   /** Said in a word or two, for tests and the console. */
   label: string
 }
@@ -59,7 +86,7 @@ export interface Search {
   decide(): Plan | null
   readonly rehearsals: number
   /** The best plans rehearsed so far, best first, in words: for tests and for looking into what it thought. */
-  ranked(count: number): { label: string; score: number }[]
+  ranked(count: number): { label: string; score: number; raw: number; threat: number }[]
 }
 
 interface Origin {
@@ -80,9 +107,47 @@ interface Guess {
 interface Tried {
   origin: Origin
   shot: ShotPlan
+  /** What it is worth: the rehearsal's score, less a share of the threat once checked. */
   score: number
+  /** The rehearsal's score alone. */
+  raw: number
+  /** The next player's best reply, guessed, in points (0 until checked). */
+  threat: number
+  checked: boolean
+  /** Index into RETREATS of what it does after the shot, or -1 for standing still. */
+  retreat: number
+  /** Its ways of getting away have been tried. */
+  fled: boolean
   inputs: Input[]
 }
+
+/** Ways to get away after the shot, in the order a level tries them. */
+const RETREATS: readonly { dir: number; ticks: number; leap: 0 | 1 | 2; label: string }[] = [
+  { dir: -1, ticks: 0, leap: 1, label: 'a jump left' },
+  { dir: 1, ticks: 0, leap: 1, label: 'a jump right' },
+  { dir: -1, ticks: 150, leap: 0, label: 'a walk left' },
+  { dir: 1, ticks: 150, leap: 0, label: 'a walk right' },
+  { dir: -1, ticks: 60, leap: 0, label: 'a step left' },
+  { dir: 1, ticks: 60, leap: 0, label: 'a step right' },
+  { dir: -1, ticks: 0, leap: 2, label: 'a flip left' },
+  { dir: 1, ticks: 0, leap: 2, label: 'a flip right' },
+]
+const retreatPolicy = (r: number): Policy => retreat(RETREATS[r]!.dir, RETREATS[r]!.ticks, RETREATS[r]!.leap)
+
+/**
+ * The share of the next player's best reply taken off a plan: the reply is a
+ * guess, and the next player may not find it.
+ */
+const THREAT_FAITH = 0.5
+/** Batches of `threatTop` plans checked at most, each time round. */
+const CHECK_BATCHES = 4
+/** Plans whose ways of getting away are tried, at the end. */
+const FLEE_TOP = 2
+/**
+ * Past this share of its budget it starts nothing new from elsewhere (passes 4
+ * and 5), and leaves the rest for weighing replies and getting away.
+ */
+const LOOK_AROUND = 0.55
 
 const PLAY_OUT = 1500
 /** A digger is followed this many turns on, at most, and for this many ticks. */
@@ -97,6 +162,9 @@ export function createSearch(base: State, team: number, levelId: number, random:
   const before: Before = measure(base, team)
   const tried: Tried[] = []
   let rehearsals = 0
+  /** Milliseconds spent in `run` so far. */
+  let spent = 0
+  const late = (): boolean => spent > level.budgetMs * LOOK_AROUND
   const moleId = base.activeCritter
   const work = think()
   let finished = false
@@ -120,11 +188,13 @@ export function createSearch(base: State, team: number, levelId: number, random:
 
     // 3. Nudge the best.
     for (let round = 0; round < level.refine; round += 1) yield* refine(4)
+    yield* check(false)
 
     // 4. Elsewhere.
     if (level.origins > 0) {
       const origins: Origin[] = []
       for (const policy of originPolicies(level.origins)) {
+        if (late()) break
         const origin = reach(here, policy.policy, policy.label)
         yield
         if (!origin) continue
@@ -134,6 +204,7 @@ export function createSearch(base: State, team: number, levelId: number, random:
       }
       const lighter = Math.max(4, Math.round(level.shortlist / 2))
       for (const origin of origins) {
+        if (late()) break
         yield* shotgunAt(origin, shield)
         yield* sweep(origin, launchWeapons(), lighter, shield, false)
       }
@@ -141,7 +212,7 @@ export function createSearch(base: State, team: number, levelId: number, random:
     }
 
     // 5. Nothing worth firing at: go a long way toward the enemy, and pass or shoot from there.
-    if (level.origins > 0 && best() <= 5) {
+    if (level.origins > 0 && best() <= 5 && !late()) {
       const toward = nearestEnemyX(base, team, here.x) < here.x ? -1 : 1
       for (const ticks of [420, 700]) {
         const origin = reach(here, walkFor(toward, ticks), `a long walk ${toward < 0 ? 'left' : 'right'}`)
@@ -152,9 +223,11 @@ export function createSearch(base: State, team: number, levelId: number, random:
         yield* sweep(origin, launchWeapons(), Math.max(4, Math.round(level.shortlist / 2)), shield, false)
       }
     }
+    yield* check(true)
   }
 
-  const best = (): number => tried.reduce((most, t) => Math.max(most, t.score), -Infinity)
+  /** The best rehearsal so far, threat aside. */
+  const best = (): number => tried.reduce((most, t) => Math.max(most, t.raw), -Infinity)
 
   const has = (weapon: number): boolean => level.weapons.includes(weapon) && base.ammo[team]![weapon] !== 0
 
@@ -174,8 +247,65 @@ export function createSearch(base: State, team: number, levelId: number, random:
     // A digger's good comes turns from now, with everyone standing still
     // meanwhile, which they will not: discounted.
     if (digger && score > 0) score *= DIGGER_FAITH
-    tried.push({ origin, shot, score, inputs })
+    tried.push({ origin, shot, score, raw: score, threat: 0, checked: false, retreat: -1, fled: false, inputs })
     yield
+  }
+
+  /**
+   * Play a plan (and, with `r`, a way of getting away after it) on to the
+   * next turn: its score, and the next player's best reply from there.
+   */
+  function evaluate(origin: Origin, shotInputs: Input[], digger: boolean, r: number): { raw: number; threat: number; inputs: Input[] } {
+    restore(scratch, origin.snap)
+    feed(scratch, team, shotInputs, origin.prefix.length)
+    const inputs = r >= 0 ? rehearse(scratch, team, retreatPolicy(r), 60 * 20, [...shotInputs]) : shotInputs
+    playOut(scratch, PLAY_OUT)
+    const threat = threatAfter(scratch, team)
+    if (digger && digging(scratch, team)) playOut(scratch, DIGGER_PLAY_OUT, DIGGER_TURNS - 1, team)
+    let raw = judge(before, scratch, team, moleId)
+    if (digger && raw > 0) raw *= DIGGER_FAITH
+    return { raw, threat, inputs }
+  }
+
+  /**
+   * The best plans not yet checked that could still beat the best checked
+   * one: their threat weighed. Then, with `flee`, the best few, each with
+   * every way of getting away the level knows.
+   */
+  function* check(flee: boolean): Generator<void, void, void> {
+    if (level.threatTop <= 0) return
+    // The threat only ever takes off, so an unchecked plan can be worth no
+    // more than its rehearsal: check while one of those could still beat the
+    // best checked plan, a batch at a time, up to a few batches.
+    for (let batch = 0; batch < CHECK_BATCHES; batch += 1) {
+      const bar = tried.reduce((most, t) => (t.checked ? Math.max(most, t.score) : most), -Infinity)
+      const todo = tried
+        .filter((t) => !t.checked && t.score > bar)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, level.threatTop)
+      if (todo.length === 0) break
+      for (const t of todo) {
+        const e = evaluate(t.origin, t.inputs, WEAPONS[t.shot.weapon]!.kind === 'dig', -1)
+        t.raw = e.raw
+        t.threat = e.threat
+        t.score = e.raw - THREAT_FAITH * e.threat
+        t.checked = true
+        yield
+      }
+    }
+    if (!flee || level.retreats <= 0) return
+    const fleeing = tried
+      .filter((t) => t.checked && !t.fled)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, FLEE_TOP)
+    for (const t of fleeing) {
+      t.fled = true
+      for (let r = 0; r < Math.min(level.retreats, RETREATS.length); r += 1) {
+        const e = evaluate(t.origin, t.inputs, WEAPONS[t.shot.weapon]!.kind === 'dig', r)
+        tried.push({ ...t, inputs: e.inputs, raw: e.raw, threat: e.threat, score: e.raw - THREAT_FAITH * e.threat, retreat: r })
+        yield
+      }
+    }
   }
 
   /** The digger, aimed along the line to each of the nearest enemies, and a little either side. */
@@ -292,7 +422,10 @@ export function createSearch(base: State, team: number, levelId: number, random:
   /** The best few thrown or fired plans, each nudged a step either way in aim and in power. */
   function* refine(top: number): Generator<void, void, void> {
     // Worth nudging: plans that do something, past the few points any pass scores for where it leaves the mole.
-    const best = [...tried].filter((t) => t.score > 8 && WEAPONS[t.shot.weapon]!.kind !== 'roll' && WEAPONS[t.shot.weapon]!.kind !== 'dig').sort((a, b) => b.score - a.score).slice(0, top)
+    const best = [...tried]
+      .filter((t) => t.retreat < 0 && t.raw > 8 && WEAPONS[t.shot.weapon]!.kind !== 'roll' && WEAPONS[t.shot.weapon]!.kind !== 'dig')
+      .sort((a, b) => b.score - a.score)
+      .slice(0, top)
     for (const t of best) {
       const launch = WEAPONS[t.shot.weapon]!.kind === 'launch'
       const nudges: Partial<ShotPlan>[] = [{ aim: t.shot.aim + 0.5 }, { aim: t.shot.aim - 0.5 }]
@@ -323,12 +456,14 @@ export function createSearch(base: State, team: number, levelId: number, random:
 
   function decide(): Plan | null {
     if (tried.length === 0) return null
-    const ranked = [...tried].sort((a, b) => b.score - a.score)
+    // Checked plans have had their threat taken off; unchecked ones have not, so they cannot be compared.
+    const checked = tried.filter((t) => t.checked)
+    const ranked = (checked.length > 0 ? checked : [...tried]).sort((a, b) => b.score - a.score)
     const pool = ranked.slice(0, Math.max(1, level.choice)).filter((t, i) => i === 0 || t.score > 0)
     const pick = pool[Math.min(pool.length - 1, Math.floor(random() * pool.length))]!
-    const label = `${WEAPONS[pick.shot.weapon]!.name} from ${pick.origin.label}`
-    if (level.aimError <= 0 && level.chargeError <= 0) return { inputs: pick.inputs, score: pick.score, label }
-    if (WEAPONS[pick.shot.weapon]!.kind === 'roll') return { inputs: pick.inputs, score: pick.score, label }
+    const label = describe(pick)
+    if (level.aimError <= 0 && level.chargeError <= 0) return { inputs: pick.inputs, score: pick.score, raw: pick.raw, label }
+    if (WEAPONS[pick.shot.weapon]!.kind === 'roll') return { inputs: pick.inputs, score: pick.score, raw: pick.raw, label }
     // Its hands wander: the same plan, aimed and charged a little off, and
     // played as it comes. What it will do is no longer known, which is the point.
     const wander = (size: number): number => (random() * 2 - 1) * size
@@ -339,27 +474,43 @@ export function createSearch(base: State, team: number, levelId: number, random:
     }
     restore(scratch, pick.origin.snap)
     const inputs = rehearse(scratch, team, shoot(team, shot), scratch.turnTicks + 60, [...pick.origin.prefix])
-    return { inputs, score: pick.score, label: `${label}, a little off` }
+    if (pick.retreat >= 0) rehearse(scratch, team, retreatPolicy(pick.retreat), 60 * 20, inputs)
+    return { inputs, score: pick.score, raw: pick.raw, label: `${label}, a little off` }
+  }
+
+  function describe(t: Tried): string {
+    const then = t.retreat >= 0 ? `, then ${RETREATS[t.retreat]!.label}` : ''
+    return `${WEAPONS[t.shot.weapon]!.name} from ${t.origin.label}${then}`
   }
 
   return {
     run(ms) {
       if (finished) return true
-      const end = now() + ms
-      do {
-        if (work.next().done) {
-          finished = true
-          return true
-        }
-      } while (now() < end)
-      return false
+      const start = now()
+      const end = start + ms
+      try {
+        do {
+          if (work.next().done) {
+            finished = true
+            return true
+          }
+        } while (now() < end)
+        return false
+      } finally {
+        spent += now() - start
+      }
     },
     decide,
     ranked(count) {
       return [...tried]
         .sort((a, b) => b.score - a.score)
         .slice(0, count)
-        .map((t) => ({ label: `${WEAPONS[t.shot.weapon]!.name} ${t.shot.facing > 0 ? 'right' : 'left'} at ${t.shot.aim}° (${t.shot.charge}) from ${t.origin.label}`, score: t.score }))
+        .map((t) => ({
+          label: `${WEAPONS[t.shot.weapon]!.name} ${t.shot.facing > 0 ? 'right' : 'left'} at ${t.shot.aim}° (${t.shot.charge}) from ${t.origin.label}${t.retreat >= 0 ? `, then ${RETREATS[t.retreat]!.label}` : ''}`,
+          score: t.score,
+          raw: t.raw,
+          threat: t.threat,
+        }))
     },
     get rehearsals() {
       return rehearsals

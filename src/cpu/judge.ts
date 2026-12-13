@@ -17,9 +17,10 @@
 // be shot, and a buried friend is safe; and, least, where its own mole is
 // left standing (`standing`).
 //
-// This is where the CPU's taste lives. Making it smarter is mostly making
-// this see more: where its mole is left standing, which enemy to finish
-// first, what the next player could do back.
+// This is where the CPU's taste lives. What the next player could do back is
+// weighed beside it, in src/cpu/threat.ts and src/cpu/search.ts. Making it
+// smarter is mostly making these see more: which enemy to finish first, and
+// where the next mole could walk to before it replies.
 
 import {
   CRITTER_R,
@@ -39,9 +40,9 @@ import {
   type State,
 } from '../sim/index.js'
 
-const SELF = 1.5
+export const SELF = 1.5
 const KILL = 40
-const OWN_KILL = 70
+export const OWN_KILL = 70
 const MATCH = 10_000
 const LATER = 0.5
 /** Points per pixel of earth taken off an enemy's head, or put back on, and the same for its own. */

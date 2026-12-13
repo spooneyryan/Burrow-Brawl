@@ -18,7 +18,7 @@ export function createBrowserThinker(): Thinker {
   let answer: Plan | null = null
   let asked = false
   worker.onmessage = (event: MessageEvent<{ id: number; plan: Plan | null }>) => {
-    if (event.data.id === id) answer = event.data.plan ?? { inputs: [], score: 0, label: 'nothing to do' }
+    if (event.data.id === id) answer = event.data.plan ?? { inputs: [], score: 0, raw: 0, label: 'nothing to do' }
   }
   worker.onerror = (event) => {
     // From here on, this thread thinks; the pilot searches on the spot for the turn at hand.

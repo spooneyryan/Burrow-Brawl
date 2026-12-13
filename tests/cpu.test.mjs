@@ -20,6 +20,7 @@ import {
 } from '../dist/sim/index.js'
 import { CPU_EASY, CPU_FORMIDABLE, CPU_HARD, CPU_NORMAL, CPU_PERSON, createLocalThinker, createPilot, createSearch } from '../dist/cpu/index.js'
 import { judge, measure } from '../dist/cpu/judge.js'
+import { threatAfter } from '../dist/cpu/threat.js'
 import { cloneState } from '../dist/cpu/clone.js'
 import { buildMatch, normalizeSetup } from '../dist/setup.js'
 
@@ -92,8 +93,38 @@ test('what the CPU rehearsed is exactly what happened', () => {
   const was = measure(exact.state, exact.mole.team)
   playTurn(exact.state, steady)
   const real = judge(was, exact.state, exact.mole.team, exact.mole.id)
-  assert.ok(Math.abs(real - steady.last.score) < 1e-9, `rehearsed ${steady.last.score}, happened ${real}`)
+  assert.ok(Math.abs(real - steady.last.raw) < 1e-9, `rehearsed ${steady.last.raw}, happened ${real}`)
   void before
+})
+
+test('a turn that leaves the match going, getting away included, is exactly what was rehearsed', () => {
+  // The enemy cannot be finished this turn, so there is a reply to weigh and
+  // somewhere to go after the shot.
+  const { state, mole } = duel({ gap: 380, enemyHp: 300, rules: { health: 300, knockback: 0 } })
+  const steady = createPilot(() => [CPU_FORMIDABLE, CPU_FORMIDABLE], createLocalThinker(dice(), 0), dice(3))
+  const was = measure(state, mole.team)
+  playTurn(state, steady)
+  assert.notEqual(state.phase, PHASE_OVER)
+  const real = judge(was, state, mole.team, mole.id)
+  assert.ok(Math.abs(real - steady.last.raw) < 1e-9, `rehearsed ${steady.last.raw}, happened ${real} (${steady.last.label})`)
+  assert.ok(steady.last.score <= steady.last.raw, 'the threat is taken off, never added')
+})
+
+test('the threat: a mole in the open in reach is in danger, one deep underground is not', () => {
+  const { state, mole, enemy } = duel({ gap: 300 })
+  // The enemy's turn next: from where the enemy stands, what could it do to `mole`?
+  const swap = cloneState(state)
+  swap.activeTeam = enemy.team
+  swap.activeCritter = enemy.id
+  const open = threatAfter(swap, mole.team)
+  assert.ok(open > 30, `in the open, ${open}`)
+  // Bury the mole 180 pixels down.
+  const deep = cloneState(swap)
+  deep.terrain = deep.terrain.slice()
+  deep.terrainShared = false
+  deep.critters[mole.id].y = 590 + 180
+  const buried = threatAfter(deep, mole.team)
+  assert.ok(buried < open / 4, `buried, ${buried} against ${open} in the open`)
 })
 
 test('thinking never touches the match being thought about', () => {

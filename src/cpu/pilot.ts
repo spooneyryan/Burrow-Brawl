@@ -115,7 +115,7 @@ export function createPilot(players: () => readonly number[], thinker: Thinker, 
         if (!plan && state.tick - job.start >= PATIENCE && playing) {
           thinker.stop()
           plan = quickPlan(state, job.team, players()[job.team] ?? CPU_PERSON)
-          if (!plan) plan = { inputs: [], score: 0, label: 'nothing to do' }
+          if (!plan) plan = { inputs: [], score: 0, raw: 0, label: 'nothing to do' }
         }
         if (!plan) return playing ? { seat: job.seat, input: 0 } : null
         if (state.tick === job.start && fingerprint(state) !== job.expect) {

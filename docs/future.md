@@ -146,8 +146,12 @@ Moved out of the list above when they were done.
   given and taken, the match, fire and poison left burning, the earth over
   buried moles, and where it is left standing. Formidable fires exactly
   what it rehearsed; lower levels think less and their aim wanders. Thinks
-  in a worker. Not yet: free-for-all, online, retreating after a shot,
-  looking at what the next player could do back.
+  in a worker. Since: it weighs the next player's best reply to each of its
+  best plans (the reply guessed from where that mole will stand, with the
+  wind it will have), and tries getting away after the shot by walking,
+  jumping or flipping (normal looks at the reply; hard and formidable do
+  both). Not yet: free-for-all, online, replies from somewhere the next
+  mole walks to.
 - **17. Kin** (2026-12-13). Kin per team (Match rules): moles in a knitted
   cap scattered among everybody's, that never take a turn. A team is out once
   all its kin or all its playing moles are gone. Choosing kin lifts health to
