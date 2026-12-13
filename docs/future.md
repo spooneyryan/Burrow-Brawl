@@ -37,12 +37,6 @@ needs no bump.
     health pack or a rare weapon. A rule, so it works in every mode.
 16. **Rule presets.** One-click setups in Settings: "Quick match", "Low
     gravity", "Gale", "Shotguns only", "One mole each".
-17. **Kin.** Each team has its N playing moles and N more kin: moles of its
-    colour scattered over the land that never take a turn. Turns cycle
-    through the playing moles only. A team wins by killing every one of the
-    other team's kin, or every one of its playing moles. Playing moles get
-    a very high health (400 or so), so the kin are the easier target and
-    the match is about protecting your own.
 
 ## Weapons
 
@@ -154,3 +148,10 @@ Moved out of the list above when they were done.
   what it rehearsed; lower levels think less and their aim wanders. Thinks
   in a worker. Not yet: free-for-all, online, retreating after a shot,
   looking at what the next player could do back.
+- **17. Kin** (2026-12-13). Kin per team (Match rules): moles in a knitted
+  cap scattered among everybody's, that never take a turn. A team is out once
+  all its kin or all its playing moles are gone. Choosing kin lifts health to
+  400 when it was at the default; kin have their own (100). The HUD counts
+  kin left. Taking turns and free-for-all, at one keyboard and online. The
+  CPU counts a point of a kin's health as much more as their health is short
+  of a playing mole's, so it hunts kin and guards its own.

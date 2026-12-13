@@ -32,6 +32,7 @@ import {
   WEAPON_SHOTGUN,
   snapshot,
   restore,
+  teamStands,
   type Input,
   type Snap,
   type State,
@@ -182,7 +183,7 @@ export function createSearch(base: State, team: number, levelId: number, random:
     const digger = level.weapons.find((w) => WEAPONS[w]!.kind === 'dig')
     if (digger === undefined || !has(digger)) return
     const targets = base.critters
-      .filter((c) => c.alive && c.hp > 0 && c.team !== team)
+      .filter((c) => c.alive && c.hp > 0 && c.team !== team && teamStands(base, c.team))
       .sort((a, b) => Math.hypot(a.x - origin.x, a.y - origin.y) - Math.hypot(b.x - origin.x, b.y - origin.y))
       .slice(0, 2)
     for (const target of targets) {
@@ -195,7 +196,7 @@ export function createSearch(base: State, team: number, levelId: number, random:
   function* shotgunAt(origin: Origin, shield: boolean): Generator<void, void, void> {
     if (!has(WEAPON_SHOTGUN)) return
     const targets = base.critters
-      .filter((c) => c.alive && c.hp > 0 && c.team !== team)
+      .filter((c) => c.alive && c.hp > 0 && c.team !== team && teamStands(base, c.team))
       .sort((a, b) => Math.hypot(a.x - origin.x, a.y - origin.y) - Math.hypot(b.x - origin.x, b.y - origin.y))
     for (const target of targets.slice(0, 4)) {
       const { facing, aim } = aimAt(origin.x, origin.y, target.x, target.y)

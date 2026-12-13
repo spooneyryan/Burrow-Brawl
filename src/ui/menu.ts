@@ -19,7 +19,7 @@ import type { CoopLobby } from '@ccllc/coop'
 import { CPU_PERSON, levelOf } from '../cpu/index.js'
 import type { StatusKind } from '../net/session.js'
 import { describeSetup, type MatchSetup } from '../setup.js'
-import { MODE_FREE, decodeLand, encodeLand, type Rules } from '../sim/index.js'
+import { DEFAULT_RULES, MODE_FREE, decodeLand, encodeLand, type Rules } from '../sim/index.js'
 import { part } from './dom.js'
 import { drawLandThumbnail, openLandEditor } from './landEditor.js'
 import { openLandPicker } from './landPicker.js'
@@ -75,7 +75,15 @@ const SEGS: readonly { name: string; key: keyof Rules; custom(value: number): st
   { name: 'moles', key: 'crittersPerTeam', custom: (v) => `${v} mole${v === 1 ? '' : 's'}` },
   { name: 'turn', key: 'turnSeconds', custom: (v) => `${v} s` },
   { name: 'health', key: 'health', custom: (v) => String(v) },
+  { name: 'kin', key: 'kin', custom: (v) => `${v} kin` },
 ]
+
+/**
+ * Kin want tough playing moles, so the kin are the easier target: turning kin
+ * on lifts health still at its default to KIN_LEADER_HEALTH, and turning them
+ * off puts it back. Health chosen by hand is left alone.
+ */
+const KIN_LEADER_HEALTH = 400
 
 /** The rules in a line, for the host screen. */
 export function describeMatch(setup: MatchSetup): string {
@@ -84,7 +92,8 @@ export function describeMatch(setup: MatchSetup): string {
     rules.mode === MODE_FREE
       ? `${rules.crittersPerTeam} moles a side, ${rules.health} health`
       : `${rules.crittersPerTeam} moles a side, ${rules.turnSeconds} s turns, ${rules.health} health`
-  return `${describeSetup(setup)}; ${details}`
+  const kin = rules.kin > 0 ? `, and ${rules.kin} kin a side at ${rules.kinHealth}` : ''
+  return `${describeSetup(setup)}; ${details}${kin}`
 }
 
 export function createMenu(root: HTMLElement, store: SettingsStore, actions: MenuActions): Menu {
@@ -168,7 +177,16 @@ export function createMenu(root: HTMLElement, store: SettingsStore, actions: Men
     customNotes.set(seg.name, note)
     for (const radio of radios(seg.name)) {
       radio.addEventListener('change', () => {
-        if (radio.checked) store.patchRules({ [seg.key]: Number(radio.value) } as Partial<Rules>)
+        if (!radio.checked) return
+        const value = Number(radio.value)
+        const patch = { [seg.key]: value } as Partial<Rules>
+        if (seg.key === 'kin') {
+          const { kin, health } = store.rules
+          const fallback = DEFAULT_RULES.health
+          if (kin === 0 && value > 0 && health === fallback) patch.health = KIN_LEADER_HEALTH
+          if (kin > 0 && value === 0 && health === KIN_LEADER_HEALTH) patch.health = fallback
+        }
+        store.patchRules(patch)
       })
     }
   }

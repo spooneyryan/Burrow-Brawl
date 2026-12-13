@@ -25,10 +25,11 @@ import {
   WIND_ACCEL,
   WORLD_H,
   WORLD_W,
+  teamStands,
   type State,
 } from '../sim/index.js'
 import { circleRing, ringHits, surfaceNormal } from '../sim/terrain.js'
-import { COVER, COVER_REACH } from './judge.js'
+import { COVER, COVER_REACH, worthOf } from './judge.js'
 
 const RING = circleRing(PROJECTILE_R)
 const MAX_TICKS = 600
@@ -239,7 +240,7 @@ export function guessWorth(state: State, team: number, weaponId: number, x: numb
   const crater = (weapon.blast * rules.blast[weaponId]!) / 100
   let worth = 0
   for (const c of state.critters) {
-    if (!c.alive || c.hp <= 0) continue
+    if (!c.alive || c.hp <= 0 || (c.team !== team && !teamStands(state, c.team))) continue
     // The earth the crater would take off this mole's head (src/cpu/judge.ts, `cover`).
     if (crater > 0 && Math.abs(c.x - x) < crater && y < c.y) {
       const half = Math.sqrt(crater * crater - (c.x - x) * (c.x - x))
@@ -255,7 +256,7 @@ export function guessWorth(state: State, team: number, weaponId: number, x: numb
     let hurt = d < reach ? damage * (1 - d / reach) : 0
     if (extra > 0) hurt += extra * Math.max(0, 1 - d / (reach + 40))
     if (c.shield > 0) hurt = (hurt * rules.shieldPercent) / 100
-    hurt = Math.min(hurt, c.hp + 20)
+    hurt = Math.min(hurt, c.hp + 20) * worthOf(state, c)
     worth += c.team === team ? -2 * hurt : hurt
   }
   return worth

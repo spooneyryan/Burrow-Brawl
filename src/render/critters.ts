@@ -18,6 +18,10 @@
 // drawing a ghost. What little is remembered — when a mole was last hurt, last
 // moved, and its health as text — is keyed by `critter.id`.
 //
+// Kin (moles that never take a turn, `Rules.kin`) wear a knitted cap with a
+// bobble in the team's colour instead of the hard hat, and go by "Kin 1",
+// "Kin 2"...
+//
 // A shielded mole sits in a translucent bubble in its team's colour. Taking
 // turns, a small badge on the bubble says how many of its team's turns the
 // shield still lasts; in free-for-all a ring round the bubble drains as its
@@ -40,6 +44,7 @@ import {
   WEAPON_SHIELD,
   WEAPON_SHOTGUN,
   aimVector,
+  isKin,
   seatOf,
   type Critter,
   type State,
@@ -242,6 +247,7 @@ export function createCritterPainter(): CritterPainter {
           breathe,
           flash,
           tilt,
+          isKin(critter),
         )
         // The shield crest is held up in front, not along the aim.
         if (held === WEAPON_SHIELD) {
@@ -462,6 +468,7 @@ function drawMole(
   breathe: number,
   flash: number,
   tilt: number,
+  kin = false,
 ): void {
   ctx.save()
   ctx.translate(x, y)
@@ -546,6 +553,12 @@ function drawMole(
   ctx.fillStyle = '#ffffff'
   ctx.fill()
 
+  if (kin) {
+    drawCap(ctx, team)
+    ctx.restore()
+    return
+  }
+
   // The hard hat: dome in the team colour, a shine, the brim, the lamp.
   ctx.beginPath()
   ctx.arc(-0.4, -5.4, 7, Math.PI, 0)
@@ -575,6 +588,51 @@ function drawMole(
   ctx.stroke()
 
   ctx.restore()
+}
+
+/** A kin's knitted cap: a soft dome in the team colour, a ribbed band, a bobble. */
+function drawCap(ctx: CanvasRenderingContext2D, team: TeamTheme): void {
+  ctx.beginPath()
+  ctx.moveTo(-7.4, -4.6)
+  ctx.bezierCurveTo(-7.6, -12.6, 6.6, -13.4, 7.2, -4.6)
+  ctx.closePath()
+  ctx.fillStyle = team.color
+  ctx.fill()
+  ctx.lineWidth = 1
+  ctx.strokeStyle = OUTLINE
+  ctx.stroke()
+  // The knit: two soft lines down the dome.
+  ctx.beginPath()
+  ctx.moveTo(-2.6, -5)
+  ctx.quadraticCurveTo(-3, -9, -1.2, -11.2)
+  ctx.moveTo(2.4, -5)
+  ctx.quadraticCurveTo(2.8, -9, 1.6, -11.2)
+  ctx.lineWidth = 0.7
+  ctx.strokeStyle = team.dark
+  ctx.stroke()
+  // The turned-up band, ribbed.
+  roundRectPath(ctx, -8.2, -6.2, 16.2, 3.4, 1.6)
+  ctx.fillStyle = team.dark
+  ctx.fill()
+  ctx.lineWidth = 0.8
+  ctx.strokeStyle = OUTLINE
+  ctx.stroke()
+  ctx.beginPath()
+  for (let rx = -6.4; rx <= 6.4; rx += 2.1) {
+    ctx.moveTo(rx, -5.7)
+    ctx.lineTo(rx, -3.3)
+  }
+  ctx.lineWidth = 0.6
+  ctx.strokeStyle = team.color
+  ctx.stroke()
+  // The bobble.
+  ctx.beginPath()
+  ctx.arc(-0.6, -12.8, 2.6, 0, TAU)
+  ctx.fillStyle = team.light
+  ctx.fill()
+  ctx.lineWidth = 0.8
+  ctx.strokeStyle = OUTLINE
+  ctx.stroke()
 }
 
 /**

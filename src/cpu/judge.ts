@@ -7,6 +7,11 @@
 // poison still burning near moles count for what they will do, at a
 // discount, since moles can walk out of them.
 //
+// With kin (`Rules.kin`), a point of a kin's health is worth as much more as
+// a kin's health is short of a playing mole's (`worthOf`): with 400 and 100,
+// four times. Losing every kin loses the match, so they are the target, and
+// their own the thing to keep safe. A team already out counts for nothing.
+//
 // Then two small things that matter when nothing can be hit: the earth over
 // each mole (`cover`), since a buried enemy has to be dug out before it can
 // be shot, and a buried friend is safe; and, least, where its own mole is
@@ -28,6 +33,9 @@ import {
   WATER_Y,
   WINNER_DRAW,
   WORLD_W,
+  isKin,
+  teamStands,
+  type Critter,
   type State,
 } from '../sim/index.js'
 
@@ -41,9 +49,16 @@ export const COVER = 0.08
 /** Cover is counted no higher than this above a mole: past it, more earth makes no difference. */
 export const COVER_REACH = 240
 
+/** What a point of this critter's health is worth: 1, or more for a kin. */
+export function worthOf(state: State, c: Critter): number {
+  return isKin(c) ? Math.max(1, state.rules.health / Math.max(1, state.rules.kinHealth)) : 1
+}
+
 export interface Before {
   hp: number[]
   alive: boolean[]
+  /** Per team: still in the match. */
+  stands: boolean[]
   hazard: number
   cover: number
 }
@@ -52,6 +67,7 @@ export function measure(state: State, team: number): Before {
   return {
     hp: state.critters.map((c) => c.hp),
     alive: state.critters.map((c) => c.alive && c.hp > 0),
+    stands: Array.from({ length: state.rules.teams }, (_, t) => teamStands(state, t)),
     hazard: hazard(state, team),
     cover: cover(state, team),
   }
@@ -61,9 +77,9 @@ export function judge(before: Before, after: State, team: number, mole: number):
   let score = 0
   for (const c of after.critters) {
     const was = before.alive[c.id]!
-    if (!was) continue
+    if (!was || !before.stands[c.team]) continue
     const gone = !c.alive || c.hp <= 0
-    const lost = before.hp[c.id]! - (gone ? 0 : c.hp)
+    const lost = (before.hp[c.id]! - (gone ? 0 : c.hp)) * worthOf(after, c)
     if (c.team === team) score -= SELF * lost + (gone ? OWN_KILL : 0)
     else score += lost + (gone ? KILL : 0)
   }
@@ -101,7 +117,7 @@ function standing(state: State, team: number, id: number): number {
   if (!mole || !mole.alive || mole.hp <= 0) return 0
   let nearest = Infinity
   for (const c of state.critters) {
-    if (c.alive && c.hp > 0 && c.team !== team) nearest = Math.min(nearest, Math.hypot(c.x - mole.x, c.y - mole.y))
+    if (c.alive && c.hp > 0 && c.team !== team && teamStands(state, c.team)) nearest = Math.min(nearest, Math.hypot(c.x - mole.x, c.y - mole.y))
   }
   let worth = nearest === Infinity ? 0 : 8 * (1 - Math.min(1, Math.max(0, (nearest - 150) / 900)))
   if (mole.y > WATER_Y - 40) worth -= 6
@@ -130,7 +146,7 @@ function hazard(state: State, team: number): number {
       if (!c.alive || c.hp <= 0) continue
       if (Math.hypot(c.x - p.x, c.y - p.y) > reach) continue
       let hurt = c.shield > 0 ? (bite * rules.shieldPercent) / 100 : bite
-      hurt = Math.min(hurt, c.hp)
+      hurt = Math.min(hurt, c.hp) * worthOf(state, c)
       worth += c.team === team ? -SELF * hurt : hurt
     }
   }

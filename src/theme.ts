@@ -11,6 +11,7 @@
 // `teamTheme` and `critterName`.
 
 import { DEFAULT_TEAMS, type TeamSetup } from './setup.js'
+import { KIN_SLOT } from './sim/constants.js'
 
 export interface TeamTheme {
   readonly name: string
@@ -53,4 +54,6 @@ export const teamThemes = (): readonly TeamTheme[] => themes
 
 export const teamTheme = (team: number): TeamTheme => themes[team] ?? themes[0]!
 
-export const critterName = (team: number, slot: number): string => teamTheme(team).moles[slot] ?? `Mole ${slot + 1}`
+/** A playing mole's name, or "Kin 1", "Kin 2"... for kin (slots from KIN_SLOT). */
+export const critterName = (team: number, slot: number): string =>
+  slot >= KIN_SLOT ? `Kin ${slot - KIN_SLOT + 1}` : (teamTheme(team).moles[slot] ?? `Mole ${slot + 1}`)

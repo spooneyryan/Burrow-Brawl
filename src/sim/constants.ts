@@ -10,7 +10,7 @@
 // quietly play different games.
 
 /** Bump whenever the simulation's behaviour changes in any way. */
-export const RULES_VERSION = 4
+export const RULES_VERSION = 5
 
 export const TPS = 60
 
@@ -35,6 +35,12 @@ export const MIN_TEAMS = 2
 export const MAX_TEAMS = 4
 /** Moles a team may field: `Rules.crittersPerTeam`, at most this. */
 export const MAX_CRITTERS_PER_TEAM = 6
+/**
+ * Kin (`Rules.kin`) are numbered within their team from this slot, past every
+ * playing mole's, so a critter is kin by its slot alone and the playing moles
+ * keep their slots and names whatever the number of kin.
+ */
+export const KIN_SLOT = MAX_CRITTERS_PER_TEAM
 /** The seat that plays a team. */
 export const seatOf = (team: number): number => team % SEATS
 /** Collision radius of a critter. Its position is the centre of this circle. */

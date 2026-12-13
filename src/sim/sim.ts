@@ -63,6 +63,7 @@ import {
   GRENADE_SLIDE,
   JUMP_VX,
   JUMP_VY,
+  KIN_SLOT,
   LAUNCH_MAX_SPEED,
   LAUNCH_MIN_SPEED,
   MAX_CLIMB,
@@ -240,13 +241,19 @@ export function createSim(seed: number, rules?: Partial<Rules>, land?: Uint8Arra
 
 /**
  * Stand the moles on the land: spread out, teams interleaved from left to
- * right so no side starts with the high ground to itself.
+ * right so no side starts with the high ground to itself. Kin take every
+ * other of their team's places (evenly, whatever the numbers), so they are
+ * scattered among everybody else's.
+ *
+ * Ids: the playing moles first, `team * per + slot`, then the kin,
+ * `teams * per + team * kin + k` with slot KIN_SLOT + k.
  */
 function placeCritters(state: State): void {
   const terrain = state.terrain
   const teams = state.rules.teams
   const per = state.rules.crittersPerTeam
-  const total = per * teams
+  const kin = state.rules.kin
+  const total = (per + kin) * teams
 
   // Every place a critter could stand: its circle resting on earth, clear of
   // the water, with headroom to aim.
@@ -302,18 +309,31 @@ function placeCritters(state: State): void {
 
   const first = nextInt(state, teams)
   const filled: number[] = []
-  for (let team = 0; team < teams; team += 1) filled.push(0)
+  const placed: number[] = []
+  for (let team = 0; team < teams; team += 1) {
+    filled.push(0)
+    placed.push(0)
+  }
+  const places = per + kin
+  const half = Math.floor(places / 2)
   const critters: Critter[] = new Array<Critter>(total)
   for (let i = 0; i < total; i += 1) {
     const team = (i + first) % teams
-    const slot = filled[team]!
-    filled[team] = slot + 1
+    // The team's j-th place from the left is a kin's when it carries the
+    // running share of kin over a whole number. Starting the share at a half
+    // centres the spread: one kin goes in the middle, not at an end.
+    const j = placed[team]!
+    placed[team] = j + 1
+    const isKin = Math.floor(((j + 1) * kin + half) / places) > Math.floor((j * kin + half) / places)
+    const k = j - filled[team]!
+    const slot = isKin ? KIN_SLOT + k : filled[team]!
+    if (!isKin) filled[team] = slot + 1
     const spot = chosen[i]
     // A map with nowhere to stand (a painted one can be) still needs its
     // moles: drop them from the sky and let them land, or drown.
     const x = spot === undefined ? Math.round(100 + ((i + 0.5) * (WORLD_W - 200)) / total) : spotX[spot]!
     const y = spot === undefined ? 50 : spotY[spot]!
-    const id = team * per + slot
+    const id = isKin ? teams * per + team * kin + k : team * per + slot
     critters[id] = {
       id,
       team,
@@ -322,7 +342,7 @@ function placeCritters(state: State): void {
       y,
       vx: 0,
       vy: 0,
-      hp: state.rules.health,
+      hp: isKin ? state.rules.kinHealth : state.rules.health,
       alive: true,
       grounded: spot !== undefined,
       facing: x < WORLD_W / 2 ? 1 : -1,
@@ -335,10 +355,26 @@ function placeCritters(state: State): void {
 
 // -- turns -------------------------------------------------------------------
 
-function teamStands(state: State, team: number): boolean {
-  for (const critter of state.critters) if (critter.team === team && critter.alive) return true
+/**
+ * Is the team still in the match? While it has a playing mole, and, when
+ * there are kin, a kin too: losing either all of its playing moles or all of
+ * its kin puts it out. An out team's kin and moles stay where they are, but
+ * it takes no more turns.
+ */
+export function teamStands(state: State, team: number): boolean {
+  let playing = false
+  let kin = state.rules.kin <= 0
+  for (const critter of state.critters) {
+    if (critter.team !== team || !critter.alive) continue
+    if (critter.slot >= KIN_SLOT) kin = true
+    else playing = true
+    if (playing && kin) return true
+  }
   return false
 }
+
+/** Never takes a turn (`Rules.kin`). */
+export const isKin = (critter: Critter): boolean => critter.slot >= KIN_SLOT
 
 const newWind = (state: State): number => nextInt(state, state.rules.windMax * 2 + 1) - state.rules.windMax
 

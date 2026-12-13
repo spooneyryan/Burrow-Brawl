@@ -49,6 +49,14 @@ first:
   teams.
 - **Teams.** Two, three or four, taking turns in order. Name them, colour
   them and name their moles under **Settings, Teams**.
+- **Kin.** **Kin per team** adds moles of each team, in a knitted cap
+  instead of the hard hat, scattered over the land. They never take a turn:
+  turns go round the playing moles only. A team is out once all its kin are
+  gone, as it is once all its playing moles are, so the kin are the ones to
+  hunt and to guard. Choosing kin lifts **Health** from 100 to 400, so the
+  playing moles are hard to kill and the kin (100 each, under **Settings,
+  Advanced rules**) are the easier target. The HUD counts each team's kin
+  beside its health. Works taking turns and in free-for-all.
 - **The CPU.** Under **Settings, Teams**, each team is **Played by** a
   person or by the CPU: easy, normal, hard or formidable. A CPU team takes
   its own turns in Play here (taking turns, not free-for-all; online, people

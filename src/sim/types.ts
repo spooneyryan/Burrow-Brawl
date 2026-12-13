@@ -29,8 +29,15 @@ export interface Rules {
   /** Teams in the match, MIN_TEAMS to MAX_TEAMS. Always 2 in free-for-all. */
   teams: number
   crittersPerTeam: number
-  /** Health each critter starts with. */
+  /** Health each playing mole starts with. */
   health: number
+  /**
+   * Kin per team: moles that never take a turn. With any, a team is out once
+   * its kin are all gone, as well as once its playing moles are. 0: none.
+   */
+  kin: number
+  /** Health each kin starts with. */
+  kinHealth: number
   /** Seconds a turn lasts before it is taken away. Unused in free-for-all. */
   turnSeconds: number
   /** Seconds a mole may still move after its last shot. */
@@ -115,7 +122,10 @@ export interface Critter {
   /** Index in `State.critters`. Stable for the whole match. */
   id: number
   team: number
-  /** Index within the team: 0 is the team's first critter. Names hang off it. */
+  /**
+   * Index within the team: 0 is the team's first critter. Names hang off it.
+   * Kin count on from KIN_SLOT; a critter is kin when `slot >= KIN_SLOT`.
+   */
   slot: number
   /** Centre of the collision circle (radius CRITTER_R). */
   x: number
