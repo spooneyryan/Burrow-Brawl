@@ -16,6 +16,7 @@
 // within a rules group, Esc goes back a screen.
 
 import type { CoopLobby } from '@ccllc/coop'
+import { CPU_PERSON, levelOf } from '../cpu/index.js'
 import type { StatusKind } from '../net/session.js'
 import { describeSetup, type MatchSetup } from '../setup.js'
 import { MODE_FREE, decodeLand, encodeLand, type Rules } from '../sim/index.js'
@@ -277,7 +278,29 @@ export function createMenu(root: HTMLElement, store: SettingsStore, actions: Men
 
   // -- everything else ------------------------------------------------------------
 
+  /** Play here's caption: who the CPU plays, if anybody. */
+  const playCaption = playHere.querySelector('small')
+  const playCaptionDefault = playCaption?.textContent ?? ''
+  function syncPlayers(): void {
+    if (!playCaption) return
+    const { rules, teams, players } = store
+    const cpu =
+      rules.mode === MODE_FREE
+        ? []
+        : teams
+            .slice(0, rules.teams)
+            .map((team, index) => ({ team, level: players[index] ?? CPU_PERSON }))
+            .filter((t) => t.level !== CPU_PERSON)
+    playCaption.textContent =
+      cpu.length === 0
+        ? playCaptionDefault
+        : cpu.length === rules.teams
+          ? 'The CPU plays every team: sit back'
+          : `Against the CPU: ${cpu.map((t) => `${t.team.name} (${levelOf(t.level).name.toLowerCase()})`).join(', ')}`
+  }
+
   const unsubscribe = store.subscribe((what) => {
+    if (what === 'rules' || what === 'teams') syncPlayers()
     if (what === 'rules') syncRules()
     if (what === 'land') syncLand()
     if (what === 'keys') renderLegend(legend, store.bindings)
@@ -285,6 +308,7 @@ export function createMenu(root: HTMLElement, store: SettingsStore, actions: Men
   })
   syncRules()
   syncLand()
+  syncPlayers()
   renderLegend(legend, store.bindings)
 
   function status(text: string, kind: StatusKind = 'info'): void {

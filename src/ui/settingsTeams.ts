@@ -4,8 +4,12 @@
 // a field only when it is left, so a space typed between two words is not
 // swallowed mid-word. A match plays the first `rules.teams` of them; the
 // rest wait here, marked as sitting out. Online, everyone plays the host's.
+//
+// Each card also says who plays the team at this keyboard: a person, or the
+// CPU at one of its levels (src/cpu). Taking turns, in Play here only.
 
-import { MAX_CRITTERS_PER_TEAM, MAX_TEAMS } from '../sim/index.js'
+import { PLAYER_NAMES } from '../cpu/index.js'
+import { MAX_CRITTERS_PER_TEAM, MAX_TEAMS, MODE_FREE } from '../sim/index.js'
 import type { TeamSetup } from '../setup.js'
 import type { SettingsStore } from './store.js'
 
@@ -18,6 +22,7 @@ interface TeamFields {
   badge: HTMLElement
   name: HTMLInputElement
   color: HTMLInputElement
+  player: HTMLSelectElement
   moles: HTMLInputElement[]
 }
 
@@ -69,7 +74,19 @@ export function createTeamsPanel(root: HTMLElement, store: SettingsStore, status
     const color = doc.createElement('input')
     color.type = 'color'
     colorLabel.append(colorText, color)
-    head.append(nameLabel, colorLabel)
+    const playerLabel = doc.createElement('label')
+    playerLabel.className = 'field field-player'
+    const playerText = doc.createElement('span')
+    playerText.textContent = 'Played by'
+    const player = doc.createElement('select')
+    PLAYER_NAMES.forEach((label, level) => {
+      const option = doc.createElement('option')
+      option.value = String(level)
+      option.textContent = label
+      player.append(option)
+    })
+    playerLabel.append(playerText, player)
+    head.append(nameLabel, colorLabel, playerLabel)
 
     const moleList = doc.createElement('div')
     moleList.className = 'team-moles'
@@ -91,7 +108,8 @@ export function createTeamsPanel(root: HTMLElement, store: SettingsStore, status
 
     card.append(legend, head, moleList)
     grid.append(card)
-    fields.push({ card, badge, name, color, moles })
+    fields.push({ card, badge, name, color, player, moles })
+    player.addEventListener('change', () => store.setPlayer(team, Number(player.value)))
 
     for (const input of [name, ...moles]) {
       input.addEventListener('input', save)
@@ -128,7 +146,10 @@ export function createTeamsPanel(root: HTMLElement, store: SettingsStore, status
         .map((t) => t.name)
         .join(', ')}. ` +
       `Change how many under Match rules. Each team fields ${rules.crittersPerTeam} mole${rules.crittersPerTeam === 1 ? '' : 's'}; ` +
-      'online, both players play the host’s teams.'
+      'online, both players play the host’s teams. ' +
+      (rules.mode === MODE_FREE
+        ? 'The CPU plays only when taking turns: in a free-for-all every team here is played by a person.'
+        : 'A team played by the CPU takes its turns by itself in Play here; online, people play every team.')
     fields.forEach((f, index) => {
       const team = teams[index]
       if (!team) return
@@ -144,6 +165,8 @@ export function createTeamsPanel(root: HTMLElement, store: SettingsStore, status
       }
       set(f.name, team.name)
       if (f.color.value !== team.color) f.color.value = team.color
+      const level = String(store.players[index] ?? 0)
+      if (f.player.value !== level) f.player.value = level
       f.moles.forEach((input, slot) => {
         set(input, team.moles[slot] ?? '')
         input.closest('label')?.classList.toggle('is-unused', slot >= rules.crittersPerTeam)

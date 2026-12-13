@@ -1,0 +1,138 @@
+// WHAT A PLAN IS WORTH: the match before it, against the copy after it.
+//
+// Health taken from enemies counts for; the CPU's own counts against, half
+// as much again. A mole finished off (blown up, drowned, or left at nothing
+// to go at the next pause) is worth a bonus on top, and losing one of its own
+// costs more. Winning or losing the match outweighs everything. Fire and
+// poison still burning near moles count for what they will do, at a
+// discount, since moles can walk out of them.
+//
+// Then two small things that matter when nothing can be hit: the earth over
+// each mole (`cover`), since a buried enemy has to be dug out before it can
+// be shot, and a buried friend is safe; and, least, where its own mole is
+// left standing (`standing`).
+//
+// This is where the CPU's taste lives. Making it smarter is mostly making
+// this see more: where its mole is left standing, which enemy to finish
+// first, what the next player could do back.
+
+import {
+  CRITTER_R,
+  FLAME_REACH,
+  PHASE_OVER,
+  PROJ_CLOUD,
+  PROJ_FLAME,
+  WEAPONS,
+  WEAPON_MOLOTOV,
+  WEAPON_POISON,
+  WATER_Y,
+  WINNER_DRAW,
+  WORLD_W,
+  type State,
+} from '../sim/index.js'
+
+const SELF = 1.5
+const KILL = 40
+const OWN_KILL = 70
+const MATCH = 10_000
+const LATER = 0.5
+/** Points per pixel of earth taken off an enemy's head, or put back on, and the same for its own. */
+export const COVER = 0.08
+/** Cover is counted no higher than this above a mole: past it, more earth makes no difference. */
+export const COVER_REACH = 240
+
+export interface Before {
+  hp: number[]
+  alive: boolean[]
+  hazard: number
+  cover: number
+}
+
+export function measure(state: State, team: number): Before {
+  return {
+    hp: state.critters.map((c) => c.hp),
+    alive: state.critters.map((c) => c.alive && c.hp > 0),
+    hazard: hazard(state, team),
+    cover: cover(state, team),
+  }
+}
+
+export function judge(before: Before, after: State, team: number, mole: number): number {
+  let score = 0
+  for (const c of after.critters) {
+    const was = before.alive[c.id]!
+    if (!was) continue
+    const gone = !c.alive || c.hp <= 0
+    const lost = before.hp[c.id]! - (gone ? 0 : c.hp)
+    if (c.team === team) score -= SELF * lost + (gone ? OWN_KILL : 0)
+    else score += lost + (gone ? KILL : 0)
+  }
+  if (after.phase === PHASE_OVER) score += after.winner === team ? MATCH : after.winner === WINNER_DRAW ? -MATCH / 2 : -MATCH
+  return score + LATER * (hazard(after, team) - before.hazard) + COVER * (cover(after, team) - before.cover) + standing(after, team, mole)
+}
+
+/**
+ * Earth over the moles' heads, straight up: on enemies it counts against
+ * `team`, on its own for it. So blasting a shaft down to a buried enemy is
+ * worth something even when no blast reaches it yet.
+ */
+function cover(state: State, team: number): number {
+  const terrain = state.terrain
+  let worth = 0
+  for (const c of state.critters) {
+    if (!c.alive || c.hp <= 0) continue
+    const x = Math.round(c.x)
+    if (x < 0 || x >= WORLD_W) continue
+    let earth = 0
+    const top = Math.max(0, Math.round(c.y - CRITTER_R - COVER_REACH))
+    for (let y = Math.round(c.y - CRITTER_R) - 1; y >= top; y -= 1) earth += terrain[y * WORLD_W + x]!
+    worth += c.team === team ? earth : -earth
+  }
+  return worth
+}
+
+/**
+ * A few points for where the mole is left: within reach of an enemy, so the
+ * next turn has a shot, and away from the water's edge. Small on purpose: it
+ * only settles plans that are otherwise alike, such as two ways to pass.
+ */
+function standing(state: State, team: number, id: number): number {
+  const mole = state.critters[id]
+  if (!mole || !mole.alive || mole.hp <= 0) return 0
+  let nearest = Infinity
+  for (const c of state.critters) {
+    if (c.alive && c.hp > 0 && c.team !== team) nearest = Math.min(nearest, Math.hypot(c.x - mole.x, c.y - mole.y))
+  }
+  let worth = nearest === Infinity ? 0 : 8 * (1 - Math.min(1, Math.max(0, (nearest - 150) / 900)))
+  if (mole.y > WATER_Y - 40) worth -= 6
+  return worth
+}
+
+/** What the fire and poison lying about will still do, for `team` (positive) or against it. */
+function hazard(state: State, team: number): number {
+  const rules = state.rules
+  const cloudBite = (WEAPONS[WEAPON_POISON]!.damage * rules.damage[WEAPON_POISON]!) / 100
+  const flameBite = (WEAPONS[WEAPON_MOLOTOV]!.damage * rules.damage[WEAPON_MOLOTOV]!) / 100
+  let worth = 0
+  for (const p of state.projectiles) {
+    let reach: number
+    let bite: number
+    if (p.kind === PROJ_CLOUD) {
+      reach = rules.poisonRadius + CRITTER_R
+      bite = cloudBite * Math.max(0, p.fuse)
+    } else if (p.kind === PROJ_FLAME && p.dug > 0) {
+      reach = FLAME_REACH + CRITTER_R + 4
+      bite = flameBite * Math.max(0, p.fuse)
+    } else {
+      continue
+    }
+    for (const c of state.critters) {
+      if (!c.alive || c.hp <= 0) continue
+      if (Math.hypot(c.x - p.x, c.y - p.y) > reach) continue
+      let hurt = c.shield > 0 ? (bite * rules.shieldPercent) / 100 : bite
+      hurt = Math.min(hurt, c.hp)
+      worth += c.team === team ? -SELF * hurt : hurt
+    }
+  }
+  return worth
+}

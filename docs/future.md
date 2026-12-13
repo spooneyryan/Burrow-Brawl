@@ -18,6 +18,62 @@ needs no bump.
    (`studio.sprites` in `AGENTS.md`) to start from. Online, the pictures
    would have to travel in the payload with the teams (`src/setup.ts`).
 
+## Modes and rules
+
+9. **Hold the Hill.** A glowing patch is marked on the land. At the end of
+   each turn a team alone in it scores a point; the first to 5 wins. The
+   patch stays put even when the ground under it is blown away.
+10. **Sudden death.** After a set number of turns the sea rises a step every
+    turn, so a match cannot drag on.
+11. **Truffle hunt.** Truffles are buried in the land. Blast or dig one free
+    and walk a mole onto it to claim it; the team with the most wins. Makes
+    the digger worth having, and a match can be won without killing anyone.
+12. **Guard the Queen.** Each team has one Queen mole, with a crown on its
+    hard hat and extra health. Lose her and the team loses.
+13. **Forts.** Each team starts on its own tower with water between them.
+    Nobody can walk across, so it is all aiming. Mostly a new kind of land
+    and one rule.
+15. **Supply drops.** Crates parachute in between turns holding ammo, a
+    health pack or a rare weapon. A rule, so it works in every mode.
+16. **Rule presets.** One-click setups in Settings: "Quick match", "Low
+    gravity", "Gale", "Shotguns only", "One mole each".
+17. **Kin.** Each team has its N playing moles and N more kin: moles of its
+    colour scattered over the land that never take a turn. Turns cycle
+    through the playing moles only. A team wins by killing every one of the
+    other team's kin, or every one of its playing moles. Playing moles get
+    a very high health (400 or so), so the kin are the easier target and
+    the match is about protecting your own.
+
+## Weapons
+
+There is room for six more weapons in the input's weapon field (15 in all)
+before it has to be widened again. Keys 1 to 9 are taken: a tenth weapon
+needs 0, Shift with a number, or the wheel. Weapons that need a spot picked
+on the map (I and M) need that point carried in the input, a wider input
+and a `RULES_VERSION` bump; after the first, the rest come cheap.
+
+- **G. Dirt clod.** A blast that adds earth instead of removing it: bury a
+  mole, wall off a tunnel, bridge a gap. The only weapon that builds land.
+- **H. Shovel.** A close swing for little damage and a big knock; deadly
+  beside a cliff edge or the water.
+- **I. Tunnel hop.** The mole dives into the ground and comes up at a spot
+  picked within range.
+- **J. Mole trap.** Set down, it arms after a moment and snaps shut when an
+  enemy walks over it. Reuses the lasting hazards fire and poison brought.
+- **K. Sticky bomb.** Sticks to whatever it hits, a mole included, and goes
+  off three seconds later.
+- **L. Frost bomb.** Moles caught in it skip their next turn, and the ground
+  there stays slippery for three turns.
+- **M. Rockfall.** Rocks rain down on a column picked on the map.
+- **N. Drill beam.** An instant straight line that bores a thin tunnel and
+  hits the first mole in its path. No arc, and no wind.
+- **O. Rubber ball.** Bounces with barely any loss of speed and bursts on
+  the fifth bounce, or when fire is pressed.
+- **P. Grub pack.** Heals a mole 25 and ends the turn.
+- **Q. Gravity well.** For one turn, pulls moles and shots toward itself.
+- **R. Grappling claw.** The mole swings on a line. The best way to get
+  about, and the most physics work here.
+
 ## Built
 
 Moved out of the list above when they were done.
@@ -86,3 +142,15 @@ Moved out of the list above when they were done.
   takes 20 health from every mole in it at the end of each turn, and drifts
   with the wind. Weapons 8 and 9 widened the input's weapon field to four
   bits. `RULES_VERSION` 4 covers all of this round.
+- **14. CPU team** (2026-12-13). Settings, Teams: each team is played by a
+  person or the CPU (easy, normal, hard, formidable), taking turns in Play
+  here. It rehearses shots in a copy of the match and plays the best:
+  shotgun at what it can see, a sweep of every throw of every thrown weapon
+  (a quick guess shortlists, rehearsals decide), the roller set off when it
+  reaches someone, the digger followed turns ahead, walks and jumps to
+  shoot from elsewhere, its shield when hurt. It scores damage and kills
+  given and taken, the match, fire and poison left burning, the earth over
+  buried moles, and where it is left standing. Formidable fires exactly
+  what it rehearsed; lower levels think less and their aim wanders. Thinks
+  in a worker. Not yet: free-for-all, online, retreating after a shot,
+  looking at what the next player could do back.

@@ -18,8 +18,10 @@
     // depend on dev dependencies it does not use.
     "types": []
   },
-  // Only the simulation, and the match setup that builds a match from what
-  // the host sent: all the tests import, and both must build with no DOM, no
-  // Vite and nothing from the renderer or the shell.
-  "include": ["src/sim", "src/setup.ts"]
+  // Only the simulation, the CPU player that rehearses in it, and the match
+  // setup that builds a match from what the host sent: all the tests import,
+  // and all must build with no DOM, no Vite and nothing from the renderer or
+  // the shell. (The CPU's worker, src/cpu-worker.ts, is the browser's and
+  // stays out.)
+  "include": ["src/sim", "src/cpu", "src/setup.ts"]
 }

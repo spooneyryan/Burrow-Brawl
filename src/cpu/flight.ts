@@ -1,0 +1,262 @@
+// THE QUICK GUESS: where a throw would come down, without playing it out.
+//
+// A rehearsal in a copy of the match is exact but costs a millisecond or two;
+// there are tens of thousands of ways to throw. So the search first sweeps the
+// throws with this: the same flight as the simulation's (gravity, the wind on
+// a rocket, the bounce of a grenade, the fuse), over the land as it stands,
+// touching nothing. It is a filter. Whatever it shortlists is then rehearsed
+// for real, and only the rehearsal is believed.
+
+import {
+  CRITTER_R,
+  GRAVITY,
+  GRENADE_SLIDE,
+  LAUNCH_MAX_SPEED,
+  LAUNCH_MIN_SPEED,
+  MAX_FALL_SPEED,
+  PROJECTILE_R,
+  WATER_Y,
+  WEAPONS,
+  WEAPON_CLUSTER,
+  WEAPON_GRENADE,
+  WEAPON_MOLOTOV,
+  WEAPON_POISON,
+  WEAPON_ROCKET,
+  WIND_ACCEL,
+  WORLD_H,
+  WORLD_W,
+  type State,
+} from '../sim/index.js'
+import { circleRing, ringHits, surfaceNormal } from '../sim/terrain.js'
+import { COVER, COVER_REACH } from './judge.js'
+
+const RING = circleRing(PROJECTILE_R)
+const MAX_TICKS = 600
+
+/**
+ * The land in cells of CELL pixels, each marked if earth is in it or in a
+ * cell beside it: so a throw anywhere in an unmarked cell is a cell's width
+ * from any earth, more than its radius. Most of every flight is in open air,
+ * and there it moves a whole tick at a time. Kept per land array: a crater
+ * makes a new one.
+ */
+const CELL = 8
+const COLS = Math.ceil(WORLD_W / CELL)
+const ROWS = Math.ceil(WORLD_H / CELL)
+const grids = new WeakMap<Uint8Array, Uint8Array>()
+
+function gridOf(terrain: Uint8Array): Uint8Array {
+  let grid = grids.get(terrain)
+  if (grid) return grid
+  const solid = new Uint8Array(COLS * ROWS)
+  for (let y = 0; y < WORLD_H; y += 1) {
+    const row = ((y / CELL) | 0) * COLS
+    const base = y * WORLD_W
+    for (let x = 0; x < WORLD_W; x += 1) if (terrain[base + x]) solid[row + ((x / CELL) | 0)] = 1
+  }
+  grid = new Uint8Array(COLS * ROWS)
+  for (let r = 0; r < ROWS; r += 1) {
+    for (let c = 0; c < COLS; c += 1) {
+      if (!solid[r * COLS + c]) continue
+      for (let dr = -1; dr <= 1; dr += 1) {
+        for (let dc = -1; dc <= 1; dc += 1) {
+          const rr = r + dr
+          const cc = c + dc
+          if (rr >= 0 && rr < ROWS && cc >= 0 && cc < COLS) grid[rr * COLS + cc] = 1
+        }
+      }
+    }
+  }
+  grids.set(terrain, grid)
+  return grid
+}
+
+/** No earth near anything in the box. Beyond the world there is none. */
+function clearBox(grid: Uint8Array, x0: number, y0: number, x1: number, y1: number): boolean {
+  const c0 = Math.max(0, Math.floor(x0 / CELL))
+  const c1 = Math.min(COLS - 1, Math.floor(x1 / CELL))
+  const r0 = Math.max(0, Math.floor(y0 / CELL))
+  const r1 = Math.min(ROWS - 1, Math.floor(y1 / CELL))
+  for (let r = r0; r <= r1; r += 1) for (let c = c0; c <= c1; c += 1) if (grid[r * COLS + c]) return false
+  return true
+}
+
+export interface Landing {
+  x: number
+  y: number
+  /** It came down in the sea or left the world: harmless. */
+  lost: boolean
+}
+
+const landing: Landing = { x: 0, y: 0, lost: false }
+
+/**
+ * Where a throw from (x, y) bursts. The answer is reused between calls: copy
+ * what you keep.
+ */
+export function guessFlight(
+  state: State,
+  fromX: number,
+  fromY: number,
+  weaponId: number,
+  facing: number,
+  aim: number,
+  power: number,
+): Landing {
+  const rules = state.rules
+  const radians = (aim * Math.PI) / 180
+  const ax = facing * Math.cos(radians)
+  const ay = -Math.sin(radians)
+  const top = (LAUNCH_MAX_SPEED * rules.launchPower) / 100
+  const speed = LAUNCH_MIN_SPEED + (top - LAUNCH_MIN_SPEED) * power
+  let x = fromX + ax * (CRITTER_R + 6)
+  let y = fromY + ay * (CRITTER_R + 6)
+  if (ringHits(state.terrain, Math.round(x), Math.round(y), RING)) {
+    x = fromX
+    y = fromY
+  }
+  let vx = ax * speed
+  let vy = ay * speed
+  const gravity = (GRAVITY * rules.gravity) / 100
+  const contact = weaponId === WEAPON_ROCKET || weaponId === WEAPON_MOLOTOV || weaponId === WEAPON_POISON
+  const windy = weaponId === WEAPON_ROCKET
+  const bounce = weaponId === WEAPON_CLUSTER ? WEAPONS[WEAPON_CLUSTER]!.bounce : WEAPONS[WEAPON_GRENADE]!.bounce
+  let fuse = weaponId === WEAPON_GRENADE ? rules.grenadeFuse : weaponId === WEAPON_CLUSTER ? rules.clusterFuse : 0
+  const reach = CRITTER_R + PROJECTILE_R
+  const grid = gridOf(state.terrain)
+  landing.lost = false
+  for (let age = 1; age <= MAX_TICKS; age += 1) {
+    vy += gravity
+    if (vy > MAX_FALL_SPEED) vy = MAX_FALL_SPEED
+    if (windy) vx += state.wind * WIND_ACCEL
+    // Clear of the land and of every mole for the whole tick: one move, not a pixel at a time.
+    const x0 = Math.min(x, x + vx)
+    const x1 = Math.max(x, x + vx)
+    const y0 = Math.min(y, y + vy)
+    const y1 = Math.max(y, y + vy)
+    if (clearBox(grid, x0, y0, x1, y1) && (!contact || age <= 4 || !moleNear(state, x0 - reach, y0 - reach, x1 + reach, y1 + reach))) {
+      x += vx
+      y += vy
+      if (y > WATER_Y || x < -300 || x > WORLD_W + 300) break
+      if (!contact && --fuse <= 0) {
+        landing.x = x
+        landing.y = y
+        return landing
+      }
+      continue
+    }
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(vx), Math.abs(vy))))
+    const sx = vx / steps
+    const sy = vy / steps
+    for (let i = 0; i < steps; i += 1) {
+      const nx = x + sx
+      const ny = y + sy
+      if (contact && age > 4) {
+        for (const c of state.critters) {
+          if (!c.alive) continue
+          const dx = c.x - nx
+          const dy = c.y - ny
+          if (dx * dx + dy * dy <= reach * reach) {
+            landing.x = nx
+            landing.y = ny
+            return landing
+          }
+        }
+      }
+      const rx = Math.round(nx)
+      const ry = Math.round(ny)
+      if (!clearBox(grid, rx, ry, rx, ry) && ringHits(state.terrain, rx, ry, RING)) {
+        if (contact) {
+          landing.x = nx
+          landing.y = ny
+          return landing
+        }
+        const normal = surfaceNormal(state.terrain, rx, ry, PROJECTILE_R + 3)
+        const into = vx * normal.x + vy * normal.y
+        if (into < 0) {
+          const tx = vx - into * normal.x
+          const ty = vy - into * normal.y
+          vx = tx * GRENADE_SLIDE - into * bounce * normal.x
+          vy = ty * GRENADE_SLIDE - into * bounce * normal.y
+        } else {
+          vx *= 0.5
+          vy *= 0.5
+        }
+        if (vx * vx + vy * vy < 0.25) {
+          // At rest, on land that (here) never changes: it bursts where it lies.
+          landing.x = x
+          landing.y = y
+          return landing
+        }
+        break
+      }
+      x = nx
+      y = ny
+    }
+    if (y > WATER_Y || x < -300 || x > WORLD_W + 300) break
+    if (!contact) {
+      fuse -= 1
+      if (fuse <= 0) {
+        landing.x = x
+        landing.y = y
+        return landing
+      }
+    }
+  }
+  landing.x = x
+  landing.y = y
+  landing.lost = true
+  return landing
+}
+
+function moleNear(state: State, x0: number, y0: number, x1: number, y1: number): boolean {
+  for (const c of state.critters) if (c.alive && c.x >= x0 && c.x <= x1 && c.y >= y0 && c.y <= y1) return true
+  return false
+}
+
+/**
+ * Roughly what a burst at (x, y) is worth to `team`: health taken from
+ * enemies, less its own, counted twice. Knocks and falls are left to the
+ * rehearsal; this only has to rank throws well enough to shortlist them.
+ */
+export function guessWorth(state: State, team: number, weaponId: number, x: number, y: number): number {
+  const rules = state.rules
+  const weapon = WEAPONS[weaponId]!
+  let blast = weapon.blast
+  let damage = (weapon.damage * rules.damage[weaponId]!) / 100
+  let extra = 0
+  if (weaponId === WEAPON_MOLOTOV) {
+    // Flames spread a little and burn a few turns.
+    blast = 28
+    damage = damage * Math.max(1, rules.fireTurns) * 2
+  } else if (weaponId === WEAPON_POISON) {
+    blast = rules.poisonRadius / 1.5
+    damage = (damage * Math.max(1, rules.poisonTurns)) / 2
+  } else if (weaponId === WEAPON_CLUSTER) {
+    extra = rules.bomblets * 6
+  }
+  const reach = blast * 1.5 + CRITTER_R
+  const crater = (weapon.blast * rules.blast[weaponId]!) / 100
+  let worth = 0
+  for (const c of state.critters) {
+    if (!c.alive || c.hp <= 0) continue
+    // The earth the crater would take off this mole's head (src/cpu/judge.ts, `cover`).
+    if (crater > 0 && Math.abs(c.x - x) < crater && y < c.y) {
+      const half = Math.sqrt(crater * crater - (c.x - x) * (c.x - x))
+      const top = Math.max(0, Math.round(Math.max(y - half, c.y - CRITTER_R - COVER_REACH)))
+      const bottom = Math.min(Math.round(c.y - CRITTER_R) - 1, Math.round(y + half))
+      const column = Math.round(c.x)
+      let earth = 0
+      for (let row = top; row <= bottom; row += 1) earth += state.terrain[row * WORLD_W + column]!
+      worth += (c.team === team ? -COVER : COVER) * earth
+    }
+    const d = Math.hypot(c.x - x, c.y - y)
+    if (d >= reach + (extra > 0 ? 40 : 0)) continue
+    let hurt = d < reach ? damage * (1 - d / reach) : 0
+    if (extra > 0) hurt += extra * Math.max(0, 1 - d / (reach + 40))
+    if (c.shield > 0) hurt = (hurt * rules.shieldPercent) / 100
+    hurt = Math.min(hurt, c.hp + 20)
+    worth += c.team === team ? -2 * hurt : hurt
+  }
+  return worth
+}

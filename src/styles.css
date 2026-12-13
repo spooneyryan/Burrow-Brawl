@@ -475,6 +475,7 @@ body.game {
 .game .lobby-row:focus-visible,
 .game .demos-link:focus-visible,
 .game .field input:focus-visible,
+.game .field select:focus-visible,
 .game .check input:focus-visible,
 .game .seg-options input:focus-visible + .seg-pill {
   outline: 3px solid var(--focus);
@@ -500,7 +501,8 @@ body.game {
   font-size: 0.9rem;
 }
 
-.game .field input {
+.game .field input,
+.game .field select {
   width: 100%;
   padding: 0.55rem 0.7rem;
   border: 1px solid var(--soil-600);
@@ -1283,9 +1285,15 @@ body.game {
   margin-bottom: 8px;
 }
 
-.game .settings-panel .field input {
+.game .settings-panel .field input,
+.game .settings-panel .field select {
   padding: 0.38rem 0.55rem;
   font-size: 0.92rem;
+}
+
+/* Who plays the team: a whole row of the card's head. */
+.game .field-player {
+  grid-column: 1 / -1;
 }
 
 .game .field-color input[type="color"] {

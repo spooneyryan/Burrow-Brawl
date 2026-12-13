@@ -8,6 +8,8 @@
 //              fixed timestep (createLoop). Taking turns, the same keys go to
 //              both seats and the simulation obeys only the team whose turn it
 //              is; in a free-for-all the keyboard is split, one half a seat.
+//              A team the CPU plays (Settings, Teams) takes its own turns: the
+//              pilot (src/cpu/pilot.ts) feeds its seat, and nobody the other.
 //   online   — GameBase's lockstep session owns the clock (src/net/session.ts).
 //              The loop only pumps it, and the local accumulator steps nothing.
 //
@@ -24,6 +26,7 @@
 import { createLoop } from '@ccllc/arcade/core'
 import { mintSeed } from '@ccllc/coop/determinism'
 import { createControls, keyLabel, weaponAction, type WeaponSelection } from './controls.js'
+import { CPU_PERSON, createPilot } from './cpu/index.js'
 import { createSession } from './net/session.js'
 import type { ViewInfo } from './render/api.js'
 import { createRenderer } from './render/renderer.js'
@@ -39,12 +42,17 @@ import { createScreen } from './ui/screen.js'
 import { createSettings } from './ui/settings.js'
 import { createSettingsStore } from './ui/store.js'
 import { createWeaponBar } from './ui/weaponBar.js'
+import { createBrowserThinker } from './ui/cpuThinker.js'
 
 type Mode = 'menu' | 'hotseat' | 'online'
 
-/** Every team shares this screen. Built when a match starts: the names are the players'. */
-function hotseatView(): ViewInfo {
-  return { localSeat: null, online: false, teamNames: teamThemes().map((team) => team.name) }
+/** Every team shares this screen. Built when a match starts: the names are the players', and the CPU's say so. */
+function hotseatView(players: readonly number[] = []): ViewInfo {
+  return {
+    localSeat: null,
+    online: false,
+    teamNames: teamThemes().map((team, index) => ((players[index] ?? CPU_PERSON) !== CPU_PERSON ? `${team.name} (CPU)` : team.name)),
+  }
 }
 
 /** This screen plays `seat`: its teams say so. */
@@ -117,6 +125,8 @@ function startGame(doc: Document): void {
   let view: ViewInfo = hotseatView()
   /** What the hot-seat match on screen was built from, for Play again. */
   let hotSetup: MatchSetup | null = null
+  /** Who plays each team in the hot-seat match on screen, fixed when it starts. */
+  let hotPlayers: readonly number[] = []
   /** This screen's view for each seat online, rebuilt when a match is. */
   let onlineViews: ViewInfo[] = [onlineView(0), onlineView(1)]
   let hotPaused = false
@@ -131,6 +141,9 @@ function startGame(doc: Document): void {
   let interrupted: 'peer' | 'self' | null = null
 
   const focusArena = (): void => arena.focus({ preventScroll: true })
+
+  // The CPU, for the teams it plays here. Free-for-all and online: nobody's.
+  const pilot = createPilot(() => hotPlayers, createBrowserThinker())
 
   // -- the pieces ------------------------------------------------------------
 
@@ -386,10 +399,12 @@ function startGame(doc: Document): void {
     // somebody joined it.
     session.leave()
     hotSetup = setup
+    hotPlayers = setup.rules.mode === MODE_FREE ? [] : [...store.players]
+    pilot.reset()
     const sim = buildMatch(mintSeed(), setup)
     wearTeams(setup.teams)
     renderer.reset()
-    const hotView = hotseatView()
+    const hotView = hotseatView(hotPlayers)
     enterMatch('hotseat', sim, hotView)
     // Building a match reports its first turn.
     const opening = drainEvents(sim)
@@ -406,11 +421,20 @@ function startGame(doc: Document): void {
     if (isFinished(sim)) return
     hotStepping = true
     const inputs = controls.sample()
-    // Taking turns, one keyboard plays both teams: the same input in both
-    // seats, of which the simulation obeys only the active team's. Split, a
-    // half each.
-    const left = inputs[0] ?? 0
-    step(sim, [left, controls.layout === 'split' ? (inputs[1] ?? 0) : left])
+    const cpu = pilot.drive(sim)
+    if (cpu) {
+      // The CPU's turn: its keys in its seat and nothing in the other, which
+      // is exactly what it rehearsed against.
+      const seats = [0, 0]
+      seats[cpu.seat] = cpu.input
+      step(sim, seats)
+    } else {
+      // Taking turns, one keyboard plays both teams: the same input in both
+      // seats, of which the simulation obeys only the active team's. Split, a
+      // half each.
+      const left = inputs[0] ?? 0
+      step(sim, [left, controls.layout === 'split' ? (inputs[1] ?? 0) : left])
+    }
     renderer.capture(sim)
     const events = drainEvents(sim)
     if (events.length > 0) renderer.handleEvents(events, sim, view)
@@ -479,6 +503,7 @@ function startGame(doc: Document): void {
   }
 
   function toMenu(): void {
+    pilot.reset()
     if (mode === 'online') session.leave()
     mode = 'menu'
     view = hotseatView()
@@ -496,6 +521,7 @@ function startGame(doc: Document): void {
     // Online, the session steps whatever ticks are due (re-simulation
     // included) and then plays what has settled. Not running, it does nothing.
     session.frame(now)
+    pilot.frame()
 
     if (mode === 'online' && !overShown) {
       // Read from the state, and only once every tick stepped has settled: a

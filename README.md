@@ -49,6 +49,16 @@ first:
   teams.
 - **Teams.** Two, three or four, taking turns in order. Name them, colour
   them and name their moles under **Settings, Teams**.
+- **The CPU.** Under **Settings, Teams**, each team is **Played by** a
+  person or by the CPU: easy, normal, hard or formidable. A CPU team takes
+  its own turns in Play here (taking turns, not free-for-all; online, people
+  play every team), and **Play here** says who you are up against. The CPU
+  stands still a moment to think, then plays: it tries hundreds of shots in
+  a copy of the match, from where its mole stands and from places it could
+  walk or jump to, and plays the one that does the most. Formidable thinks
+  longest and fires exactly what it tried; the lower levels think less and
+  their aim wanders. With nothing to hit it digs toward buried enemies or
+  sends a digger.
 - **Land.** Grown from the seed, or **Painted**: **Paint…** opens a painter
   with a brush, an eraser, lines, rectangles, ellipses and a fill, a mirror
   for fair maps, and undo. Start from a grown hill, a blank sky, flat
@@ -58,7 +68,7 @@ first:
   **Saved…** beside the Land choice picks one for the next match.
 
 **Settings** has four pages. **Controls**: click any key to change it.
-**Teams**: names, colours, moles. **Advanced rules**: nearly every number the
+**Teams**: names, colours, moles, and who plays each. **Advanced rules**: nearly every number the
 game plays by, from the pause between turns, walking speed and jump height
 to each weapon's rounds, damage and crater size. **Display**: a frame rate
 cap of 60, 90 or 120 a second (120 by default; a screen shows no more than
@@ -179,10 +189,11 @@ to read out; the other player types it into **Join**.
 | `src/render/` | everything you see and hear. Reads the simulation, never changes it |
 | `src/net/session.ts` | GameBase's co-op session with rollback: your own keys act at once, the other player's are predicted, and a wrong guess is rewound and replayed invisibly |
 | `src/sim/rules.ts` | every setting, with its range and default; the Advanced rules page is built from it |
+| `src/cpu/` | the CPU player: it rehearses shots in a copy of the match (the simulation being deterministic, a rehearsal is exactly what will happen), scores each, and plays the best. It thinks in a worker (`src/cpu-worker.ts`) |
 | `src/setup.ts` | what one match is built from — rules, teams, land — and what travels to the other player |
 | `src/main.ts`, `src/ui/`, `src/controls.ts` | the page, menus, settings, land painter, lobby and keyboard |
 | `host/` | the relay server, compiled from the GameBase clone |
-| `tests/` | the simulation against itself, and two players over simulated bad links |
+| `tests/` | the simulation against itself, the CPU, and two players over simulated bad links |
 | `demos/` | the GameBase feature demos this project started with, still runnable |
 
 The ground is a bitmap, one byte a pixel, so any explosion can remove any

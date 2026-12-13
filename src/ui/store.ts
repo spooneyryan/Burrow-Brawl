@@ -14,6 +14,8 @@
 //   burrow-brawl.land.settings   land (encodeLand text, ~100 KB), use ('seed' or 'painted'),
 //                                and the saved land it came from: name, source (src/ui/landLibrary.ts)
 //   burrow-brawl.keys.settings   one field per action (src/controls.ts)
+//   burrow-brawl.display.settings  frameCap
+//   burrow-brawl.players.settings  team0…team3: who plays it here, a person or a CPU level
 //
 // The land has its envelope to itself so that saving a rule never rewrites
 // 100 KB, and so a land too big for the quota fails alone.
@@ -27,9 +29,11 @@
 
 import { defineSettings, type SettingsField, type SettingsStore as ArcadeSettings } from '@ccllc/arcade/core'
 import { bindingsFrom, bindingsPatch, defineBindingsSettings, type KeyBindings } from '../controls.js'
+import { CPU_PERSON, PLAYER_NAMES } from '../cpu/index.js'
 import { DEFAULT_TEAMS, normalizeTeams, type MatchSetup, type TeamSetup } from '../setup.js'
 import {
   MAX_CRITTERS_PER_TEAM,
+  MAX_TEAMS,
   MAX_LAND_TEXT,
   MODE_FREE,
   RULE_FIELDS,
@@ -44,6 +48,7 @@ export const RULES_NAMESPACE = 'burrow-brawl.rules'
 export const TEAMS_NAMESPACE = 'burrow-brawl.teams'
 export const LAND_NAMESPACE = 'burrow-brawl.land'
 export const DISPLAY_NAMESPACE = 'burrow-brawl.display'
+export const PLAYERS_NAMESPACE = 'burrow-brawl.players'
 
 /** The most frames a second the game draws. The screen's own refresh rate is the most it can show. */
 export const FRAME_CAPS = [60, 90, 120] as const
@@ -73,6 +78,8 @@ export interface SettingsStore {
   readonly bindings: KeyBindings
   /** The most frames a second to draw. */
   readonly frameCap: FrameCap
+  /** Per team, who plays it at this keyboard: CPU_PERSON or a CPU level (src/cpu/levels.ts). */
+  readonly players: readonly number[]
   /** False when something could not be saved: the settings last only this visit. */
   readonly persistent: boolean
   /** Change some rules; the result is normalized, saved and returned. */
@@ -85,6 +92,8 @@ export interface SettingsStore {
   setUsePainted(use: boolean): void
   setBindings(bindings: KeyBindings): void
   setFrameCap(cap: number): void
+  /** A person or the CPU plays `team`, at this keyboard. */
+  setPlayer(team: number, level: number): void
   /** What the next match is built from. */
   setup(): MatchSetup
   /** Called after every change, with what changed. */
@@ -203,6 +212,20 @@ function defineDisplay(): ArcadeSettings<DisplayValues> {
   })
 }
 
+const PLAYER_VALUES = PLAYER_NAMES.map((_, level) => String(level))
+
+function definePlayers(): ArcadeSettings<Record<string, string>> {
+  const fields: Record<string, SettingsField> = {}
+  for (let team = 0; team < MAX_TEAMS; team += 1) fields[`team${team}`] = { type: 'enum', default: String(CPU_PERSON), values: PLAYER_VALUES }
+  return defineSettings<Record<string, string>>({ namespace: PLAYERS_NAMESPACE, fields })
+}
+
+const playersFrom = (values: Readonly<Record<string, string>>): number[] =>
+  Array.from({ length: MAX_TEAMS }, (_, team) => {
+    const level = Number(values[`team${team}`])
+    return Number.isInteger(level) && level >= 0 && level < PLAYER_NAMES.length ? level : CPU_PERSON
+  })
+
 const asFrameCap = (value: unknown): FrameCap =>
   FRAME_CAPS.find((cap) => String(cap) === String(value)) ?? DEFAULT_FRAME_CAP
 
@@ -229,7 +252,8 @@ export function createSettingsStore(onError: (message: string) => void): Setting
   const savedLand = defineLand()
   const savedKeys = defineBindingsSettings()
   const savedDisplay = defineDisplay()
-  const all = [savedRules, savedTeams, savedLand, savedKeys, savedDisplay]
+  const savedPlayers = definePlayers()
+  const all = [savedRules, savedTeams, savedLand, savedKeys, savedDisplay, savedPlayers]
 
   let rules = normalizeRules(fieldsToRules(withoutRetiredDefaults(savedRules.all())))
   /**
@@ -246,6 +270,7 @@ export function createSettingsStore(onError: (message: string) => void): Setting
     land !== null && savedLand.get('name') ? { name: savedLand.get('name') ?? '', id: savedLand.get('source') || null } : NO_SOURCE
   let bindings = bindingsFrom(savedKeys.all())
   let frameCap = asFrameCap(savedDisplay.get('frameCap'))
+  let players = playersFrom(savedPlayers.all())
 
   const persistent = (): boolean => all.every((s) => s.available)
   let warned = false
@@ -292,6 +317,9 @@ export function createSettingsStore(onError: (message: string) => void): Setting
     },
     get frameCap() {
       return frameCap
+    },
+    get players() {
+      return players
     },
     get persistent() {
       return persistent()
@@ -367,6 +395,14 @@ export function createSettingsStore(onError: (message: string) => void): Setting
       savedDisplay.patch({ frameCap: String(frameCap) })
       check(savedDisplay, 'display settings')
       notify('display')
+    },
+
+    setPlayer(team, level) {
+      if (team < 0 || team >= MAX_TEAMS) return
+      savedPlayers.patch({ [`team${team}`]: String(level) })
+      players = playersFrom(savedPlayers.all())
+      check(savedPlayers, 'players')
+      notify('teams')
     },
 
     setup() {
