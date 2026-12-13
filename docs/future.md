@@ -59,3 +59,30 @@ Moved out of the list above when they were done.
   and Advanced rules: every setting in `src/sim/rules.ts`, from the pause
   between turns and walking speed to each weapon's rounds, damage and crater
   size. `RULES_VERSION` 3.
+- **C. Rolling bomb** (2026-12-12). The Roller, weapon 7: set down at the
+  mole's feet, it rolls the way the mole faces at a steady speed (up steps,
+  back off walls, off edges) until its player presses fire again, or for ten
+  seconds. A press that sets one off does nothing else. Taking turns, the
+  next turn waits for it. Two per team; speed and fuse are settings.
+- **D. The digger drops through as a cluster** (2026-12-12). Breaking out
+  into open air it no longer bursts where it is: it drops, and bursts on
+  what it meets with its own blast and four bomblets (a setting). Reaching
+  a mole or its range, it bursts as a cluster where it is. `RULES_VERSION` 4.
+- **Saved lands** (2026-12-12, asked for with C and D). The painter saves a
+  land by name in the browser (IndexedDB, through GameBase's document
+  library), lists the saved ones to open, rename, copy and delete, and
+  downloads or imports one as a file. "Saved…" in the menu picks one.
+- **The window filled, and a frame rate cap** (2026-12-12). The hill is
+  fitted into any window and the sky, hills and sea carry on to its edges.
+  Settings, Display caps drawing at 60, 90 or 120 frames a second (120 by
+  default), and moles and shots are drawn between ticks so a fast screen
+  sees smooth motion.
+- **The digger digs on** (2026-12-12). Slower (10 px/s, from 15). After
+  breaking out it drops, digs on a second and a half where it lands, then
+  bursts as a cluster; a landing that would hurt a mole sets it off at once.
+- **E. Molotov** (2026-12-12). Weapon 8: breaks into flames that burn on the
+  ground for three turns, each scorching a mole for 6 at most once a turn.
+- **F. Poison bomb** (2026-12-12). Weapon 9: a cloud for three turns that
+  takes 20 health from every mole in it at the end of each turn, and drifts
+  with the wind. Weapons 8 and 9 widened the input's weapon field to four
+  bits. `RULES_VERSION` 4 covers all of this round.

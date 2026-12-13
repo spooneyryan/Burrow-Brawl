@@ -56,8 +56,8 @@ export function describeRule(field: RuleField, stored: number): string {
 }
 
 /** Rules that only one mode reads: dimmed, not disabled, in the other. */
-const TURNS_ONLY = new Set<RuleKey>(['turnSeconds', 'retreatSeconds', 'turnPause', 'hurtEndsTurn', 'shieldTurns', 'diggerPerTurn'])
-const FREE_ONLY = new Set<RuleKey>(['shieldSeconds', 'freeReload', 'windChange'])
+const TURNS_ONLY = new Set<RuleKey>(['turnSeconds', 'retreatSeconds', 'turnPause', 'hurtEndsTurn', 'shieldTurns', 'diggerPerTurn', 'fireTurns', 'poisonTurns'])
+const FREE_ONLY = new Set<RuleKey>(['shieldSeconds', 'freeReload', 'windChange', 'fireSeconds', 'poisonSeconds'])
 
 interface Row {
   update(rules: Rules): void
@@ -285,11 +285,13 @@ export function createRulesPanel(root: HTMLElement, store: SettingsStore, status
   function weaponCell(id: number, name: string, kind: string, column: WeaponRuleColumn): HTMLElement {
     const td = doc.createElement('td')
     const fallback = column.defaults[id] ?? 0
-    // A shield does no damage and digs no crater: nothing to scale.
-    if (kind === 'shield' && column.key !== 'ammo') {
+    // A shield does no damage and digs no crater, and a molotov digs none:
+    // nothing to scale.
+    const blastless = WEAPONS[id]?.blast === 0
+    if ((kind === 'shield' && column.key !== 'ammo') || (blastless && column.key === 'blast')) {
       td.textContent = '—'
       td.className = 'weapon-na'
-      td.title = 'A shield does no damage and leaves no crater.'
+      td.title = kind === 'shield' ? 'A shield does no damage and leaves no crater.' : 'It leaves no crater.'
       return td
     }
     const write = (value: number): void => {

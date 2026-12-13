@@ -20,9 +20,11 @@
 // belongs to the screen, as does the HUD.
 
 import { createDisplay } from '@ccllc/arcade/platform'
+import { createPoseBuffer } from './poses.js'
 import {
   CRITTER_R,
   PROJECTILE_R,
+  PROJ_DIGBOMB,
   PROJ_DIGGER,
   PROJ_ROCKET,
   WEAPON_SHIELD,
@@ -70,6 +72,9 @@ export function createRenderer(options: RendererOptions): Renderer {
   const effects = createEffects({ calm })
   const sounds = createSounds()
   const hud = createGameHud(options.hud, display)
+  const poses = createPoseBuffer()
+  /** The world in view, out to the window's edges (past the world's own, when the window is not 16:9). */
+  const seen = { left: 0, top: 0, right: WORLD_W, bottom: WORLD_H }
 
   // Client coordinates (CSS pixels, as a pointer event has them) to design
   // space: the letterboxed world at zoom 1. Correct at any letterbox size,
@@ -95,8 +100,9 @@ export function createRenderer(options: RendererOptions): Renderer {
   const dugSeen = new Float64Array(DIG_SLOTS).fill(-1)
   const dugGrewAt = new Float64Array(DIG_SLOTS).fill(-Infinity)
 
-  function draw(state: State, view: ViewInfo, nowMs: number): void {
+  function draw(live: State, view: ViewInfo, nowMs: number, alpha = 1): void {
     if (disposed) return
+    const state = poses.blend(live, alpha)
     const dt = Number.isFinite(lastNow) ? Math.min(MAX_DT, Math.max(0, (nowMs - lastNow) / 1000)) : 0
     lastNow = nowMs
 
@@ -109,7 +115,7 @@ export function createRenderer(options: RendererOptions): Renderer {
     for (let i = 0; i < state.projectiles.length; i += 1) {
       const p = state.projectiles[i]!
       if (p.kind === PROJ_ROCKET) effects.trail(i, p.x, p.y)
-      else if (p.kind === PROJ_DIGGER && i < DIG_SLOTS) {
+      else if ((p.kind === PROJ_DIGGER || p.kind === PROJ_DIGBOMB) && i < DIG_SLOTS) {
         if (p.dug !== dugSeen[i]) {
           if (p.dug > dugSeen[i]! && dugSeen[i]! >= 0) dugGrewAt[i] = clock
           dugSeen[i] = p.dug
@@ -124,35 +130,39 @@ export function createRenderer(options: RendererOptions): Renderer {
     for (let i = state.projectiles.length; i < DIG_SLOTS; i += 1) dugSeen[i] = -1
     if (grinding) sounds.grind()
 
-    // Cleared, not filled: the letterbox bars show whatever the shell puts
-    // behind the canvas.
+    // The display fits the world into the window, and what that leaves over
+    // (above and below in a tall window, at the sides in a wide one) is drawn
+    // too: more sky, more sea, more of the world when zoomed in. The window
+    // is filled whatever its shape, and nothing of the world is cut off.
     display.clear()
     ctx.save()
-    // Keep the world inside its letterbox, shaking or not, zoomed or not.
-    ctx.beginPath()
-    ctx.rect(0, 0, WORLD_W, WORLD_H)
-    ctx.clip()
     // The shake is in screen terms, so a blast rattles the view the same at any zoom.
     const shake = effects.shake
     if (shake > 0) ctx.translate((Math.random() * 2 - 1) * shake, (Math.random() * 2 - 1) * shake)
     const viewport = display.viewport
     camera.apply(ctx, viewport.scale * viewport.dpr)
+    const scale = viewport.scale || 1
+    const perDesign = (camera.right - camera.left) / WORLD_W
+    seen.left = camera.left - (viewport.offsetX / scale) * perDesign
+    seen.top = camera.top - (viewport.offsetY / scale) * perDesign
+    seen.right = seen.left + (viewport.cssWidth / scale) * perDesign
+    seen.bottom = seen.top + (viewport.cssHeight / scale) * perDesign
 
-    scene.drawSky(ctx)
+    scene.drawSky(ctx, seen)
     // The ground is a bitmap at world resolution; scaled up, crisp edges read
     // as deliberate where smoothing would read as blur. Only the part in view
     // is drawn, so a close zoom does not pay for the whole field.
-    const sx = Math.max(0, Math.floor(camera.left) - TERRAIN_MARGIN)
-    const sy = Math.max(0, Math.floor(camera.top) - TERRAIN_MARGIN)
-    const sw = Math.min(WORLD_W, Math.ceil(camera.right) + TERRAIN_MARGIN) - sx
-    const sh = Math.min(WORLD_H, Math.ceil(camera.bottom) + TERRAIN_MARGIN) - sy
+    const sx = Math.max(0, Math.floor(seen.left) - TERRAIN_MARGIN)
+    const sy = Math.max(0, Math.floor(seen.top) - TERRAIN_MARGIN)
+    const sw = Math.min(WORLD_W, Math.ceil(seen.right) + TERRAIN_MARGIN) - sx
+    const sh = Math.min(WORLD_H, Math.ceil(seen.bottom) + TERRAIN_MARGIN) - sy
     ctx.imageSmoothingEnabled = false
     if (sw > 0 && sh > 0) ctx.drawImage(terrain.canvas, sx, sy, sw, sh, sx, sy, sw, sh)
     ctx.imageSmoothingEnabled = true
     effects.drawBehind(ctx)
     critters.drawBodies(ctx, state, clock)
     drawProjectiles(ctx, state, clock)
-    scene.drawWater(ctx, clock)
+    scene.drawWater(ctx, clock, seen)
     effects.drawFront(ctx)
     critters.drawOverlays(ctx, state, clock, view.localSeat)
     effects.drawFloaters(ctx)
@@ -189,6 +199,20 @@ export function createRenderer(options: RendererOptions): Renderer {
         case 'dig':
           effects.dig(event.x, event.y)
           sounds.dig()
+          break
+        case 'drop':
+          // A digger breaking through into the open: a spray of earth.
+          effects.dig(event.x, event.y)
+          sounds.bounce()
+          break
+        case 'ignite':
+          // A bottle breaking: a small flash and a whump.
+          effects.explosion(event.x, event.y, 9)
+          sounds.boom(10)
+          break
+        case 'fizzle':
+          // Burnt out, or put out: no sound, a last puff.
+          if (!event.cloud) effects.dig(event.x, event.y)
           break
         case 'shot':
           effects.tracer(event.x0, event.y0, event.x1, event.y1)
@@ -248,7 +272,9 @@ export function createRenderer(options: RendererOptions): Renderer {
   return {
     draw,
     handleEvents,
+    capture: (state) => poses.capture(state),
     reset() {
+      poses.reset()
       effects.clear()
       critters.clear()
       sounds.stop()

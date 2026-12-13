@@ -25,7 +25,7 @@ export interface ViewInfo {
 }
 
 export interface RendererOptions {
-  /** The game canvas. The renderer sizes it (letterboxed to WORLD_W x WORLD_H). */
+  /** The game canvas. The renderer sizes it: the whole world fitted in, and the window filled around it. */
   canvas: HTMLCanvasElement
   /** An element laid exactly over the canvas, for the HUD. */
   hud: HTMLElement
@@ -55,8 +55,13 @@ export interface Renderer {
   /**
    * Draw one frame of `state`. Called every animation frame, whether or not a
    * tick was stepped. `nowMs` is a wall clock (performance.now) for effects.
+   * `alpha` (0 to 1, default 1) is how far the clock is into the next tick:
+   * moles and shots are drawn that far on from the tick before, so a screen
+   * faster than the simulation's 60 ticks still sees smooth motion.
    */
-  draw(state: State, view: ViewInfo, nowMs: number): void
+  draw(state: State, view: ViewInfo, nowMs: number, alpha?: number): void
+  /** After every tick stepped (and every tick a rollback steps again): remember its poses for `alpha`. */
+  capture(state: State): void
   /**
    * Answer what the simulation reported: bursts, sounds, floating numbers,
    * banners. The shell passes only events from ticks that will never be

@@ -9,7 +9,17 @@
 // it along a heading. Colours match the in-world drawings in projectiles.ts
 // and critters.ts.
 
-import { WEAPON_CLUSTER, WEAPON_DIGGER, WEAPON_GRENADE, WEAPON_ROCKET, WEAPON_SHIELD, WEAPON_SHOTGUN } from '../sim/index.js'
+import {
+  WEAPON_CLUSTER,
+  WEAPON_DIGGER,
+  WEAPON_GRENADE,
+  WEAPON_MOLOTOV,
+  WEAPON_POISON,
+  WEAPON_ROCKET,
+  WEAPON_ROLLER,
+  WEAPON_SHIELD,
+  WEAPON_SHOTGUN,
+} from '../sim/index.js'
 
 export const ICON_SIZE = 20
 const OUTLINE = '#1a1512'
@@ -70,6 +80,33 @@ const ICONS: Readonly<Record<number, readonly Part[]>> = {
     part('M10 1.6L17.2 4.2V9.8Q17.2 15.6 10 18.6Q2.8 15.6 2.8 9.8V4.2Z', '#4fa3de'),
     part('M10 4L14.8 5.8V9.8Q14.8 13.8 10 16.2Z', '#8fd0f6', 0),
     line('M5.6 6.4V10', 'rgba(255,255,255,0.85)', 1.4),
+  ],
+  // A plum-coloured ball with a pale band and a lamp, speed lines behind it.
+  [WEAPON_ROLLER]: [
+    line('M1 8.4H5M1.6 11.6H4.6M2.6 14.6H5.4', '#e9e2d6', 1.2),
+    part(circle(12, 11, 6.6), '#7d4a8c'),
+    part('M6.2 13.2Q12 16.4 17.8 13.2L18 14.6Q12 18 6 14.6Z', '#efe3c4', 0),
+    part(circle(12, 6.4, 1.6), '#ff6b4a', 0.7),
+    part(circle(9.6, 9, 1.5), 'rgba(255,255,255,0.4)', 0),
+  ],
+  // A green glass bottle lying on its side, a rag in its neck and the rag alight.
+  [WEAPON_MOLOTOV]: [
+    part('M1.6 8.2Q1.6 6.4 3.6 6.4H10.2L12.6 8.6H15.4V11.4H12.6L10.2 13.6H3.6Q1.6 13.6 1.6 11.8Z', '#3f8a5c'),
+    part('M3.4 8H9.2V9.2H3.4Z', 'rgba(255,255,255,0.45)', 0),
+    part('M15.2 8.4H17.2V11.6H15.2Z', '#e8dcc0', 0.7),
+    part('M17 10Q19.8 6.6 17.6 3.4Q19.6 7.4 18.4 9Q20.2 8.4 19.6 6.2Q21 10.6 17.2 12.2Z', '#ff8a2a', 0.6),
+    part('M17.4 10.4Q18.8 8.6 18 6.8Q19.2 9 18.4 10.8Z', '#ffd84a', 0),
+  ],
+  // A green bomb under a pale green puff.
+  [WEAPON_POISON]: [
+    part(circle(6, 5.4, 3), '#b5e29a', 0.7),
+    part(circle(10.6, 4.4, 3.4), '#c9efb0', 0.7),
+    part(circle(14.8, 6, 2.6), '#b5e29a', 0.7),
+    part('M8.8 8.6H11.2V10.6H8.8Z', '#b9bfc6', 0.8),
+    part(circle(10, 14, 5), '#5fae3a'),
+    part('M7.6 12.6L12.4 15.4M12.4 12.6L7.6 15.4', '#1f3d14', 0),
+    line('M7.6 12.6L12.4 15.4M12.4 12.6L7.6 15.4', '#1f3d14', 1.2),
+    part(circle(8.2, 12, 1.1), 'rgba(255,255,255,0.45)', 0),
   ],
 }
 

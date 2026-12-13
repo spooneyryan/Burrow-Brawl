@@ -39,7 +39,7 @@ export type RuleKey = Exclude<keyof Rules, WeaponRuleKey>
  */
 export type RuleUnit = 'count' | 'seconds' | 'ticks' | 'percent' | 'px' | 'pxps' | 'turns' | 'toggle' | 'choice'
 
-export const RULE_GROUPS = ['Match', 'Turns', 'Moving', 'Weapons', 'Shield and digger', 'Free-for-all'] as const
+export const RULE_GROUPS = ['Match', 'Turns', 'Moving', 'Weapons', 'Shield, digger and roller', 'Fire and poison', 'Free-for-all'] as const
 export type RuleGroup = (typeof RULE_GROUPS)[number]
 
 export interface RuleField {
@@ -91,13 +91,24 @@ export const RULE_FIELDS: readonly RuleField[] = [
   field({ key: 'clusterFuse', label: 'Cluster fuse', group: 'Weapons', unit: 'ticks', min: 30, max: 600, step: 30, default: 150 }),
   field({ key: 'bomblets', label: 'Cluster bomblets', group: 'Weapons', unit: 'count', min: 0, max: 12, step: 1, default: 5 }),
 
-  // -- Shield and digger
-  field({ key: 'shieldTurns', label: 'Shield lasts', group: 'Shield and digger', unit: 'turns', min: 1, max: 10, step: 1, default: 3, help: "Its own team's turns, the one it goes up in included." }),
-  field({ key: 'shieldPercent', label: 'Damage through a shield', group: 'Shield and digger', unit: 'percent', min: 0, max: 100, step: 5, default: 15, help: 'Of blasts and shots. Falls and water are not stopped.' }),
-  field({ key: 'shieldSeconds', label: 'Shield lasts (free-for-all)', group: 'Shield and digger', unit: 'seconds', min: 5, max: 120, step: 5, default: 30 }),
-  field({ key: 'diggerSpeed', label: 'Digger speed', group: 'Shield and digger', unit: 'pxps', min: 3, max: 120, step: 3, default: 15 }),
-  field({ key: 'diggerPerTurn', label: 'Digger distance per turn', group: 'Shield and digger', unit: 'px', min: 10, max: 400, step: 5, default: 45 }),
-  field({ key: 'diggerRange', label: 'Digger range', group: 'Shield and digger', unit: 'px', min: 30, max: 1600, step: 10, default: 240, help: 'It goes off where it is once it has tunnelled this far.' }),
+  // -- Shield, digger and roller
+  field({ key: 'shieldTurns', label: 'Shield lasts', group: 'Shield, digger and roller', unit: 'turns', min: 1, max: 10, step: 1, default: 3, help: "Its own team's turns, the one it goes up in included." }),
+  field({ key: 'shieldPercent', label: 'Damage through a shield', group: 'Shield, digger and roller', unit: 'percent', min: 0, max: 100, step: 5, default: 15, help: 'Of blasts, shots, fire and poison. Falls and water are not stopped.' }),
+  field({ key: 'shieldSeconds', label: 'Shield lasts (free-for-all)', group: 'Shield, digger and roller', unit: 'seconds', min: 5, max: 120, step: 5, default: 30 }),
+  field({ key: 'diggerSpeed', label: 'Digger speed', group: 'Shield, digger and roller', unit: 'pxps', min: 3, max: 120, step: 1, default: 10 }),
+  field({ key: 'diggerPerTurn', label: 'Digger distance per turn', group: 'Shield, digger and roller', unit: 'px', min: 10, max: 400, step: 5, default: 45 }),
+  field({ key: 'diggerRange', label: 'Digger range', group: 'Shield, digger and roller', unit: 'px', min: 30, max: 1600, step: 10, default: 240, help: 'It goes off where it is once it has tunnelled this far.' }),
+  field({ key: 'diggerBomblets', label: 'Digger bomblets', group: 'Shield, digger and roller', unit: 'count', min: 0, max: 12, step: 1, default: 4, help: 'Scattered when it goes off.' }),
+  field({ key: 'diggerAfter', label: 'Digger digs on after breaking out', group: 'Shield, digger and roller', unit: 'ticks', min: 0, max: 600, step: 15, default: 90, help: 'It drops through the open, then digs on where it lands for this long before it goes off. A fall that would hurt a mole sets it off as it lands.' }),
+  field({ key: 'rollerSpeed', label: 'Roller speed', group: 'Shield, digger and roller', unit: 'pxps', min: 10, max: 240, step: 5, default: 60 }),
+  field({ key: 'rollerFuse', label: 'Roller goes off by itself after', group: 'Shield, digger and roller', unit: 'ticks', min: 60, max: 1800, step: 60, default: 600, help: 'Unless fire is pressed again first.' }),
+  // -- Fire and poison
+  field({ key: 'fireTurns', label: 'Fire burns for', group: 'Fire and poison', unit: 'turns', min: 1, max: 10, step: 1, default: 3, help: 'The turn it is thrown in included. Each flame scorches a mole at most once a turn.' }),
+  field({ key: 'fireFlames', label: 'Flames from a molotov', group: 'Fire and poison', unit: 'count', min: 1, max: 16, step: 1, default: 8 }),
+  field({ key: 'poisonTurns', label: 'Poison cloud lasts', group: 'Fire and poison', unit: 'turns', min: 1, max: 10, step: 1, default: 3, help: 'The turn it is thrown in included. Every mole in it loses health at the end of each turn.' }),
+  field({ key: 'poisonRadius', label: 'Poison cloud size', group: 'Fire and poison', unit: 'px', min: 20, max: 300, step: 5, default: 70, help: 'Its radius. It drifts with the wind.' }),
+  field({ key: 'fireSeconds', label: 'Fire burns for (free-for-all)', group: 'Fire and poison', unit: 'seconds', min: 5, max: 120, step: 5, default: 20, help: 'A flame scorches a mole at most once a second.' }),
+  field({ key: 'poisonSeconds', label: 'Poison cloud lasts (free-for-all)', group: 'Fire and poison', unit: 'seconds', min: 10, max: 180, step: 5, default: 30, help: 'Every mole in it loses health every ten seconds.' }),
 
   // -- Free-for-all
   field({ key: 'freeReload', label: 'Reload', group: 'Free-for-all', unit: 'ticks', min: 0, max: 600, step: 15, default: 90 }),

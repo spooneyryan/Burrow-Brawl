@@ -1,4 +1,4 @@
-// THE SETTINGS DIALOG: Controls, Teams and Advanced rules, three tabs of one card.
+// THE SETTINGS DIALOG: Controls, Teams, Advanced rules and Display, four tabs of one card.
 //
 // Opened from the home screen's Settings button, the rules panel's "More
 // rules…", and the pause dialog. Everything it changes goes through the
@@ -13,12 +13,13 @@
 // menu screen, and a key being bound never reaches the match.
 
 import { part, trapTab } from './dom.js'
+import { createDisplayPanel } from './settingsDisplay.js'
 import { createKeysPanel } from './settingsKeys.js'
 import { createRulesPanel } from './settingsRules.js'
 import { createTeamsPanel } from './settingsTeams.js'
 import type { SettingsStore } from './store.js'
 
-export type SettingsTab = 'controls' | 'teams' | 'rules'
+export type SettingsTab = 'controls' | 'teams' | 'rules' | 'display'
 
 export interface SettingsShowOptions {
   /** Which tab to open on. Default: the last one shown. */
@@ -38,7 +39,7 @@ export interface SettingsDialog {
   destroy(): void
 }
 
-const TABS: readonly SettingsTab[] = ['controls', 'teams', 'rules']
+const TABS: readonly SettingsTab[] = ['controls', 'teams', 'rules', 'display']
 
 export function createSettings(root: HTMLElement, store: SettingsStore): SettingsDialog {
   const doc = root.ownerDocument
@@ -67,11 +68,13 @@ export function createSettings(root: HTMLElement, store: SettingsStore): Setting
   const keys = createKeysPanel(panels.controls, store, status)
   const teams = createTeamsPanel(panels.teams, store, (text) => status(text))
   const rules = createRulesPanel(panels.rules, store, (text) => status(text))
+  const display = createDisplayPanel(panels.display, store, (text) => status(text))
 
   const unsubscribe = store.subscribe((what) => {
     if (what === 'keys') keys.refresh()
     if (what === 'teams' || what === 'rules') teams.refresh()
     if (what === 'rules') rules.refresh()
+    if (what === 'display') display.refresh()
   })
 
   function select(tab: SettingsTab, focus = false): void {

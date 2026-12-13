@@ -6,7 +6,7 @@
 // only ever held one key would prove the simulation agrees with itself about
 // standing still, which is not the claim.
 
-import { packInput } from '../dist/sim/index.js'
+import { BIT_SWITCH, packInput } from '../dist/sim/index.js'
 
 const CYCLE = 420
 
@@ -24,13 +24,16 @@ export function scriptedInput(seat, tick) {
     jump: t === 30 && round % 4 === 1,
     flip: t === 35 && round % 5 === 2,
     fire: t >= 100 && t < 100 + charge,
-    // All six, the digger and the shield included, so rewinds meet them too.
-    weapon: t === 90 ? round % 6 : -1,
+    // All nine, the digger, the shield, fire and poison included, so rewinds meet them too.
+    weapon: t === 90 ? round % 9 : -1,
   })
 }
 
 /** Rules that make a short test eventful: few moles, short turns. */
-export const TEST_RULES = { crittersPerTeam: 3, health: 60, turnSeconds: 8 }
+// A roller left alone holds the turn up for its whole fuse, and the turn
+// waits for a digger's stretch: a three-second fuse and a quick digger keep a
+// test match moving.
+export const TEST_RULES = { crittersPerTeam: 3, health: 60, turnSeconds: 8, rollerFuse: 180, diggerSpeed: 30 }
 
 /**
  * What `seat` does on `tick` in free-for-all, where both seats are obeyed at
@@ -40,11 +43,9 @@ export const TEST_RULES = { crittersPerTeam: 3, health: 60, turnSeconds: 8 }
 export function freeInput(seat, tick) {
   const shifted = tick + seat * 137
   const switching = shifted % CYCLE === 200 && Math.floor(shifted / CYCLE) % 2 === 0
-  return scriptedInput(seat, shifted) | (switching ? 1 << SWITCH_BIT : 0)
+  return scriptedInput(seat, shifted) | (switching ? 1 << BIT_SWITCH : 0)
 }
 
-/** BIT_SWITCH in src/sim/input.ts. */
-const SWITCH_BIT = 10
 
 /** TEST_RULES, in free-for-all. */
 export const FREE_RULES = { ...TEST_RULES, mode: 1 }

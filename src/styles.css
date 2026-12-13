@@ -158,6 +158,36 @@ body.game {
 }
 
 /*
+ * Nine weapons in one row need a wide window. Narrower, only the chosen one
+ * keeps its name (the readout above says it too); narrower still, none does.
+ * The two-player bars stand on their sides and keep their names.
+ */
+@media (max-width: 1180px) {
+  .game .arena:not(:has(.weapon-bar-right:not([hidden]))) .weapon:not(.is-selected) .weapon-name {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .game .arena:not(:has(.weapon-bar-right:not([hidden]))) .weapon .weapon-name {
+    display: none;
+  }
+
+  .game .arena:not(:has(.weapon-bar-right:not([hidden]))) .weapon {
+    gap: 3px;
+    padding: 3px 5px 3px 3px;
+  }
+
+  /* Narrower than the row: two rows. The HUD measures the bar and stays above it. */
+  .game .arena:not(:has(.weapon-bar-right:not([hidden]))) .weapon-bar {
+    flex-wrap: wrap;
+    justify-content: center;
+    width: max-content;
+    max-width: calc(100% - 16px);
+  }
+}
+
+/*
  * Free-for-all at one keyboard: a bar per player, each in its own bottom
  * corner, where its player's hands are, and stacked so two fit on any width.
  */
@@ -945,6 +975,31 @@ body.game {
   border: 1px solid var(--soil-600);
   border-radius: 6px;
   background: var(--soil-900);
+}
+
+/* Beside the thumbnail (src/ui/menu.ts): the saved land's name over Repaint and Saved. */
+.game .land-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
+}
+
+.game .land-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.game .land-name {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--cream);
+  font-size: 0.86rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .game .legend-unbound {

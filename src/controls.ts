@@ -172,7 +172,7 @@ const COMMON: CommonKeys = {
   netStats: ['F3', 'Backquote'],
   zoomIn: ['Equal', 'NumpadAdd'],
   zoomOut: ['Minus', 'NumpadSubtract'],
-  // Digit0 stays here, beside the six weapons on 1 to 6.
+  // Digit0 stays here, beside the nine weapons on 1 to 9.
   zoomReset: ['Digit0', 'Numpad0'],
 }
 

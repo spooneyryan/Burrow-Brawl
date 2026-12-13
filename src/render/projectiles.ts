@@ -6,16 +6,31 @@
 // drawn on top of the painted earth with a pale halo, so it reads in its
 // tunnel: tumbling a little while it falls, shivering while it tunnels, and,
 // taking turns, dimmed with a slow ring in its team's colour while it lies
-// waiting for the next turn.
+// waiting for the next turn. Broken out into the open, it tumbles as it drops.
+//
+// The roller turns as it rolls, carries a ring in its team's colour so both
+// players know whose it is, and blinks faster as its fuse runs down.
+//
+// Fire and poison stay about: flames flicker where they lie, and a poison
+// cloud swirls, with the turns it has left on it.
 
 import {
+  MODE_FREE,
   PROJ_BOMBLET,
+  PROJ_CLOUD,
   PROJ_CLUSTER,
+  PROJ_DIGBOMB,
   PROJ_DIGGER,
+  PROJ_FLAME,
   PROJ_GRENADE,
+  PROJ_MOLOTOV,
+  PROJ_POISON,
   PROJ_ROCKET,
+  PROJ_ROLLER,
   TPS,
   WEAPON_DIGGER,
+  WEAPON_MOLOTOV,
+  WEAPON_POISON,
   type Projectile,
   type State,
 } from '../sim/index.js'
@@ -28,19 +43,31 @@ const TAU = Math.PI * 2
 const OUTLINE = '#1a1512'
 const FUSE_FONT = `700 13px ${FONT_STACK}`
 /** Fuse readouts, so a countdown never builds a string per frame. */
-const FUSE_TEXT: readonly string[] = Array.from({ length: 10 }, (_, n) => String(n))
+const FUSE_TEXT: readonly string[] = Array.from({ length: 31 }, (_, n) => String(n))
 
 /** The digger, drawn this many world pixels long. */
 const DIGGER_SIZE = 18
 /** Seconds between the rings a waiting digger sends out. */
 const DIGGER_PULSE = 1.4
+/**
+ * The roller's physical circle is 3 px; it is drawn twice that, so it is
+ * lifted to sit on the ground rather than sink into it.
+ */
+const PROJECTILE_LIFT = -3
 
 export function drawProjectiles(ctx: CanvasRenderingContext2D, state: State, clock: number): void {
   const list = state.projectiles
   if (list.length === 0) return
+  // Clouds first, behind everything else in flight.
+  for (const p of list) if (p.kind === PROJ_CLOUD) drawCloud(ctx, p, state.rules.poisonRadius, clock)
   for (const p of list) {
     if (p.kind === PROJ_ROCKET) drawRocket(ctx, p)
+    else if (p.kind === PROJ_FLAME) drawFlame(ctx, p, clock)
+    else if (p.kind === PROJ_MOLOTOV) drawWeaponIcon(ctx, WEAPON_MOLOTOV, p.x, p.y, 14, p.age * 0.3)
+    else if (p.kind === PROJ_POISON) drawWeaponIcon(ctx, WEAPON_POISON, p.x, p.y, 14, Math.sin(p.age * 0.2) * 0.4)
     else if (p.kind === PROJ_DIGGER) drawDigger(ctx, p, diggerResting(state, p), clock)
+    else if (p.kind === PROJ_DIGBOMB) drawDigger(ctx, p, false, clock)
+    else if (p.kind === PROJ_ROLLER) drawRoller(ctx, p, clock)
     else if (p.kind === PROJ_GRENADE) drawGrenade(ctx, p, '#4a7a3a', false)
     else if (p.kind === PROJ_CLUSTER) drawGrenade(ctx, p, '#c2452f', true)
     else if (p.kind === PROJ_BOMBLET) drawBomblet(ctx, p)
@@ -53,10 +80,68 @@ export function drawProjectiles(ctx: CanvasRenderingContext2D, state: State, clo
   ctx.lineWidth = 3.5
   ctx.strokeStyle = TEXT_OUTLINE
   for (const p of list) {
-    if (p.kind !== PROJ_GRENADE && p.kind !== PROJ_CLUSTER) continue
-    const seconds = Math.max(0, Math.min(9, Math.ceil(p.fuse / TPS)))
-    outlinedText(ctx, FUSE_TEXT[seconds]!, p.x, p.y - 11, seconds <= 1 ? '#ff6b5b' : '#ffffff')
+    if (p.kind !== PROJ_GRENADE && p.kind !== PROJ_CLUSTER && p.kind !== PROJ_ROLLER) continue
+    const seconds = Math.max(0, Math.min(FUSE_TEXT.length - 1, Math.ceil(p.fuse / TPS)))
+    outlinedText(ctx, FUSE_TEXT[seconds]!, p.x, p.y - (p.kind === PROJ_ROLLER ? 13 : 11), seconds <= 1 ? '#ff6b5b' : '#ffffff')
   }
+  // A cloud's turns left (its seconds in free-for-all), on its top edge.
+  const free = state.rules.mode === MODE_FREE
+  for (const p of list) {
+    if (p.kind !== PROJ_CLOUD) continue
+    const left = free ? Math.ceil(p.fuse / TPS) : p.fuse
+    const text = free ? `${left}s` : left === 1 ? 'last turn' : `${left} turns`
+    outlinedText(ctx, text, p.x, p.y - state.rules.poisonRadius * 0.55, '#d8f7b8')
+  }
+}
+
+/** A flame: three tongues of fire that flicker, with a glow on the ground. */
+function drawFlame(ctx: CanvasRenderingContext2D, p: Projectile, clock: number): void {
+  // Each flame its own rhythm, from where it is; the same every frame.
+  const seed = p.x * 0.37 + p.y * 0.11
+  const flicker = (k: number): number => 0.75 + 0.25 * Math.sin(clock * (9 + k) + seed * (k + 1))
+  const base = p.y + 2
+  ctx.beginPath()
+  ctx.ellipse(p.x, base, 7, 2.6, 0, 0, TAU)
+  ctx.fillStyle = 'rgba(255, 150, 60, 0.28)'
+  ctx.fill()
+  const tongue = (dx: number, h: number, w: number, colour: string): void => {
+    ctx.beginPath()
+    ctx.moveTo(p.x + dx - w, base)
+    ctx.quadraticCurveTo(p.x + dx - w, base - h * 0.55, p.x + dx + Math.sin(clock * 7 + seed) * 1.2, base - h)
+    ctx.quadraticCurveTo(p.x + dx + w, base - h * 0.55, p.x + dx + w, base)
+    ctx.closePath()
+    ctx.fillStyle = colour
+    ctx.fill()
+  }
+  tongue(-2.4, 7 * flicker(0), 2.4, '#e0401e')
+  tongue(2.2, 8 * flicker(1), 2.4, '#e0401e')
+  tongue(0, 11 * flicker(2), 3.2, '#ff8a2a')
+  tongue(0, 6.5 * flicker(3), 1.8, '#ffd84a')
+}
+
+/** A poison cloud: soft green puffs turning slowly about its centre. */
+function drawCloud(ctx: CanvasRenderingContext2D, p: Projectile, radius: number, clock: number): void {
+  const PUFFS = 7
+  for (let i = 0; i < PUFFS; i += 1) {
+    const a = (i / PUFFS) * TAU + clock * 0.25 + p.team
+    const d = radius * (0.42 + 0.08 * Math.sin(clock * 0.9 + i))
+    const r = radius * (0.5 + 0.06 * Math.sin(clock * 1.3 + i * 2))
+    const x = p.x + Math.cos(a) * d
+    const y = p.y + Math.sin(a) * d * 0.7
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r)
+    g.addColorStop(0, 'rgba(150, 215, 90, 0.34)')
+    g.addColorStop(1, 'rgba(120, 190, 70, 0)')
+    ctx.fillStyle = g
+    ctx.fillRect(x - r, y - r, r * 2, r * 2)
+  }
+  // Where it reaches, so a player can judge it.
+  ctx.beginPath()
+  ctx.arc(p.x, p.y, radius, 0, TAU)
+  ctx.setLineDash([5, 6])
+  ctx.lineWidth = 1.2
+  ctx.strokeStyle = 'rgba(190, 240, 140, 0.5)'
+  ctx.stroke()
+  ctx.setLineDash([])
 }
 
 function drawRocket(ctx: CanvasRenderingContext2D, p: Projectile): void {
@@ -154,7 +239,10 @@ function drawDigger(ctx: CanvasRenderingContext2D, p: Projectile, resting: boole
   let angle = heading
   let x = p.x
   let y = p.y
-  if (p.dug <= 0) {
+  if (p.kind === PROJ_DIGBOMB && p.dug <= 0) {
+    // Dropping through: it tumbles faster, about the way it is falling.
+    angle = Math.atan2(p.vy, p.vx) + Math.sin(p.age * 0.5) * 0.9
+  } else if (p.dug <= 0) {
     // In the air: a lazy tumble about its heading.
     angle += Math.sin(p.age * 0.22) * 0.55
   } else if (!resting) {
@@ -191,4 +279,44 @@ function drawDigger(ctx: CanvasRenderingContext2D, p: Projectile, resting: boole
     drawWeaponIcon(ctx, WEAPON_DIGGER, x, y, DIGGER_SIZE, angle)
   }
   ctx.globalAlpha = 1
+}
+
+/** Roller drawn this many world pixels across. */
+const ROLLER_R = 6
+
+/** The roller: a ball that turns with the distance rolled, its lamp blinking faster as the fuse runs down. */
+function drawRoller(ctx: CanvasRenderingContext2D, p: Projectile, clock: number): void {
+  const y = p.y + PROJECTILE_LIFT
+  // Whose it is: a thin ring in the team's colour.
+  ctx.beginPath()
+  ctx.arc(p.x, y, ROLLER_R + 2.4, 0, TAU)
+  ctx.lineWidth = 1.6
+  ctx.strokeStyle = teamTheme(p.team).color
+  ctx.stroke()
+  ctx.save()
+  ctx.translate(p.x, y)
+  ctx.rotate(p.x / ROLLER_R)
+  ctx.beginPath()
+  ctx.arc(0, 0, ROLLER_R, 0, TAU)
+  ctx.fillStyle = '#7d4a8c'
+  ctx.fill()
+  ctx.lineWidth = 1
+  ctx.strokeStyle = OUTLINE
+  ctx.stroke()
+  // The band shows it turning.
+  ctx.fillStyle = '#efe3c4'
+  ctx.fillRect(-ROLLER_R + 0.6, -1, ROLLER_R * 2 - 1.2, 2)
+  ctx.restore()
+  // The lamp, on top whatever the ball is doing: twice a second, then faster.
+  const seconds = p.fuse / TPS
+  const rate = seconds > 3 ? 2 : seconds > 1 ? 5 : 10
+  const lit = Math.floor(clock * rate * 2) % 2 === 0
+  ctx.beginPath()
+  ctx.arc(p.x, y - ROLLER_R - 0.6, 1.8, 0, TAU)
+  ctx.fillStyle = lit ? '#ff6b4a' : '#5a2a22'
+  ctx.fill()
+  ctx.beginPath()
+  ctx.arc(p.x - 2, y - 2.2, 1.6, 0, TAU)
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.35)'
+  ctx.fill()
 }

@@ -55,6 +55,7 @@ export function createWeaponBar(root: HTMLElement, options: WeaponBarOptions = {
     const key = doc.createElement('kbd')
     key.textContent = keyLabel(weapon.id)
     const name = doc.createElement('span')
+    name.className = 'weapon-name'
     name.textContent = weapon.name
     const ammo = doc.createElement('span')
     ammo.className = 'weapon-ammo'

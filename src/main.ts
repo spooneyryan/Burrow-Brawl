@@ -34,6 +34,7 @@ import { part } from './ui/dom.js'
 import { createMenu } from './ui/menu.js'
 import { createNetReadout } from './ui/netReadout.js'
 import { createOverlays } from './ui/overlays.js'
+import { createFrameCap } from './ui/frameCap.js'
 import { createScreen } from './ui/screen.js'
 import { createSettings } from './ui/settings.js'
 import { createSettingsStore } from './ui/store.js'
@@ -119,6 +120,8 @@ function startGame(doc: Document): void {
   /** This screen's view for each seat online, rebuilt when a match is. */
   let onlineViews: ViewInfo[] = [onlineView(0), onlineView(1)]
   let hotPaused = false
+  /** The hot-seat loop's last fixed step stepped the match: its alpha means something. */
+  let hotStepping = false
   let overShown = false
   let desyncShown = false
   // Whose socket went, while a match is held open: the other player's, or
@@ -397,15 +400,18 @@ function startGame(doc: Document): void {
 
   /** One hot-seat tick. Events go straight to the renderer: nothing here rewinds. */
   function tickHotseat(): void {
+    hotStepping = false
     if (mode !== 'hotseat' || hotPaused || overShown) return
     const sim = shown
     if (isFinished(sim)) return
+    hotStepping = true
     const inputs = controls.sample()
     // Taking turns, one keyboard plays both teams: the same input in both
     // seats, of which the simulation obeys only the active team's. Split, a
     // half each.
     const left = inputs[0] ?? 0
     step(sim, [left, controls.layout === 'split' ? (inputs[1] ?? 0) : left])
+    renderer.capture(sim)
     const events = drainEvents(sim)
     if (events.length > 0) renderer.handleEvents(events, sim, view)
     if (isFinished(sim)) showGameOver()
@@ -486,7 +492,7 @@ function startGame(doc: Document): void {
   // -- the frame ---------------------------------------------------------------
 
   /** Every animation frame, stepped or not. */
-  function frame(now: number): void {
+  function frame(now: number, loopAlpha: number): void {
     // Online, the session steps whatever ticks are due (re-simulation
     // included) and then plays what has settled. Not running, it does nothing.
     session.frame(now)
@@ -498,7 +504,10 @@ function startGame(doc: Document): void {
       if (sim && isFinished(sim) && session.settled >= sim.tick - 1) showGameOver()
     }
 
-    renderer.draw(shown, view, now)
+    // Between ticks, how far on to draw the moles and shots. Paused or over,
+    // the newest pose as it is.
+    const alpha = mode === 'online' ? session.alpha : mode === 'hotseat' && hotStepping ? loopAlpha : 1
+    renderer.draw(shown, view, now, alpha)
     screen.frame(now)
     const playing = mode !== 'menu' && !overShown ? shown : null
     weaponBar.update(playing, keysFor(0))
@@ -509,10 +518,13 @@ function startGame(doc: Document): void {
   // The loop's own accumulator steps only the hot-seat match. Online,
   // `tickHotseat` returns at once, so it banks nothing: the session's clock is
   // the only one running (GameBase docs/INTEGRATION.md, section 4).
+  const frames = createFrameCap(win, () => store.frameCap)
   const loop = createLoop({
     fixedStep: 1 / TPS,
     update: tickHotseat,
-    render: (_dt, _alpha, context) => frame(context.timestamp),
+    render: (_dt, alpha, context) => frame(context.timestamp, alpha),
+    requestFrame: frames.request,
+    cancelFrame: frames.cancel,
   })
 
   // In development only: `coop.lagMs = 150` from the console plays against a

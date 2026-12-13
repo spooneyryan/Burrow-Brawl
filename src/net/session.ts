@@ -93,6 +93,8 @@ export interface OnlineSession {
   readonly running: boolean
   /** The last tick that will never be simulated again. */
   readonly settled: number
+  /** How far the session's clock is into the next tick, 0 to 1, for drawing between ticks. */
+  readonly alpha: number
   readonly paused: boolean
   host(options: HostOptions): void
   list(): void
@@ -171,6 +173,9 @@ export function createSession(options: SessionOptions): OnlineSession {
       step: (inputs) => {
         const state = live()
         step(state, inputs)
+        // Its poses, for drawing between ticks; a rollback re-runs this hook,
+        // so the corrected ones replace the guessed.
+        renderer.capture(state)
         // Filed under the tick just stepped. A re-simulated tick files again,
         // after `restore` has thrown the first filing away.
         const events = drainEvents(state)
@@ -246,6 +251,9 @@ export function createSession(options: SessionOptions): OnlineSession {
     },
     get running() {
       return coop.running
+    },
+    get alpha() {
+      return coop.alpha
     },
     get settled() {
       return coop.settled

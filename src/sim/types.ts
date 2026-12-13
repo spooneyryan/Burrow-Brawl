@@ -79,6 +79,26 @@ export interface Rules {
   diggerPerTurn: number
   /** How far a digger tunnels in all before it goes off where it is. */
   diggerRange: number
+  /** Bomblets a digger scatters when it goes off. */
+  diggerBomblets: number
+  /** Ticks a digger digs on after breaking out and landing, before it goes off. */
+  diggerAfter: number
+  /** Taking turns: turns a molotov's flames burn, the one it is thrown in included. */
+  fireTurns: number
+  /** Free-for-all: seconds a molotov's flames burn. */
+  fireSeconds: number
+  /** Flames a molotov breaks into. */
+  fireFlames: number
+  /** Taking turns: turns a poison cloud lasts, the one it is thrown in included. */
+  poisonTurns: number
+  /** Free-for-all: seconds a poison cloud lasts. */
+  poisonSeconds: number
+  /** A poison cloud's radius, pixels. */
+  poisonRadius: number
+  /** How fast a roller rolls, pixels per second. */
+  rollerSpeed: number
+  /** Ticks before a roller nobody sets off goes off by itself. */
+  rollerFuse: number
   /** Free-for-all: ticks after a weapon's last shot before it fires again. */
   freeReload: number
   /** Free-for-all: ticks between changes of wind. */
@@ -119,7 +139,7 @@ export interface Critter {
 }
 
 export interface Projectile {
-  /** PROJ_ROCKET, PROJ_GRENADE, PROJ_CLUSTER, PROJ_BOMBLET or PROJ_DIGGER. */
+  /** One of the PROJ_ kinds in constants.ts. */
   kind: number
   x: number
   y: number
@@ -132,7 +152,8 @@ export interface Projectile {
   /** The team that fired it. */
   team: number
   /**
-   * A digger's heading, a unit vector (y down); 0, 0 for every other kind.
+   * A digger's heading, a unit vector (y down); a roller's way, dx 1 or -1
+   * and dy 0; 0, 0 for every other kind.
    * While a digger is still falling to the ground, the way it will dig.
    */
   dx: number
@@ -143,6 +164,9 @@ export interface Projectile {
    * A digger, taking turns: pixels it may still tunnel this turn. Topped up
    * as each turn begins; at 0 it lies still and the world can settle round it.
    * Unused (0) in free-for-all, where a digger never stops.
+   *
+   * A bomblet: the weapon whose settings size its burst (the cluster's, or
+   * the digger's).
    */
   budget: number
 }
@@ -175,6 +199,12 @@ export type GameEvent =
   | { type: 'shield'; critter: number; on: boolean }
   /** A digger met the earth and began to tunnel. */
   | { type: 'dig'; x: number; y: number }
+  /** A digger broke out into open air and is dropping through, to burst as a cluster. */
+  | { type: 'drop'; x: number; y: number }
+  /** A molotov broke and caught fire. */
+  | { type: 'ignite'; x: number; y: number }
+  /** A flame or a poison cloud went out (burnt out, drowned, or its time was up). */
+  | { type: 'fizzle'; x: number; y: number; cloud: boolean }
   | { type: 'over'; winner: number }
 
 export interface State extends RandomState {

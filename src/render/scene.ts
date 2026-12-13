@@ -14,12 +14,23 @@ import { WATER_Y, WORLD_H, WORLD_W } from '../sim/index.js'
 export interface Scene {
   /** Move the clouds on. `dt` in seconds, `wind` straight from the state. */
   advance(dt: number, wind: number): void
-  drawSky(ctx: CanvasRenderingContext2D): void
-  drawWater(ctx: CanvasRenderingContext2D, seconds: number): void
+  /** `seen` is the world rectangle in view, which may reach past the world's edges. */
+  drawSky(ctx: CanvasRenderingContext2D, seen: Seen): void
+  drawWater(ctx: CanvasRenderingContext2D, seconds: number, seen: Seen): void
 }
 
 /** The sky is drawn this far past the world's edges, so a screen shake never shows a seam. */
 const BLEED = 24
+/** How far past the world's sides the hills go: a 32:9 window shows 800 more each side, and a zoom shows no more. */
+const HILLS_REACH = 2400
+
+/** The world rectangle in view. */
+export interface Seen {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
 
 const CLOUD_COUNT = 7
 /** A cloud is these five puffs, as [dx, dy, radius] in cloud units. */
@@ -112,9 +123,11 @@ export function createScene(ctx: CanvasRenderingContext2D): Scene {
       }
     },
 
-    drawSky(ctx) {
+    drawSky(ctx, seen) {
       ctx.fillStyle = sky
-      ctx.fillRect(-BLEED, -BLEED, WORLD_W + BLEED * 2, WORLD_H + BLEED * 2)
+      const left = Math.min(-BLEED, seen.left - BLEED)
+      const top = Math.min(-BLEED, seen.top - BLEED)
+      ctx.fillRect(left, top, Math.max(WORLD_W + BLEED, seen.right + BLEED) - left, Math.max(WORLD_H + BLEED, seen.bottom + BLEED) - top)
       ctx.fillStyle = sun
       ctx.fillRect(SUN_X - 170, SUN_Y - 170, 340, 340)
       for (let i = 0; i < CLOUD_COUNT; i += 1) drawCloud(cloudX[i]!, cloudY[i]!, cloudS[i]!)
@@ -124,20 +137,25 @@ export function createScene(ctx: CanvasRenderingContext2D): Scene {
       ctx.fill(nearHills)
     },
 
-    drawWater(ctx, t) {
+    drawWater(ctx, t, seen) {
+      // From the left edge in view to the right, and down to the bottom: the
+      // sea goes on past the world's edges.
+      const x0 = Math.floor(Math.min(-BLEED, seen.left - BLEED) / 16) * 16
+      const x1 = Math.max(WORLD_W + BLEED, seen.right + BLEED)
+      const floor = Math.max(WORLD_H + BLEED, seen.bottom + BLEED)
       // A darker swell behind, half a beat out of step, gives the surface depth.
       ctx.fillStyle = 'rgba(40, 104, 150, 0.55)'
       ctx.beginPath()
-      ctx.moveTo(-BLEED, WORLD_H + BLEED)
-      for (let x = -BLEED; x <= WORLD_W + BLEED; x += 16) ctx.lineTo(x, surface(x + 37, t + 1.7) - 3)
-      ctx.lineTo(WORLD_W + BLEED, WORLD_H + BLEED)
+      ctx.moveTo(x0, floor)
+      for (let x = x0; x <= x1 + 16; x += 16) ctx.lineTo(x, surface(x + 37, t + 1.7) - 3)
+      ctx.lineTo(x1 + 16, floor)
       ctx.closePath()
       ctx.fill()
 
       ctx.beginPath()
-      ctx.moveTo(-BLEED, WORLD_H + BLEED)
-      for (let x = -BLEED; x <= WORLD_W + BLEED; x += 16) ctx.lineTo(x, surface(x, t))
-      ctx.lineTo(WORLD_W + BLEED, WORLD_H + BLEED)
+      ctx.moveTo(x0, floor)
+      for (let x = x0; x <= x1 + 16; x += 16) ctx.lineTo(x, surface(x, t))
+      ctx.lineTo(x1 + 16, floor)
       ctx.closePath()
       ctx.fillStyle = water
       ctx.fill()
@@ -153,13 +171,13 @@ export function createScene(ctx: CanvasRenderingContext2D): Scene {
 /** A hill silhouette from `baseY` down to the waterline, as a sum of slow sines. */
 function hillPath(baseY: number, waves: readonly (readonly [number, number, number])[]): Path2D {
   const path = new Path2D()
-  path.moveTo(-BLEED, WATER_Y)
-  for (let x = -BLEED; x <= WORLD_W + BLEED; x += 8) {
+  path.moveTo(-HILLS_REACH, WATER_Y)
+  for (let x = -HILLS_REACH; x <= WORLD_W + HILLS_REACH; x += 8) {
     let y = baseY
     for (const [frequency, phase, amplitude] of waves) y += Math.sin(x * frequency + phase) * amplitude
     path.lineTo(x, y)
   }
-  path.lineTo(WORLD_W + BLEED, WATER_Y)
+  path.lineTo(WORLD_W + HILLS_REACH, WATER_Y)
   path.closePath()
   return path
 }

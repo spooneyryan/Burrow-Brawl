@@ -19,7 +19,18 @@
 // Presentation only, like the rest of this folder: it reads the state and the
 // wall clock and writes nothing back. Nothing here allocates per frame.
 
-import { MODE_FREE, PHASE_FREE, PROJ_DIGGER, WORLD_H, WORLD_W, seatOf, type Projectile, type State } from '../sim/index.js'
+import {
+  MODE_FREE,
+  PHASE_FREE,
+  PROJ_CLOUD,
+  PROJ_DIGGER,
+  PROJ_FLAME,
+  WORLD_H,
+  WORLD_W,
+  seatOf,
+  type Projectile,
+  type State,
+} from '../sim/index.js'
 import type { CameraControl, ViewInfo } from './api.js'
 
 export const MIN_ZOOM = 1
@@ -144,6 +155,8 @@ export function createCamera(toDesign: (clientX: number, clientY: number, out: D
     const list = state.projectiles
     for (let i = list.length - 1; i >= 0; i -= 1) {
       const p = list[i]!
+      // Fire on the ground and poison clouds stay for turns: not worth following.
+      if (p.kind === PROJ_CLOUD || (p.kind === PROJ_FLAME && p.dug > 0)) continue
       if (p.kind !== PROJ_DIGGER || p.dug <= 0) return i
       if (diggerResting(state, p)) continue
       if (!skipDigging) return i

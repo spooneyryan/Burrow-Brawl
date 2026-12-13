@@ -51,14 +51,23 @@ first:
   them and name their moles under **Settings, Teams**.
 - **Land.** Grown from the seed, or **Painted**: **Paint…** opens a painter
   with a brush, an eraser, lines, rectangles, ellipses and a fill, a mirror
-  for fair maps, and undo. Start from a grown hill, a blank sky or flat
-  ground.
+  for fair maps, and undo. Start from a grown hill, a blank sky, flat
+  ground or a saved land. **Save** keeps a land by name in this browser
+  (up to 40), and the painter's list opens, renames, copies and deletes
+  them; **Download** and **Import** move one between browsers as a file.
+  **Saved…** beside the Land choice picks one for the next match.
 
-**Settings** has three pages. **Controls**: click any key to change it.
+**Settings** has four pages. **Controls**: click any key to change it.
 **Teams**: names, colours, moles. **Advanced rules**: nearly every number the
 game plays by, from the pause between turns, walking speed and jump height
-to each weapon's rounds, damage and crater size. Settings are kept in the
-browser. The keys below are the defaults.
+to each weapon's rounds, damage and crater size. **Display**: a frame rate
+cap of 60, 90 or 120 a second (120 by default; a screen shows no more than
+its own refresh rate). Moles and shots move smoothly between the game's 60
+steps a second at any rate. Settings are kept in the browser. The keys below
+are the defaults.
+
+The battlefield fills the window whatever its shape: the whole hill fits in,
+and the sky, the far hills and the sea carry on past its edges.
 
 | Key | Does |
 |---|---|
@@ -67,7 +76,7 @@ browser. The keys below are the defaults.
 | Space | hold to wind up a throw, release to let go; press to fire the shotgun |
 | Enter | jump forward |
 | Backspace | backflip, high and backwards |
-| 1–6, Q E | choose a weapon (before you use it this turn) |
+| 1–9, Q E | choose a weapon (before you use it this turn) |
 | Tab | free-for-all: control your next mole |
 | M | mute |
 | Esc | pause |
@@ -80,7 +89,7 @@ Free-for-all on one keyboard:
 | fire (hold to wind up) | Space | Enter |
 | jump, backflip | F, R | Right Shift, / |
 | next mole | Tab | . |
-| weapon | 1–6, Q E | Numpad 1–6, , |
+| weapon | 1–9, Q E | Numpad 1–9, , |
 
 For everyone, in any mode:
 
@@ -110,8 +119,11 @@ off with a small bang of its own. (All of these are settings.)
 | Grenade | unlimited | bounces, bursts after three seconds |
 | Cluster | 3 a match | a grenade that scatters five bomblets |
 | Shotgun | unlimited | two instant shots per turn (per reload in free-for-all), straight along the aim |
-| Digger | 2 a match | tunnels slowly along the aim, a stretch each turn, and bursts when it breaks out into open air, reaches a mole or runs out of range. In free-for-all it never stops |
+| Digger | 2 a match | tunnels slowly (ten pixels a second) along the aim, a stretch each turn. When it breaks out into open air (a cave, a crater, the sky) it drops through, digs on for a second and a half where it lands, and bursts like a cluster bomb, scattering four bomblets. A drop long enough to hurt a mole sets it off as it lands; so does a mole, or reaching the end of its range. In free-for-all it never stops |
 | Shield | 1 a match | cuts blast and shot damage to 15% for three of your team's turns (30 s in free-for-all). Falls and water still count. Raising it does not use your turn |
+| Roller | 2 a match | set down at your feet, it rolls the way you face at a steady speed: up small steps, back off walls, over edges. **Press fire again to set it off**, or it goes off by itself after ten seconds. The countdown and its blinking lamp show how long is left; the water puts it out. Taking turns, the next turn waits for it |
+| Molotov | 2 a match | breaks on whatever it touches into eight flames that settle on the ground and burn for three turns, the one it is thrown in included. Each flame scorches a mole that touches it for 6, at most once a turn, and the mole hops out. Water puts flames out |
+| Poison | 2 a match | a small burst, and a green cloud that lasts three turns, the one it is thrown in included, and drifts with the wind. At the end of every turn each mole in it loses 20 health. The cloud shows the turns it has left |
 
 Rounds, damage and crater size are per weapon under **Settings, Advanced
 rules**.

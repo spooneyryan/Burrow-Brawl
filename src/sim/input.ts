@@ -19,11 +19,11 @@ export const BIT_DOWN = 3
 export const BIT_JUMP = 4
 export const BIT_FLIP = 5
 export const BIT_FIRE = 6
-/** Bits 7 to 9 carry a weapon choice: 0 is "no change", n is weapon n - 1. */
+/** Bits 7 to 10 carry a weapon choice: 0 is "no change", n is weapon n - 1 (room for fifteen). */
 const WEAPON_SHIFT = 7
-const WEAPON_MASK = 7
+const WEAPON_MASK = 15
 /** Free-for-all: control the team's next mole. */
-export const BIT_SWITCH = 10
+export const BIT_SWITCH = 11
 
 export interface Controls {
   left: boolean

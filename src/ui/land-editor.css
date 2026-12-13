@@ -92,8 +92,362 @@
 }
 
 .land-editor .le-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 18px;
   /* Clear of the fullscreen corner button, which sits under this overlay. */
   padding-right: 40px;
+}
+
+.land-editor .le-head-text {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+/* -- the document bar: name, Save, the shelf, files ----------------------------- */
+
+.land-editor .le-docbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.land-editor .le-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.land-editor .le-name-caption {
+  color: var(--sand);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.land-editor .le-name-input {
+  width: 12.5rem;
+  min-width: 0;
+  padding: 0.3rem 0.55rem;
+  border: 1px solid var(--soil-600);
+  border-radius: 9px;
+  background: var(--soil-900);
+  color: var(--cream);
+  font-size: 0.9rem;
+  font-weight: 700;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.land-editor .le-name-input:hover {
+  border-color: var(--soil-500);
+}
+
+.land-editor .le-doc-state {
+  min-width: 6.6em;
+  margin-right: 4px;
+  color: var(--warn);
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.land-editor .le-doc-state.is-saved {
+  color: var(--faint);
+}
+
+/* "Save as…": under the document bar, over the picture. */
+.land-editor .le-ask {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  gap: 8px;
+  width: min(340px, calc(100% - 36px));
+  padding: 12px 14px;
+  border: 1px solid var(--soil-500);
+  border-radius: 14px;
+  background: var(--soil-800);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+}
+
+.land-editor .le-ask-label {
+  display: grid;
+  gap: 5px;
+  color: var(--sand);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.land-editor .le-ask .le-name-input {
+  width: 100%;
+}
+
+.land-editor .le-ask-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.84rem;
+}
+
+.land-editor .le-ask-error:empty {
+  display: none;
+}
+
+.land-editor .le-ask .le-pair {
+  justify-content: flex-end;
+}
+
+.land-editor .le-ask .le-pair .btn {
+  flex: none;
+}
+
+.land-editor .le-ask .btn-primary {
+  border-color: var(--team-0-dark, #b8975f);
+  background: var(--team-0, var(--sand));
+  color: #2b1206;
+}
+
+/* -- the shelf of saved lands: a sheet over the tools and the picture ------------ */
+
+.land-editor .le-shelf {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--soil-500);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+}
+
+.land-editor .le-shelf > * {
+  flex: none;
+}
+
+.land-editor .le-shelf > .le-shelf-list {
+  flex: 1 1 auto;
+}
+
+.land-editor .le-shelf-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.land-editor .le-shelf-titles {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.land-editor .le-shelf-title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 850;
+}
+
+.land-editor .le-shelf-count {
+  color: var(--faint);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.land-editor .le-shelf-note.is-warn {
+  color: var(--warn);
+}
+
+.land-editor .le-shelf-undo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid rgba(233, 200, 145, 0.4);
+  border-radius: 10px;
+  background: rgba(233, 200, 145, 0.08);
+  font-size: 0.88rem;
+}
+
+.land-editor .le-shelf-list {
+  display: grid;
+  flex: 1 1 auto;
+  align-content: start;
+  gap: 6px;
+  min-height: 0;
+  margin: 0;
+  padding: 2px 4px 2px 2px;
+  overflow: auto;
+  list-style: none;
+}
+
+.land-editor .le-shelf-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px;
+  border: 1px solid rgba(125, 93, 64, 0.55);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.14);
+}
+
+.land-editor .le-shelf-row.is-open {
+  border-color: var(--sand);
+}
+
+.land-editor .le-thumb {
+  display: block;
+  width: 96px;
+  height: 54px;
+  border: 1px solid var(--soil-600);
+  border-radius: 6px;
+  background: var(--soil-900);
+}
+
+.land-editor .le-shelf-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.land-editor .le-shelf-name {
+  overflow: hidden;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.land-editor .le-shelf-rename-input {
+  width: 100%;
+}
+
+.land-editor .le-shelf-meta {
+  color: var(--faint);
+  font-size: 0.78rem;
+}
+
+.land-editor .le-shelf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px;
+}
+
+.land-editor .le-shelf-actions .btn {
+  padding: 0.26rem 0.6rem;
+}
+
+.land-editor .le-shelf-empty {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* -- the menu's picker (src/ui/landPicker.ts) ----------------------------------- */
+
+.land-picker {
+  place-items: center;
+}
+
+.land-picker .lp-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(520px, 100%);
+  max-height: 100%;
+  min-height: 0;
+  padding: 16px 18px 12px;
+  border: 1px solid var(--soil-600);
+  border-radius: 20px;
+  background: var(--card);
+  box-shadow: 0 26px 70px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.land-picker .lp-card > * {
+  flex: none;
+}
+
+.land-picker .lp-card > .lp-list {
+  flex: 1 1 auto;
+}
+
+.land-picker .lp-head .le-title {
+  margin-bottom: 0.1rem;
+}
+
+.land-picker .lp-message {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.land-picker .lp-list {
+  display: grid;
+  flex: 1 1 auto;
+  align-content: start;
+  gap: 6px;
+  min-height: 0;
+  margin: 0;
+  padding: 3px;
+  overflow: auto;
+  list-style: none;
+}
+
+.land-picker .lp-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 10px 6px 6px;
+  border: 1px solid var(--soil-600);
+  border-radius: 12px;
+  background: var(--soil-800);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.land-picker .lp-row:hover {
+  border-color: var(--soil-500);
+  background: var(--soil-700);
+}
+
+.land-picker .lp-row.is-current {
+  border-color: var(--sand);
+}
+
+.land-picker .lp-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.land-picker .lp-name {
+  overflow: hidden;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.land-picker .lp-meta {
+  color: var(--faint);
+  font-size: 0.78rem;
+}
+
+.land-picker .lp-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(125, 93, 64, 0.35);
 }
 
 .land-editor .le-eyebrow {
@@ -119,10 +473,15 @@
 }
 
 .land-editor .le-body {
+  position: relative;
   display: grid;
   grid-template-columns: 236px minmax(0, 1fr);
   gap: 14px;
   min-height: 0;
+}
+
+.land-editor .le-card {
+  position: relative;
 }
 
 /* -- the tools -------------------------------------------------------------- */

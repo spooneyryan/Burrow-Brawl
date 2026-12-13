@@ -10,7 +10,7 @@
 // quietly play different games.
 
 /** Bump whenever the simulation's behaviour changes in any way. */
-export const RULES_VERSION = 3
+export const RULES_VERSION = 4
 
 export const TPS = 60
 
@@ -93,6 +93,9 @@ export const WEAPON_CLUSTER = 2
 export const WEAPON_SHOTGUN = 3
 export const WEAPON_DIGGER = 4
 export const WEAPON_SHIELD = 5
+export const WEAPON_ROLLER = 6
+export const WEAPON_MOLOTOV = 7
+export const WEAPON_POISON = 8
 
 export interface WeaponDef {
   readonly id: number
@@ -102,9 +105,11 @@ export interface WeaponDef {
   /**
    * `launch` is charged and thrown; `hitscan` fires the instant it is pressed;
    * `dig` sets a digger off from the muzzle the instant it is pressed;
-   * `shield` raises a shield round the mole, and costs no shot.
+   * `shield` raises a shield round the mole, and costs no shot;
+   * `roll` sets a bomb rolling from the mole's feet, which goes off when fire
+   * is pressed again or its fuse runs out.
    */
-  readonly kind: 'launch' | 'hitscan' | 'dig' | 'shield'
+  readonly kind: 'launch' | 'hitscan' | 'dig' | 'shield' | 'roll'
   /** Rounds per team per match by default, or -1 for no limit. `Rules.ammo` overrides it. */
   readonly ammo: number
   /** Shots one turn allows by default. */
@@ -183,13 +188,13 @@ export const WEAPONS: readonly WeaponDef[] = [
   {
     id: WEAPON_DIGGER,
     name: 'Digger',
-    blurb: 'Tunnels slowly along the aim, bursts when it breaks out',
+    blurb: 'Tunnels along the aim, then drops through as a cluster',
     kind: 'dig',
     ammo: 2,
     shots: 1,
-    blast: 40,
-    damage: 45,
-    knock: 5.6,
+    blast: 32,
+    damage: 32,
+    knock: 5,
     fuse: 0,
     windy: false,
     bounce: 0,
@@ -208,6 +213,50 @@ export const WEAPONS: readonly WeaponDef[] = [
     windy: false,
     bounce: 0,
   },
+  {
+    id: WEAPON_ROLLER,
+    name: 'Roller',
+    blurb: 'Rolls along the ground; press fire again to set it off',
+    kind: 'roll',
+    ammo: 2,
+    shots: 1,
+    blast: 40,
+    damage: 44,
+    knock: 5.8,
+    fuse: 10 * TPS,
+    windy: false,
+    bounce: 0,
+  },
+  {
+    // `damage` is one flame's scorch; there is no blast and no crater.
+    id: WEAPON_MOLOTOV,
+    name: 'Molotov',
+    blurb: 'Breaks into flames that burn for three turns',
+    kind: 'launch',
+    ammo: 2,
+    shots: 1,
+    blast: 0,
+    damage: 6,
+    knock: 0,
+    fuse: 0,
+    windy: false,
+    bounce: 0,
+  },
+  {
+    // `damage` is what the cloud takes a turn; the burst itself is POISON_BURST_*.
+    id: WEAPON_POISON,
+    name: 'Poison',
+    blurb: 'A cloud that takes 20 health a turn from every mole in it, for three turns',
+    kind: 'launch',
+    ammo: 2,
+    shots: 1,
+    blast: 16,
+    damage: 20,
+    knock: 2,
+    fuse: 0,
+    windy: false,
+    bounce: 0,
+  },
 ]
 
 /** The digger: how wide a tunnel it leaves, and how much earth before a breakout counts. */
@@ -215,6 +264,26 @@ export const DIGGER_TUNNEL_R = 7
 export const DIGGER_MIN_DUG = 14
 /** A dropped digger's speed off the muzzle, when it starts in the air. */
 export const DIGGER_TOSS = 1.2
+/** A digger that breaks out is pushed this fast along its heading as it starts to drop. */
+export const DIGGER_DROP_PUSH = 2
+
+/** A flame scorches a mole this close. */
+export const FLAME_REACH = 10
+/** A scorched mole hops this fast: up, and away from the flame. */
+export const FLAME_HOP_VY = -2.4
+export const FLAME_HOP_VX = 1.1
+/** Free-for-all: a flame scorches a mole at most once in this many ticks. */
+export const FLAME_FREE_BITE = TPS
+/** A poison cloud drifts this many pixels a tick for each point of wind. */
+export const CLOUD_DRIFT = 0.006
+/** Free-for-all: a poison cloud takes its toll this often, in ticks. */
+export const POISON_FREE_EVERY = 10 * TPS
+/** The poison bomb's own small burst, before the cloud. */
+export const POISON_BURST_DAMAGE = 8
+
+/** The roller: how tall a step it rolls up, and how far down it follows the ground. */
+export const ROLLER_CLIMB = 4
+export const ROLLER_DROP = 5
 
 /** What a cluster grenade scatters. */
 export const BOMBLET_COUNT = 5
@@ -238,6 +307,26 @@ export const PROJ_CLUSTER = 2
 export const PROJ_BOMBLET = 3
 /** A digger: falls until it meets earth, then tunnels along `dx, dy`. */
 export const PROJ_DIGGER = 4
+/** A roller: rolls along the ground at `Rules.rollerSpeed`, heading `dx` (1 or -1). */
+export const PROJ_ROLLER = 5
+/**
+ * A digger that has broken out into open air: it drops, and bursts like a
+ * cluster (the digger's own blast and `Rules.diggerBomblets` bomblets) on
+ * whatever it touches.
+ */
+export const PROJ_DIGBOMB = 6
+/** A molotov in flight: breaks on whatever it touches into `Rules.fireFlames` flames. */
+export const PROJ_MOLOTOV = 7
+/**
+ * A flame: falls until it meets earth, then burns there. `fuse` is what it
+ * has left (turns taking turns, ticks in free-for-all), `dug` is 1 while it
+ * rests on the ground, `budget` marks its last scorch.
+ */
+export const PROJ_FLAME = 8
+/** A poison bomb in flight: bursts on whatever it touches and leaves a cloud. */
+export const PROJ_POISON = 9
+/** A poison cloud: drifts with the wind; `fuse` is what it has left, as a flame's. */
+export const PROJ_CLOUD = 10
 export const PROJECTILE_R = 3
 
 // -- phases ------------------------------------------------------------------

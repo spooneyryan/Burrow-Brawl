@@ -22,18 +22,45 @@
 // and Math.sin are fine.
 
 import './land-editor.css'
-import { MAX_LAND_TEXT, WATER_Y, WORLD_H, WORLD_W, encodeLand, generateLand } from '../sim/index.js'
+import { MAX_LAND_TEXT, WATER_Y, WORLD_H, WORLD_W, decodeLand, encodeLand, generateLand } from '../sim/index.js'
 import { createTerrainTexture } from '../render/terrain-painter.js'
 import { trapTab } from './dom.js'
+import {
+  MAX_LAND_NAME,
+  SHELF_LIMIT,
+  UNTITLED_LAND,
+  cleanLandName,
+  createLandSession,
+  landErrorText,
+  landShelf,
+  savedAtText,
+  type LandDocument,
+  type LandEntry,
+} from './landLibrary.js'
+
+/** A saved land, by name and shelf id. */
+export interface SavedLandRef {
+  name: string
+  id: string | null
+}
 
 export interface LandEditorOptions {
   /** The land to start from: the last painted one, or null for a freshly generated hill. */
   initial: Uint8Array | null
-  /** The player pressed "Use this land": the painted bitmap (WORLD_W*WORLD_H bytes, 0/1). */
-  onDone(land: Uint8Array): void
+  /** The saved land `initial` is, if it is one: the painter opens it under its name. */
+  saved?: SavedLandRef | null
+  /**
+   * The player pressed "Use this land": the painted bitmap (WORLD_W*WORLD_H
+   * bytes, 0/1), and the saved land it is exactly, or null when what is used
+   * differs from everything on the shelf.
+   */
+  onDone(land: Uint8Array, saved: SavedLandRef | null): void
   /** The player left without using it. */
   onCancel(): void
 }
+
+/** The biggest file Import reads: a land at the cap, as JSON, with room to spare. */
+const MAX_IMPORT_BYTES = MAX_LAND_TEXT * 2 + 64 * 1024
 
 const W = WORLD_W
 const H = WORLD_H
@@ -323,6 +350,33 @@ export function drawLandThumbnail(canvas: HTMLCanvasElement, land: Uint8Array): 
   ctx.putImageData(image, ox, oy)
 }
 
+/** Thumbnails of saved lands, drawn once each: a shelf redraws often and a land is 1.4 M pixels. */
+const thumbCache = new Map<string, HTMLCanvasElement>()
+const THUMB_W = 128
+const THUMB_H = 72
+
+/** A fresh canvas showing a saved land. */
+export function savedLandThumbnail(doc: Document, entry: LandEntry): HTMLCanvasElement {
+  const key = `${entry.id}|${entry.savedAt}|${entry.document.land.length}`
+  let source = thumbCache.get(key)
+  if (!source) {
+    source = doc.createElement('canvas')
+    source.width = THUMB_W
+    source.height = THUMB_H
+    const bitmap = decodeLand(entry.document.land)
+    if (bitmap) drawLandThumbnail(source, bitmap)
+    if (thumbCache.size > 120) thumbCache.clear()
+    thumbCache.set(key, source)
+  }
+  const canvas = doc.createElement('canvas')
+  canvas.width = THUMB_W
+  canvas.height = THUMB_H
+  canvas.className = 'le-thumb'
+  canvas.setAttribute('aria-hidden', 'true')
+  canvas.getContext('2d')?.drawImage(source, 0, 0)
+  return canvas
+}
+
 // -- the editor ------------------------------------------------------------------
 
 /** A rectangle of the world, end-exclusive. Empty when x0 >= x1. */
@@ -439,7 +493,7 @@ export function openLandEditor(doc: Document, options: LandEditorOptions): { clo
 
   // Header
   const head = el('header', 'le-head')
-  const headText = el('div')
+  const headText = el('div', 'le-head-text')
   headText.append(el('p', 'le-eyebrow', 'Land painter'))
   const title = el('h2', 'le-title', 'Paint your land')
   title.id = `${id}-title`
@@ -452,6 +506,37 @@ export function openLandEditor(doc: Document, options: LandEditorOptions): { clo
   headText.append(title, sub)
   head.append(headText)
   card.append(head)
+
+  // The document bar: this land's name, and the shelf it is saved on.
+  const docBar = el('div', 'le-docbar')
+  docBar.setAttribute('role', 'group')
+  docBar.setAttribute('aria-label', 'This land')
+  const nameLabel = el('label', 'le-name')
+  const nameInput = el('input', 'le-name-input')
+  nameInput.type = 'text'
+  nameInput.maxLength = MAX_LAND_NAME
+  nameInput.spellcheck = false
+  nameInput.autocomplete = 'off'
+  const docState = el('span', 'le-doc-state')
+  docState.id = `${id}-state`
+  nameInput.setAttribute('aria-describedby', docState.id)
+  nameLabel.append(el('span', 'le-name-caption', 'Name'), nameInput)
+  const saveButton = button('btn btn-small', 'Save')
+  saveButton.title = 'Save on the shelf of saved lands (Ctrl+S)'
+  const saveAsButton = button('btn btn-small', 'Save as…')
+  saveAsButton.title = 'Save a copy under a new name'
+  const shelfButton = button('btn btn-small', 'Saved lands…')
+  const downloadButton = button('btn btn-small', 'Download')
+  downloadButton.title = 'Download this land as a file'
+  const importButton = button('btn btn-small', 'Import…')
+  importButton.title = 'Open a land file'
+  const fileInput = el('input')
+  fileInput.type = 'file'
+  fileInput.accept = '.json,application/json'
+  fileInput.hidden = true
+  fileInput.tabIndex = -1
+  docBar.append(nameLabel, docState, saveButton, saveAsButton, shelfButton, downloadButton, importButton, fileInput)
+  head.append(docBar)
 
   const body = el('div', 'le-body')
   card.append(body)
@@ -531,7 +616,8 @@ export function openLandEditor(doc: Document, options: LandEditorOptions): { clo
   const grownButton = button('btn btn-small', 'New grown hill')
   const blankButton = button('btn btn-small', 'Blank')
   const flatButton = button('btn btn-small', 'Flat ground')
-  startList.append(grownButton, blankButton, flatButton)
+  const savedStartButton = button('btn btn-small', 'A saved land…')
+  startList.append(grownButton, blankButton, flatButton, savedStartButton)
   const startNote = el('p', 'le-note', 'Replaces the picture. Undo brings it back.')
   startGroup.append(startList, startNote)
   on(grownButton, 'click', () => replaceLand(generateLand(randomSeed())))
@@ -569,6 +655,54 @@ export function openLandEditor(doc: Document, options: LandEditorOptions): { clo
   stage.append(canvas)
   body.append(stage)
 
+  // The shelf: a sheet over the tools and the picture.
+  const sheet = el('section', 'le-shelf')
+  sheet.hidden = true
+  const sheetTitle = el('h3', 'le-shelf-title', 'Saved lands')
+  sheetTitle.id = `${id}-shelf`
+  sheet.setAttribute('aria-labelledby', sheetTitle.id)
+  const sheetHead = el('div', 'le-shelf-head')
+  const sheetCount = el('span', 'le-shelf-count')
+  const sheetTitles = el('div', 'le-shelf-titles')
+  sheetTitles.append(sheetTitle, sheetCount)
+  const sheetImport = button('btn btn-small', 'Import a file…')
+  const sheetClose = button('btn btn-small', 'Close')
+  sheetHead.append(sheetTitles, sheetImport, sheetClose)
+  const sheetNote = el('p', 'le-note le-shelf-note')
+  const undoBar = el('div', 'le-shelf-undo')
+  undoBar.hidden = true
+  undoBar.setAttribute('role', 'status')
+  const undoText = el('span')
+  const undoRemoveButton = button('btn btn-small', 'Undo')
+  undoBar.append(undoText, undoRemoveButton)
+  const shelfList = el('ul', 'le-shelf-list')
+  shelfList.setAttribute('aria-labelledby', sheetTitle.id)
+  const shelfEmpty = el('p', 'le-shelf-empty')
+  sheet.append(sheetHead, sheetNote, undoBar, shelfList, shelfEmpty)
+  body.append(sheet)
+
+  // "Save as…": a small form under the document bar.
+  const askBox = el('form', 'le-ask')
+  askBox.hidden = true
+  askBox.noValidate = true
+  const askLabel = el('label', 'le-ask-label')
+  const askCaption = el('span')
+  const askInput = el('input', 'le-name-input')
+  askInput.type = 'text'
+  askInput.maxLength = MAX_LAND_NAME
+  askInput.spellcheck = false
+  askInput.autocomplete = 'off'
+  askLabel.append(askCaption, askInput)
+  const askError = el('p', 'le-ask-error')
+  askError.setAttribute('role', 'alert')
+  const askRow = el('div', 'le-pair')
+  const askOk = button('btn btn-small btn-primary', 'Save')
+  askOk.type = 'submit'
+  const askCancel = button('btn btn-small', 'Cancel')
+  askRow.append(askCancel, askOk)
+  askBox.append(askLabel, askError, askRow)
+  card.append(askBox)
+
   // Footer
   const foot = el('footer', 'le-foot')
   const status = el('p', 'le-status')
@@ -590,7 +724,11 @@ export function openLandEditor(doc: Document, options: LandEditorOptions): { clo
   on(cancelButton, 'click', requestCancel)
   on(useButton, 'click', useLand)
   on(keepButton, 'click', hideConfirm)
-  on(leaveButton, 'click', cancel)
+  on(leaveButton, 'click', () => {
+    const action = onConfirm
+    hideConfirm()
+    action?.()
+  })
 
   // -- the picture of the world ----------------------------------------------------
 
@@ -838,6 +976,16 @@ export function openLandEditor(doc: Document, options: LandEditorOptions): { clo
     commitChange()
   }
 
+  /** Open another land outright: a saved one or a file. Its own history starts here. */
+  function loadLand(next: Uint8Array): void {
+    land.set(next)
+    undo.length = 0
+    redo.length = 0
+    cleanDepth = 0
+    touched(0, 0, W, H)
+    afterChange()
+  }
+
   // -- settings ------------------------------------------------------------------------
 
   function setTool(next: Tool): void {
@@ -870,9 +1018,15 @@ export function openLandEditor(doc: Document, options: LandEditorOptions): { clo
 
   // -- status, leaving -------------------------------------------------------------------
 
-  let notice: { text: string; kind: 'error' | 'warn' } | null = null
+  let notice: { text: string; kind: 'error' | 'warn' | 'info' } | null = null
 
+  /** Painted since it was opened or last saved. */
   const dirty = (): boolean => undo.length !== cleanDepth
+
+  function say(text: string, kind: 'error' | 'warn' | 'info' = 'info'): void {
+    notice = { text, kind }
+    refresh()
+  }
 
   function earthAboveWater(): number {
     let n = 0
@@ -900,27 +1054,35 @@ export function openLandEditor(doc: Document, options: LandEditorOptions): { clo
     }
     status.textContent = text
     status.className = kind ? `le-status is-${kind}` : 'le-status'
+    refreshDoc()
+  }
+
+  /** The land as text, or null (and a notice) when it is too detailed to play on. */
+  function landText(): string | null {
+    const text = encodeLand(land)
+    if (text.length > MAX_LAND_TEXT) {
+      const over = Math.max(1, Math.ceil((text.length / MAX_LAND_TEXT - 1) * 100))
+      say(
+        `This land is too detailed to send online (${over}% over). Fewer specks and ragged edges bring it down: smooth it with a big brush, or Fill the speckled pockets.`,
+        'error',
+      )
+      return null
+    }
+    return text
   }
 
   function useLand(): void {
     if (drag) return
-    const text = encodeLand(land)
-    if (text.length > MAX_LAND_TEXT) {
-      const over = Math.max(1, Math.ceil((text.length / MAX_LAND_TEXT - 1) * 100))
-      notice = {
-        kind: 'error',
-        text: `This land is too detailed to send online (${over}% over). Fewer specks and ragged edges bring it down: smooth it with a big brush, or Fill the speckled pockets.`,
-      }
-      refresh()
-      return
-    }
+    if (landText() === null) return
     const out = land.slice()
+    const state = session.state
+    const saved = state.id !== null && !dirty() && !state.renamed ? { name: state.name, id: state.id } : null
     close()
-    options.onDone(out)
+    options.onDone(out, saved)
   }
 
   function requestCancel(): void {
-    if (dirty()) showConfirm()
+    if (dirty()) ask('Leave without using this land? Unsaved painting will be lost.', 'Leave', cancel)
     else cancel()
   }
 
@@ -929,7 +1091,15 @@ export function openLandEditor(doc: Document, options: LandEditorOptions): { clo
     options.onCancel()
   }
 
-  function showConfirm(): void {
+  /** What the footer's question does when it is answered yes. */
+  let onConfirm: (() => void) | null = null
+
+  /** Ask in the footer; `yes` names the button that goes ahead. */
+  function ask(text: string, yes: string, action: () => void): void {
+    onConfirm = action
+    confirmText.textContent = text
+    confirm.setAttribute('aria-label', text)
+    leaveButton.textContent = yes
     actions.hidden = true
     confirm.hidden = false
     keepButton.focus()
@@ -937,10 +1107,465 @@ export function openLandEditor(doc: Document, options: LandEditorOptions): { clo
 
   function hideConfirm(): void {
     if (confirm.hidden) return
+    onConfirm = null
     confirm.hidden = true
     actions.hidden = false
     cancelButton.focus()
   }
+
+  // -- the saved lands -----------------------------------------------------------------
+
+  const shelf = landShelf()
+  const session = createLandSession(options.saved?.name || UNTITLED_LAND, land)
+  /** IndexedDB has loaded: the shelf can be read and written. */
+  let shelfReady = false
+  /** The entry being renamed in the list, if any. */
+  let renaming: string | null = null
+  /** The element that opened the sheet or the Save-as form, which gets focus back. */
+  let sheetOpener: HTMLElement = shelfButton
+  let askOpener: HTMLElement = saveAsButton
+  let askSubmit: ((name: string) => string | null) | null = null
+  /** The name of the land Delete last took off the shelf, for its Undo. */
+  let lastDeleted = ''
+
+  const quoted = (name: string): string => `“${name}”`
+  const fullText = `The shelf holds ${SHELF_LIMIT} lands, which is as many as it keeps. Delete one first.`
+
+  /** The name, the state beside it, and which verbs can be used. */
+  function refreshDoc(): void {
+    const state = session.state
+    if (doc.activeElement !== nameInput) nameInput.value = state.name
+    let text: string
+    if (!shelfReady) text = 'loading…'
+    else if (state.id === null) text = 'not saved'
+    else if (dirty() || state.renamed) text = 'unsaved changes'
+    else text = 'saved'
+    docState.textContent = text
+    docState.classList.toggle('is-saved', text === 'saved')
+    for (const b of [saveButton, saveAsButton, shelfButton, importButton, sheetImport, savedStartButton]) b.disabled = !shelfReady
+    undoBar.hidden = !state.canUndoRemove
+    if (!state.canUndoRemove && doc.activeElement === undoRemoveButton) sheetClose.focus()
+  }
+
+  /** The name field, applied to the open land. */
+  function commitName(): string {
+    const name = cleanLandName(nameInput.value)
+    nameInput.value = name
+    if (name !== session.state.name) session.rename(name)
+    return name
+  }
+
+  /** After a write: say so if the browser turned out not to keep it. */
+  function checkKept(): void {
+    void shelf.library.flush().then(() => {
+      if (!closed && !shelf.persistent) {
+        say('This browser is not keeping saved lands: they last only until you close this tab.', 'warn')
+      }
+    })
+  }
+
+  /** The land on screen, as the open document. */
+  function currentDocument(name: string, text: string): LandDocument {
+    return { ...session.state.doc, name, land: text }
+  }
+
+  function save(): void {
+    if (!shelfReady || drag) return
+    const name = commitName()
+    const state = session.state
+    if (state.id === null && shelf.nameTaken(name)) {
+      // A new land whose name is taken: ask for another rather than refuse.
+      openAsk('Save as', shelf.library.uniqueName(name, { maxLength: MAX_LAND_NAME }), saveButton, saveAs)
+      askError.textContent = `There is already a land called ${quoted(name)}.`
+      return
+    }
+    if (shelf.nameTaken(name, state.id)) {
+      say(`There is already a land called ${quoted(name)}. Choose another name, or use Save as….`, 'error')
+      nameInput.focus()
+      return
+    }
+    if (state.id === null && shelf.full()) {
+      say(fullText, 'error')
+      return
+    }
+    const text = landText()
+    if (text === null) return
+    try {
+      session.update(currentDocument(name, text))
+      const entry = session.save()
+      if (!entry) {
+        say('This browser would not keep the land: its storage may be full.', 'error')
+        return
+      }
+      cleanDepth = undo.length
+      shelf.changed()
+      say(`Saved ${quoted(entry.name)}.`)
+      checkKept()
+      renderShelf()
+    } catch (error) {
+      say(landErrorText(error), 'error')
+    }
+  }
+
+  /** Save what is on screen as a new land called `name`. An error sentence, or null when it worked. */
+  function saveAs(raw: string): string | null {
+    const name = cleanLandName(raw)
+    if (shelf.nameTaken(name)) return `There is already a land called ${quoted(name)}.`
+    if (shelf.full()) return fullText
+    const text = landText()
+    if (text === null) return 'This land is too detailed to save: see the note at the bottom.'
+    try {
+      session.openDocument(currentDocument(name, text), { name, force: true })
+      const entry = session.save()
+      if (!entry) return 'This browser would not keep the land: its storage may be full.'
+      cleanDepth = undo.length
+      shelf.changed()
+      say(`Saved ${quoted(entry.name)}.`)
+      checkKept()
+      renderShelf()
+      return null
+    } catch (error) {
+      return landErrorText(error)
+    }
+  }
+
+  function download(): void {
+    if (drag) return
+    const name = commitName()
+    const text = landText()
+    if (text === null) return
+    try {
+      const filename = shelf.format.download(currentDocument(name, text), name)
+      say(`Downloaded ${filename}.`)
+    } catch (error) {
+      say(landErrorText(error), 'error')
+    }
+  }
+
+  /** Open a land that is not on the screen; asks first when there are unsaved changes. */
+  function replaceWith(question: string, yes: string, go: () => void): void {
+    if (dirty()) ask(question, yes, go)
+    else go()
+  }
+
+  function openEntry(entry: LandEntry): void {
+    const state = session.state
+    if (entry.id === state.id && !dirty()) {
+      closeSheet()
+      say(`${quoted(entry.name)} is already open.`)
+      return
+    }
+    const question =
+      entry.id === state.id
+        ? `Go back to the saved ${quoted(entry.name)}? What you painted since will be lost.`
+        : `Open ${quoted(entry.name)}? Unsaved painting on this land will be lost.`
+    replaceWith(question, 'Open', () => {
+      try {
+        if (!session.open(entry.id, { force: true })) {
+          say(`${quoted(entry.name)} is not on the shelf any more.`, 'error')
+          renderShelf()
+          return
+        }
+        const bitmap = decodeLand(session.state.doc.land)
+        if (!bitmap) throw new Error('unreadable')
+        loadLand(bitmap)
+        closeSheet(false)
+        canvas.focus({ preventScroll: true })
+        say(`Opened ${quoted(entry.name)}.`)
+      } catch (error) {
+        say(landErrorText(error), 'error')
+      }
+    })
+  }
+
+  async function importFile(file: File): Promise<void> {
+    if (file.size > MAX_IMPORT_BYTES) {
+      say('That file is far bigger than any land: it is not one.', 'error')
+      return
+    }
+    let parsed: LandDocument
+    try {
+      parsed = await shelf.format.readFile(file)
+    } catch (error) {
+      say(landErrorText(error), 'error')
+      return
+    }
+    if (closed) return
+    const bitmap = decodeLand(parsed.land)
+    if (!bitmap) {
+      say('The land in this file is damaged and cannot be read.', 'error')
+      return
+    }
+    const name = shelf.library.uniqueName(parsed.name, { suffix: 'imported', maxLength: MAX_LAND_NAME })
+    replaceWith(`Open the file's land, ${quoted(parsed.name)}? Unsaved painting on this land will be lost.`, 'Open', () => {
+      try {
+        session.openDocument(parsed, { name, force: true })
+        loadLand(bitmap)
+        closeSheet(false)
+        canvas.focus({ preventScroll: true })
+        say(`Imported ${quoted(name)}. Save it to keep it on the shelf.`)
+      } catch (error) {
+        say(landErrorText(error), 'error')
+      }
+    })
+  }
+
+  function chooseFile(): void {
+    if (!shelfReady) return
+    fileInput.value = ''
+    fileInput.click()
+  }
+
+  // -- the sheet -----------------------------------------------------------------------
+
+  function openSheet(opener: HTMLElement): void {
+    if (!shelfReady || drag) return
+    closeAsk()
+    sheetOpener = opener
+    sheet.hidden = false
+    side.inert = true
+    stage.inert = true
+    renderShelf()
+    const first = shelfList.querySelector<HTMLButtonElement>('.le-shelf-open')
+    ;(first ?? sheetImport).focus()
+  }
+
+  function closeSheet(refocus = true): void {
+    if (sheet.hidden) return
+    sheet.hidden = true
+    renaming = null
+    side.inert = false
+    stage.inert = false
+    if (refocus) sheetOpener.focus()
+  }
+
+  /** Redraw the list (when it is showing), then focus `focusId`'s `action` button if asked. */
+  function renderShelf(focus?: { id: string; action: string }): void {
+    if (sheet.hidden || !shelfReady) return
+    const entries = shelf.entries()
+    const openId = session.state.id
+    sheetCount.textContent = `${entries.length} of ${SHELF_LIMIT}`
+    sheetNote.textContent = shelf.persistent
+      ? 'Kept in this browser. Download a land to keep it anywhere else, or to give it to a friend.'
+      : 'This browser is not keeping saved lands: they last only until you close this tab.'
+    sheetNote.classList.toggle('is-warn', !shelf.persistent)
+    shelfEmpty.hidden = entries.length > 0
+    shelfEmpty.textContent = 'Nothing saved yet. Save the land you are painting, or import a file.'
+    shelfList.replaceChildren(...entries.map((entry) => shelfRow(entry, entry.id === openId)))
+    if (focus) {
+      const target =
+        shelfList.querySelector<HTMLElement>(`[data-id="${CSS.escape(focus.id)}"] .le-shelf-${focus.action}`) ??
+        shelfList.querySelector<HTMLElement>('.le-shelf-open') ??
+        sheetClose
+      target.focus()
+    }
+  }
+
+  function shelfRow(entry: LandEntry, isOpen: boolean): HTMLLIElement {
+    const row = el('li', 'le-shelf-row')
+    row.dataset.id = entry.id
+    if (isOpen) row.classList.add('is-open')
+    const info = el('div', 'le-shelf-info')
+    const meta = el('span', 'le-shelf-meta', [savedAtText(entry.savedAt), isOpen ? 'open now' : ''].filter(Boolean).join(' · '))
+    if (renaming === entry.id) {
+      const input = el('input', 'le-name-input le-shelf-rename-input')
+      input.type = 'text'
+      input.maxLength = MAX_LAND_NAME
+      input.spellcheck = false
+      input.value = entry.name
+      input.setAttribute('aria-label', `New name for ${quoted(entry.name)}`)
+      let done = false
+      const finish = (keep: boolean): void => {
+        if (done) return
+        if (keep) {
+          const name = cleanLandName(input.value)
+          if (name !== entry.name) {
+            if (shelf.nameTaken(name, entry.id)) {
+              say(`There is already a land called ${quoted(name)}.`, 'error')
+              input.focus()
+              return
+            }
+            try {
+              if (!session.renameEntry(entry.id, name)) {
+                say('This browser would not keep the new name.', 'error')
+              } else {
+                shelf.changed()
+                say(`Renamed to ${quoted(name)}.`)
+              }
+            } catch (error) {
+              say(landErrorText(error), 'error')
+            }
+          }
+        }
+        done = true
+        renaming = null
+        renderShelf({ id: entry.id, action: 'rename' })
+      }
+      input.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault()
+          finish(true)
+        } else if (event.key === 'Escape') {
+          event.preventDefault()
+          finish(false)
+        }
+      })
+      input.addEventListener('blur', () => {
+        if (!sheet.hidden && !done) finish(true)
+      })
+      info.append(input, meta)
+      queueMicrotask(() => {
+        input.focus()
+        input.select()
+      })
+    } else {
+      info.append(el('span', 'le-shelf-name', entry.name), meta)
+    }
+    const actionsBox = el('div', 'le-shelf-actions')
+    const verb = (action: string, label: string, run: () => void): void => {
+      const b = button(`btn btn-small le-shelf-${action}`, label)
+      b.setAttribute('aria-label', `${label} ${quoted(entry.name)}`)
+      b.addEventListener('click', run)
+      actionsBox.append(b)
+    }
+    verb('open', 'Open', () => openEntry(entry))
+    verb('rename', 'Rename', () => {
+      renaming = entry.id
+      renderShelf()
+    })
+    verb('duplicate', 'Duplicate', () => {
+      if (shelf.full()) {
+        say(fullText, 'error')
+        return
+      }
+      try {
+        const copy = session.duplicateEntry(entry.id)
+        if (!copy) {
+          say('This browser would not keep the copy: its storage may be full.', 'error')
+          return
+        }
+        shelf.changed()
+        say(`Copied to ${quoted(copy.name)}.`)
+        renderShelf({ id: copy.id, action: 'rename' })
+      } catch (error) {
+        say(landErrorText(error), 'error')
+      }
+    })
+    verb('delete', 'Delete', () => {
+      if (!session.remove(entry.id)) {
+        say(`Could not delete ${quoted(entry.name)}.`, 'error')
+        return
+      }
+      shelf.changed()
+      lastDeleted = entry.name
+      undoText.textContent = `Deleted ${quoted(entry.name)}.`
+      notice = null
+      refresh()
+      renderShelf()
+      undoBar.hidden = false
+      undoRemoveButton.focus()
+    })
+    row.append(savedLandThumbnail(doc, entry), info, actionsBox)
+    return row
+  }
+
+  // -- the Save-as form ------------------------------------------------------------------
+
+  function openAsk(caption: string, value: string, opener: HTMLElement, submit: (name: string) => string | null): void {
+    askOpener = opener
+    askSubmit = submit
+    askCaption.textContent = caption
+    askInput.value = value
+    askError.textContent = ''
+    // Under the document bar, at its right-hand end.
+    const cardBox = card.getBoundingClientRect()
+    const barBox = docBar.getBoundingClientRect()
+    askBox.style.top = `${Math.round(barBox.bottom - cardBox.top + 6)}px`
+    askBox.style.right = `${Math.max(8, Math.round(cardBox.right - barBox.right))}px`
+    askBox.hidden = false
+    askInput.focus()
+    askInput.select()
+  }
+
+  function closeAsk(refocus = false): void {
+    if (askBox.hidden) return
+    askBox.hidden = true
+    askSubmit = null
+    if (refocus) askOpener.focus()
+  }
+
+  on(askBox, 'submit', (event) => {
+    event.preventDefault()
+    const submit = askSubmit
+    if (!submit) return
+    const error = submit(askInput.value)
+    if (error) {
+      askError.textContent = error
+      askInput.focus()
+      return
+    }
+    closeAsk(true)
+  })
+  on(askCancel, 'click', () => closeAsk(true))
+  on(askInput, 'keydown', (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      closeAsk(true)
+    }
+  })
+
+  // -- wiring --------------------------------------------------------------------------
+
+  on(nameInput, 'change', () => commitName())
+  on(nameInput, 'keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      commitName()
+      canvas.focus({ preventScroll: true })
+    } else if (event.key === 'Escape' && nameInput.value !== session.state.name) {
+      event.preventDefault()
+      nameInput.value = session.state.name
+    }
+  })
+  on(saveButton, 'click', save)
+  on(saveAsButton, 'click', () => {
+    if (!shelfReady) return
+    const name = commitName()
+    openAsk('Save a copy as', shelf.library.uniqueName(name, { maxLength: MAX_LAND_NAME }), saveAsButton, saveAs)
+  })
+  on(shelfButton, 'click', () => (sheet.hidden ? openSheet(shelfButton) : closeSheet()))
+  on(savedStartButton, 'click', () => openSheet(savedStartButton))
+  on(downloadButton, 'click', download)
+  on(importButton, 'click', chooseFile)
+  on(sheetImport, 'click', chooseFile)
+  on(sheetClose, 'click', () => closeSheet())
+  on(undoRemoveButton, 'click', () => {
+    if (session.undoRemove()) {
+      shelf.changed()
+      say(`Put back ${quoted(lastDeleted)}.`)
+    }
+    renderShelf()
+    const first = shelfList.querySelector<HTMLButtonElement>('.le-shelf-open')
+    ;(first ?? sheetClose).focus()
+  })
+  on(fileInput, 'change', () => {
+    const file = fileInput.files?.[0]
+    fileInput.value = ''
+    if (file) void importFile(file)
+  })
+  const unsubscribeSession = session.subscribe(() => refreshDoc())
+
+  void shelf.ready.then(() => {
+    if (closed) return
+    shelfReady = true
+    // Opened on a saved land, untouched since: it is that entry, by id.
+    const from = options.saved
+    if (from?.id && !dirty() && undo.length === 0) {
+      const entry = shelf.entries().find((e) => e.id === from.id)
+      if (entry && entry.document.land === encodeLand(land)) session.open(entry.id, { force: true })
+    }
+    refresh()
+  })
 
   // -- the view ------------------------------------------------------------------------
 
@@ -1244,8 +1869,12 @@ export function openLandEditor(doc: Document, options: LandEditorOptions): { clo
   /** Act on a key meant for the painter. True when it was one. */
   function handleKey(event: KeyboardEvent): boolean {
     const key = event.key
+    // Typing a name: the painter's letter keys are letters there.
+    const typing = event.target instanceof HTMLInputElement && event.target.type === 'text'
     if (key === 'Escape') {
       if (!confirm.hidden) hideConfirm()
+      else if (!askBox.hidden) closeAsk(true)
+      else if (!sheet.hidden) closeSheet()
       else if (drag) {
         // Esc mid-drag drops the shape (a brush stroke is kept: it is already painted).
         const d = drag
@@ -1262,6 +1891,11 @@ export function openLandEditor(doc: Document, options: LandEditorOptions): { clo
     }
     const mod = event.ctrlKey || event.metaKey
     const lower = key.toLowerCase()
+    if (mod && !event.altKey && lower === 's') {
+      if (!event.repeat && askBox.hidden) save()
+      return true
+    }
+    if (typing || !sheet.hidden || !askBox.hidden) return false
     if (mod && !event.altKey) {
       if (lower === 'z') {
         if (event.shiftKey) stepHistory(redo, undo)
@@ -1343,6 +1977,8 @@ export function openLandEditor(doc: Document, options: LandEditorOptions): { clo
     if (raf) win.cancelAnimationFrame(raf)
     raf = 0
     resize?.disconnect()
+    unsubscribeSession()
+    session.dispose()
     ac.abort()
     root.remove()
     if (returnFocus && returnFocus.isConnected) returnFocus.focus({ preventScroll: true })

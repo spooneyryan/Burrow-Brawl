@@ -21,6 +21,7 @@ import { describeSetup, type MatchSetup } from '../setup.js'
 import { MODE_FREE, decodeLand, encodeLand, type Rules } from '../sim/index.js'
 import { part } from './dom.js'
 import { drawLandThumbnail, openLandEditor } from './landEditor.js'
+import { openLandPicker } from './landPicker.js'
 import { renderLegend } from './legend.js'
 import type { SettingsTab } from './settings.js'
 import type { SettingsStore } from './store.js'
@@ -105,6 +106,24 @@ export function createMenu(root: HTMLElement, store: SettingsStore, actions: Men
 
   const landPaint = part(root, '#land-paint', HTMLButtonElement)
   const landThumb = part(root, '#land-thumb', HTMLCanvasElement)
+  // Made here rather than in index.html: the saved-land picker and the
+  // caption naming the chosen land.
+  // Beside the thumbnail: the name over the buttons, which wrap when narrow.
+  const landName = doc.createElement('span')
+  landName.className = 'land-name'
+  const landSaved = doc.createElement('button')
+  landSaved.type = 'button'
+  landSaved.className = 'btn btn-small'
+  landSaved.id = 'land-saved'
+  landSaved.textContent = 'Saved…'
+  landSaved.title = 'Pick one of your saved lands for the next match'
+  const landSide = doc.createElement('div')
+  landSide.className = 'land-side'
+  const landButtons = doc.createElement('div')
+  landButtons.className = 'land-buttons'
+  landThumb.after(landSide)
+  landButtons.append(landPaint, landSaved)
+  landSide.append(landName, landButtons)
 
   const hostForm = part(root, '#host-form', HTMLFormElement)
   const hostName = part(root, '#host-name', HTMLInputElement)
@@ -186,6 +205,11 @@ export function createMenu(root: HTMLElement, store: SettingsStore, actions: Men
     const land = store.land
     landThumb.hidden = land === null
     landPaint.textContent = land === null ? 'Paint…' : 'Repaint…'
+    const name = land === null ? '' : store.landFrom.name
+    landName.hidden = name === ''
+    landName.textContent = name
+    landName.title = name
+    landThumb.setAttribute('aria-label', name ? `The painted land: ${name}` : 'The painted land')
     if (land !== null && land !== thumbOf) {
       const bitmap = decodeLand(land)
       if (bitmap) drawLandThumbnail(landThumb, bitmap)
@@ -198,13 +222,15 @@ export function createMenu(root: HTMLElement, store: SettingsStore, actions: Men
   function paint(): void {
     if (painter) return
     const initial = store.land !== null ? decodeLand(store.land) : null
+    const from = store.land !== null && store.landFrom.name ? { ...store.landFrom } : null
     painter = openLandEditor(doc, {
       initial,
-      onDone(land) {
+      saved: from,
+      onDone(land, saved) {
         painter = null
-        const saved = store.setLand(encodeLand(land))
+        const kept = store.setLand(encodeLand(land), saved)
         store.setUsePainted(true)
-        if (saved) status('The painted land is saved and used for the next match.')
+        if (kept) status(saved ? `“${saved.name}” is used for the next match.` : 'The painted land is used for the next match.')
         landPaint.focus()
       },
       onCancel() {
@@ -216,6 +242,29 @@ export function createMenu(root: HTMLElement, store: SettingsStore, actions: Men
       },
     })
   }
+
+  /** The saved-land picker: a land off the shelf, set as if it had just been painted. */
+  function pickSaved(): void {
+    if (painter) return
+    painter = openLandPicker(doc, {
+      currentId: store.usePainted ? store.landFrom.id : null,
+      onPick(entry) {
+        painter = null
+        const kept = store.setLand(entry.document.land, { name: entry.name, id: entry.id })
+        store.setUsePainted(true)
+        if (kept) status(`“${entry.name}” is used for the next match.`)
+        landSaved.focus()
+      },
+      onCancel() {
+        painter = null
+      },
+      onPaint() {
+        painter = null
+        paint()
+      },
+    })
+  }
+  landSaved.addEventListener('click', pickSaved)
 
   for (const radio of radios('land')) {
     radio.addEventListener('change', () => {

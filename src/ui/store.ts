@@ -11,7 +11,8 @@
 //
 //   burrow-brawl.rules.settings  every RULE_FIELDS key, and ammo0, damage0, blast0… per weapon
 //   burrow-brawl.teams.settings  team0.name, team0.color, team0.mole0…
-//   burrow-brawl.land.settings   land (encodeLand text, ~100 KB) and use ('seed' or 'painted')
+//   burrow-brawl.land.settings   land (encodeLand text, ~100 KB), use ('seed' or 'painted'),
+//                                and the saved land it came from: name, source (src/ui/landLibrary.ts)
 //   burrow-brawl.keys.settings   one field per action (src/controls.ts)
 //
 // The land has its envelope to itself so that saving a rule never rewrites
@@ -42,8 +43,22 @@ import {
 export const RULES_NAMESPACE = 'burrow-brawl.rules'
 export const TEAMS_NAMESPACE = 'burrow-brawl.teams'
 export const LAND_NAMESPACE = 'burrow-brawl.land'
+export const DISPLAY_NAMESPACE = 'burrow-brawl.display'
 
-export type SettingsPart = 'rules' | 'teams' | 'land' | 'keys'
+/** The most frames a second the game draws. The screen's own refresh rate is the most it can show. */
+export const FRAME_CAPS = [60, 90, 120] as const
+export type FrameCap = (typeof FRAME_CAPS)[number]
+const DEFAULT_FRAME_CAP: FrameCap = 120
+
+export type SettingsPart = 'rules' | 'teams' | 'land' | 'keys' | 'display'
+
+/** Where a painted land came from: a saved land's name and shelf id, or nothing. */
+export interface LandFrom {
+  readonly name: string
+  readonly id: string | null
+}
+
+const NO_SOURCE: LandFrom = { name: '', id: null }
 
 export interface SettingsStore {
   /** As played: normalized. */
@@ -53,7 +68,11 @@ export interface SettingsStore {
   readonly land: string | null
   /** The next match is played on the painted land (when there is one). */
   readonly usePainted: boolean
+  /** The saved land the painted land is, by name and shelf id; empty name and null id when it is not one. */
+  readonly landFrom: LandFrom
   readonly bindings: KeyBindings
+  /** The most frames a second to draw. */
+  readonly frameCap: FrameCap
   /** False when something could not be saved: the settings last only this visit. */
   readonly persistent: boolean
   /** Change some rules; the result is normalized, saved and returned. */
@@ -61,10 +80,11 @@ export interface SettingsStore {
   resetRules(): void
   setTeams(teams: readonly TeamSetup[]): void
   resetTeams(): void
-  /** Keep a painted land. False when it could not be saved (it is still used this visit). */
-  setLand(text: string | null): boolean
+  /** Keep a painted land, and which saved land it is, if any. False when it could not be saved (it is still used this visit). */
+  setLand(text: string | null, from?: LandFrom | null): boolean
   setUsePainted(use: boolean): void
   setBindings(bindings: KeyBindings): void
+  setFrameCap(cap: number): void
   /** What the next match is built from. */
   setup(): MatchSetup
   /** Called after every change, with what changed. */
@@ -151,6 +171,8 @@ function teamsToFields(teams: readonly TeamSetup[]): Record<string, string> {
 interface LandValues extends Record<string, unknown> {
   land: string
   use: string
+  name: string
+  source: string
 }
 
 function defineLand(): ArcadeSettings<LandValues> {
@@ -160,8 +182,42 @@ function defineLand(): ArcadeSettings<LandValues> {
       // Empty is "nothing painted", which is also what the schema falls back to.
       land: { type: 'string', default: '', maxLength: MAX_LAND_TEXT },
       use: { type: 'enum', default: 'seed', values: ['seed', 'painted'] },
+      // The saved land it is, for the menu's caption and for the painter to
+      // open it by name. Empty when it was painted and used without saving.
+      name: { type: 'string', default: '', maxLength: 60 },
+      source: { type: 'string', default: '', maxLength: 80 },
     },
   })
+}
+
+interface DisplayValues extends Record<string, unknown> {
+  frameCap: string
+}
+
+function defineDisplay(): ArcadeSettings<DisplayValues> {
+  return defineSettings<DisplayValues>({
+    namespace: DISPLAY_NAMESPACE,
+    fields: {
+      frameCap: { type: 'enum', default: String(DEFAULT_FRAME_CAP), values: FRAME_CAPS.map(String) },
+    },
+  })
+}
+
+const asFrameCap = (value: unknown): FrameCap =>
+  FRAME_CAPS.find((cap) => String(cap) === String(value)) ?? DEFAULT_FRAME_CAP
+
+/**
+ * Defaults that have changed, and what they were. Saved rules hold every
+ * rule, not only the ones changed, so a saved value equal to an old default
+ * is read as "the default", and the player gets the new one: nobody chose a
+ * 15 px/s digger, it was simply what the game came with.
+ */
+const RETIRED_DEFAULTS: ReadonlyArray<readonly [string, number]> = [['diggerSpeed', 15]]
+
+function withoutRetiredDefaults(values: Readonly<Record<string, number>>): Record<string, number> {
+  const out = { ...values }
+  for (const [key, old] of RETIRED_DEFAULTS) if (out[key] === old) delete out[key]
+  return out
 }
 
 // -- the store -------------------------------------------------------------------
@@ -172,9 +228,10 @@ export function createSettingsStore(onError: (message: string) => void): Setting
   const savedTeams = defineTeams()
   const savedLand = defineLand()
   const savedKeys = defineBindingsSettings()
-  const all = [savedRules, savedTeams, savedLand, savedKeys]
+  const savedDisplay = defineDisplay()
+  const all = [savedRules, savedTeams, savedLand, savedKeys, savedDisplay]
 
-  let rules = normalizeRules(fieldsToRules(savedRules.all()))
+  let rules = normalizeRules(fieldsToRules(withoutRetiredDefaults(savedRules.all())))
   /**
    * The team count asked for, kept apart from `rules.teams`: free-for-all
    * forces two, and going back to taking turns should bring the choice back.
@@ -185,7 +242,10 @@ export function createSettingsStore(onError: (message: string) => void): Setting
   let land: string | null = savedLand.get('land') || null
   if (land !== null && !decodeLand(land)) land = null
   let usePainted = land !== null && savedLand.get('use') === 'painted'
+  let landFrom: LandFrom =
+    land !== null && savedLand.get('name') ? { name: savedLand.get('name') ?? '', id: savedLand.get('source') || null } : NO_SOURCE
   let bindings = bindingsFrom(savedKeys.all())
+  let frameCap = asFrameCap(savedDisplay.get('frameCap'))
 
   const persistent = (): boolean => all.every((s) => s.available)
   let warned = false
@@ -224,8 +284,14 @@ export function createSettingsStore(onError: (message: string) => void): Setting
     get usePainted() {
       return usePainted && land !== null
     },
+    get landFrom() {
+      return landFrom
+    },
     get bindings() {
       return bindings
+    },
+    get frameCap() {
+      return frameCap
     },
     get persistent() {
       return persistent()
@@ -263,11 +329,17 @@ export function createSettingsStore(onError: (message: string) => void): Setting
       notify('teams')
     },
 
-    setLand(text) {
+    setLand(text, from = null) {
       const valid = text !== null && decodeLand(text) ? text : null
       land = valid
       if (valid === null) usePainted = false
-      savedLand.patch({ land: valid ?? '', use: usePainted ? 'painted' : 'seed' })
+      landFrom = valid !== null && from && from.name ? { name: from.name, id: from.id } : NO_SOURCE
+      savedLand.patch({
+        land: valid ?? '',
+        use: usePainted ? 'painted' : 'seed',
+        name: landFrom.name,
+        source: landFrom.id ?? '',
+      })
       // A painted land is the one thing big enough to meet the quota: said
       // every time, not once, since a smaller one may well fit.
       const saved = savedLand.available
@@ -288,6 +360,13 @@ export function createSettingsStore(onError: (message: string) => void): Setting
       bindings = bindingsFrom(savedKeys.all())
       check(savedKeys, 'keys')
       notify('keys')
+    },
+
+    setFrameCap(cap) {
+      frameCap = asFrameCap(cap)
+      savedDisplay.patch({ frameCap: String(frameCap) })
+      check(savedDisplay, 'display settings')
+      notify('display')
     },
 
     setup() {

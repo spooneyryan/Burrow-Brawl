@@ -26,10 +26,11 @@
 // change of team count, name or colour builds a new document. The weapon
 // icons are data: images in the same CSS, chosen by an attribute on the root.
 //
-// Layout is in WORLD units. The HUD is mounted into a 1600 x 900 frame that is
-// moved and scaled onto the letterboxed viewport whenever the display
-// resizes, so it sits on the play field exactly and grows and shrinks with it,
-// never over the letterbox bars.
+// Layout is in WORLD units. The HUD is mounted into a frame scaled as the
+// world is, and as big as the whole window in those units (1600 x 900 in a
+// 16:9 window, wider or taller in another): the readouts sit in the window's
+// corners, over the world or the sky and sea drawn around it, and grow and
+// shrink with the world.
 
 import { mountHud, normalizeHud, type HudDefinition, type HudView } from '@ccllc/arcade/hud'
 import type { Display, Viewport } from '@ccllc/arcade/platform'
@@ -231,14 +232,43 @@ export function createGameHud(host: HTMLElement, display: Display): GameHud {
   }
   forget()
 
-  function layout(viewport: Viewport): void {
+  // The page's own controls at the window's edges: the weapon bars along the
+  // bottom (or up the sides, two players at one keyboard) and the fullscreen
+  // button in the top right. The frame stops short of them, so no readout
+  // sits under one.
+  const doc = host.ownerDocument
+  const arena = host.parentElement
+  const edgeBars = arena ? Array.from(arena.querySelectorAll<HTMLElement>('.weapon-bar')) : []
+  const corner = doc.querySelector<HTMLElement>('.corner-btn')
+  const GAP = 6
+
+  function layout(viewport: Viewport = display.viewport): void {
     const canvasBox = display.canvas.getBoundingClientRect()
     const hostBox = host.getBoundingClientRect()
-    const left = canvasBox.left - hostBox.left + viewport.offsetX
-    const top = canvasBox.top - hostBox.top + viewport.offsetY
-    frame.style.transform = `translate(${left}px, ${top}px) scale(${viewport.scale})`
+    const scale = viewport.scale || 1
+    let top = 0
+    let bottom = 0
+    if (corner && !corner.hidden) {
+      const box = corner.getBoundingClientRect()
+      if (box.height > 0) top = Math.max(0, box.bottom - canvasBox.top + GAP)
+    }
+    for (const bar of edgeBars) {
+      if (bar.hidden) continue
+      const box = bar.getBoundingClientRect()
+      if (box.height > 0) bottom = Math.max(bottom, canvasBox.bottom - box.top + GAP)
+    }
+    // Never so much that nothing is left.
+    const height = Math.max(viewport.cssHeight / 2, viewport.cssHeight - top - bottom)
+    if (top + height > viewport.cssHeight) top = Math.max(0, viewport.cssHeight - height)
+    frame.style.width = `${viewport.cssWidth / scale}px`
+    frame.style.height = `${height / scale}px`
+    frame.style.transform = `translate(${canvasBox.left - hostBox.left}px, ${canvasBox.top - hostBox.top + top}px) scale(${scale})`
   }
   const unsubscribe = display.subscribe(layout)
+  // A bar shown, hidden or turned on its side changes size.
+  const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => layout()) : null
+  for (const bar of edgeBars) watch?.observe(bar)
+  if (corner) watch?.observe(corner)
   layout(display.viewport)
 
   return {
@@ -347,6 +377,7 @@ export function createGameHud(host: HTMLElement, display: Display): GameHud {
 
     dispose() {
       unsubscribe()
+      watch?.disconnect()
       view.dispose()
       frame.remove()
     },
