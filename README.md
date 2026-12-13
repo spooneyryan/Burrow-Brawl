@@ -8,10 +8,24 @@ everybody fires at once. Last burrow with a mole standing wins.
 **Play it at <https://burrow-brawl.azurewebsites.net/>.**
 
 Two people play it on one keyboard, or on two machines online. Built on
-[GameBase](../GameBase/GameBase/AGENTS.md), linked from the clone beside this
-folder.
+[GameBase](https://github.com/spooneyryan/GameBase-public), linked from a
+clone of it beside this folder.
 
 ## Play
+
+It needs Node 22.13 or later, and the .NET 10 SDK for the online server. GameBase
+is not on a public package registry: clone it so that it sits at
+`../GameBase/GameBase` from this folder, then build its packages once.
+
+```bash
+git clone https://github.com/spooneyryan/GameBase-public.git ../GameBase/GameBase
+```
+
+```bash
+cd ../GameBase/GameBase && npm install && npm run setup:clone
+```
+
+Then, back in this folder:
 
 ```bash
 npm install
