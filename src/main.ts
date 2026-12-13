@@ -24,6 +24,7 @@
 // (src/theme.ts setTeams) before anything of it is drawn.
 
 import { createLoop } from '@ccllc/arcade/core'
+import { createFrameCap } from '@ccllc/arcade/platform'
 import { mintSeed } from '@ccllc/coop/determinism'
 import { createControls, keyLabel, weaponAction, type WeaponSelection } from './controls.js'
 import { CPU_PERSON, createPilot } from './cpu/index.js'
@@ -37,7 +38,6 @@ import { part } from './ui/dom.js'
 import { createMenu } from './ui/menu.js'
 import { createNetReadout } from './ui/netReadout.js'
 import { createOverlays } from './ui/overlays.js'
-import { createFrameCap } from './ui/frameCap.js'
 import { createScreen } from './ui/screen.js'
 import { createSettings } from './ui/settings.js'
 import { createSettingsStore } from './ui/store.js'
@@ -544,7 +544,11 @@ function startGame(doc: Document): void {
   // The loop's own accumulator steps only the hot-seat match. Online,
   // `tickHotseat` returns at once, so it banks nothing: the session's clock is
   // the only one running (GameBase docs/INTEGRATION.md, section 4).
-  const frames = createFrameCap(win, () => store.frameCap)
+  const frames = createFrameCap({
+    cap: () => store.frameCap,
+    requestFrame: (callback) => win.requestAnimationFrame(callback),
+    cancelFrame: (handle) => win.cancelAnimationFrame(handle),
+  })
   const loop = createLoop({
     fixedStep: 1 / TPS,
     update: tickHotseat,

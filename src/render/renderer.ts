@@ -12,14 +12,14 @@
 //   sounds            synthesized effects, from events
 //   hud               the screen-anchored readouts, as a HUD document
 //   camera            zoom and pan, eased, following the action
-//   camera-input      the wheel, pinch and drags that move the camera
+//                     (the wheel, pinch and drags are GameBase's attachCameraGestures)
 //
 // One frame, back to front: sky, ground, rocket smoke, moles, projectiles,
 // water, bursts and tracers, labels and aim, damage numbers — all of that
 // shaken together and seen through the camera — then the banner, which
 // belongs to the screen, as does the HUD.
 
-import { createDisplay } from '@ccllc/arcade/platform'
+import { attachCameraGestures, createDisplay } from '@ccllc/arcade/platform'
 import { createPoseBuffer } from './poses.js'
 import {
   CRITTER_R,
@@ -38,7 +38,6 @@ import {
 import { critterName, teamTheme } from '../theme.js'
 import type { Renderer, RendererOptions, ViewInfo } from './api.js'
 import { createCamera, diggerResting, type DesignPoint } from './camera.js'
-import { attachCameraInput } from './camera-input.js'
 import { createCritterPainter } from './critters.js'
 import { createEffects } from './effects.js'
 import { createGameHud } from './hud.js'
@@ -92,7 +91,10 @@ export function createRenderer(options: RendererOptions): Renderer {
   // so does this, in case a stylesheet ever does not.
   options.hud.style.pointerEvents = 'none'
   const inputHost = options.canvas.parentElement ?? options.canvas
-  const detachInput = attachCameraInput(inputHost, camera, toDesign, () => 1 / (display.viewport.scale || 1))
+  const detachInput = attachCameraGestures(inputHost, camera, {
+    toView: toDesign,
+    unitsPerPixel: () => 1 / (display.viewport.scale || 1),
+  })
 
   let lastNow = Number.NaN
   let disposed = false

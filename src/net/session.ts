@@ -18,7 +18,7 @@
 // state, so dropping a cosmetic event — the backlog rule below — loses a bang,
 // never a fact.
 
-import { createCoop, type CoopLobby, type CoopSession, type DesyncReport } from '@ccllc/coop'
+import { createCoop, createSettledEvents, type CoopLobby, type CoopSession, type DesyncReport } from '@ccllc/coop'
 import { coopUrl, mintSeed } from '@ccllc/coop/determinism'
 import type { Renderer, ViewInfo } from '../render/api.js'
 import { buildMatch, describeSetup, normalizeSetup, type MatchSetup } from '../setup.js'
@@ -111,16 +111,6 @@ export interface OnlineSession {
 }
 
 
-/**
- * The backlog rule. A frame that comes this long after the last one means the
- * tab was in the background, where the session kept stepping on its heartbeat
- * and nobody was watching. What settled meanwhile arrives all at once, and
- * playing a minute of explosions in one frame helps nobody: only the last
- * half second of it is played.
- */
-const BACKLOG_GAP_MS = 250
-const BACKLOG_TICKS = Math.round(TPS / 2)
-
 export function createSession(options: SessionOptions): OnlineSession {
   const { renderer, on } = options
 
@@ -130,10 +120,13 @@ export function createSession(options: SessionOptions): OnlineSession {
   /** True from a match's start until the session ends: tells a rematch from a first match. */
   let inMatch = false
 
-  /** Events by the tick that produced them, until that tick has settled. */
-  const heard = new Map<number, GameEvent[]>()
-  const due: number[] = []
-  let lastFrame = -1
+  /**
+   * Events by the tick that produced them, until that tick has settled. Its
+   * backlog rule: a frame long after the last means the tab was in the
+   * background, where the session kept stepping with nobody watching, and only
+   * the last half second of what settled meanwhile is played.
+   */
+  const heard = createSettledEvents<GameEvent>({ tps: TPS })
 
   const live = (): State => {
     if (!sim) throw new Error('Burrow Brawl: the session stepped before a match was built.')
@@ -160,12 +153,11 @@ export function createSession(options: SessionOptions): OnlineSession {
         const fresh = buildMatch(ctx.seed, setup)
         sim = fresh
         heard.clear()
-        lastFrame = -1
         renderer.reset()
         // Building a match reports its first turn. It belongs to no tick, and
         // `settled` starts at -1, so it plays on the first frame.
         const opening = drainEvents(fresh)
-        if (opening.length > 0) heard.set(-1, opening)
+        heard.file(-1, opening)
         inMatch = true
         on.match(seat)
       },
@@ -178,8 +170,7 @@ export function createSession(options: SessionOptions): OnlineSession {
         renderer.capture(state)
         // Filed under the tick just stepped. A re-simulated tick files again,
         // after `restore` has thrown the first filing away.
-        const events = drainEvents(state)
-        if (events.length > 0) heard.set(state.tick - 1, events)
+        heard.file(state.tick - 1, drainEvents(state))
       },
 
       isFinished: () => sim !== null && isFinished(sim),
@@ -192,7 +183,7 @@ export function createSession(options: SessionOptions): OnlineSession {
         restore(state, snap as Snap)
         // Everything from the restored tick on is about to be simulated again,
         // and may not happen the same way.
-        for (const tick of heard.keys()) if (tick >= state.tick) heard.delete(tick)
+        heard.undo(state.tick)
       },
       fingerprint: () => fingerprint(live()),
     },
@@ -219,23 +210,10 @@ export function createSession(options: SessionOptions): OnlineSession {
 
   /** Hand the renderer every settled tick's events, oldest first, once. */
   function playSettled(now: number): void {
-    const backlog = lastFrame >= 0 && now - lastFrame > BACKLOG_GAP_MS
-    lastFrame = now
     const state = sim
-    if (!state || heard.size === 0) return
-    const settled = coop.settled
-    due.length = 0
-    for (const tick of heard.keys()) if (tick <= settled) due.push(tick)
-    if (due.length === 0) return
-    due.sort((a, b) => a - b)
-    const oldest = backlog ? settled - BACKLOG_TICKS : -Infinity
+    if (!state) return
     const view = options.view(seat)
-    for (const tick of due) {
-      const events = heard.get(tick)
-      heard.delete(tick)
-      if (!events || tick < oldest) continue
-      renderer.handleEvents(events, state, view)
-    }
+    heard.drain(coop.settled, (events) => renderer.handleEvents(events, state, view), now)
   }
 
   return {
