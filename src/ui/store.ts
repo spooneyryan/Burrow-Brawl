@@ -14,7 +14,7 @@
 //   burrow-brawl.land.settings   land (encodeLand text, ~100 KB), use ('seed' or 'painted'),
 //                                and the saved land it came from: name, source (src/ui/landLibrary.ts)
 //   burrow-brawl.keys.settings   one field per action (src/controls.ts)
-//   burrow-brawl.display.settings  frameCap
+//   burrow-brawl.display.settings  frameCap, volume
 //   burrow-brawl.players.settings  team0…team3: who plays it here, a person or a CPU level
 //
 // The land has its envelope to itself so that saving a rule never rewrites
@@ -54,6 +54,8 @@ export const PLAYERS_NAMESPACE = 'burrow-brawl.players'
 export const FRAME_CAPS = [60, 90, 120] as const
 export type FrameCap = (typeof FRAME_CAPS)[number]
 const DEFAULT_FRAME_CAP: FrameCap = 120
+/** Volume, percent. Low while the game is being tested: Ryan's call, 2026-12-13. */
+export const DEFAULT_VOLUME = 20
 
 export type SettingsPart = 'rules' | 'teams' | 'land' | 'keys' | 'display'
 
@@ -78,6 +80,8 @@ export interface SettingsStore {
   readonly bindings: KeyBindings
   /** The most frames a second to draw. */
   readonly frameCap: FrameCap
+  /** How loud, percent: 0 to 100. */
+  readonly volume: number
   /** Per team, who plays it at this keyboard: CPU_PERSON or a CPU level (src/cpu/levels.ts). */
   readonly players: readonly number[]
   /** False when something could not be saved: the settings last only this visit. */
@@ -92,6 +96,7 @@ export interface SettingsStore {
   setUsePainted(use: boolean): void
   setBindings(bindings: KeyBindings): void
   setFrameCap(cap: number): void
+  setVolume(percent: number): void
   /** A person or the CPU plays `team`, at this keyboard. */
   setPlayer(team: number, level: number): void
   /** What the next match is built from. */
@@ -201,6 +206,7 @@ function defineLand(): ArcadeSettings<LandValues> {
 
 interface DisplayValues extends Record<string, unknown> {
   frameCap: string
+  volume: number
 }
 
 function defineDisplay(): ArcadeSettings<DisplayValues> {
@@ -208,6 +214,7 @@ function defineDisplay(): ArcadeSettings<DisplayValues> {
     namespace: DISPLAY_NAMESPACE,
     fields: {
       frameCap: { type: 'enum', default: String(DEFAULT_FRAME_CAP), values: FRAME_CAPS.map(String) },
+      volume: { type: 'integer', default: DEFAULT_VOLUME, min: 0, max: 100 },
     },
   })
 }
@@ -270,6 +277,7 @@ export function createSettingsStore(onError: (message: string) => void): Setting
     land !== null && savedLand.get('name') ? { name: savedLand.get('name') ?? '', id: savedLand.get('source') || null } : NO_SOURCE
   let bindings = bindingsFrom(savedKeys.all())
   let frameCap = asFrameCap(savedDisplay.get('frameCap'))
+  let volume = savedDisplay.get('volume') ?? DEFAULT_VOLUME
   let players = playersFrom(savedPlayers.all())
 
   const persistent = (): boolean => all.every((s) => s.available)
@@ -317,6 +325,9 @@ export function createSettingsStore(onError: (message: string) => void): Setting
     },
     get frameCap() {
       return frameCap
+    },
+    get volume() {
+      return volume
     },
     get players() {
       return players
@@ -393,6 +404,15 @@ export function createSettingsStore(onError: (message: string) => void): Setting
     setFrameCap(cap) {
       frameCap = asFrameCap(cap)
       savedDisplay.patch({ frameCap: String(frameCap) })
+      check(savedDisplay, 'display settings')
+      notify('display')
+    },
+
+    setVolume(percent) {
+      const next = Math.round(Math.min(100, Math.max(0, Number.isFinite(percent) ? percent : DEFAULT_VOLUME)))
+      if (next === volume) return
+      volume = next
+      savedDisplay.patch({ volume })
       check(savedDisplay, 'display settings')
       notify('display')
     },

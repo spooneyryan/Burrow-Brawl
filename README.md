@@ -83,7 +83,9 @@ game plays by, from the pause between turns, walking speed and jump height
 to each weapon's rounds, damage and crater size. **Display**: a frame rate
 cap of 60, 90 or 120 a second (120 by default; a screen shows no more than
 its own refresh rate). Moles and shots move smoothly between the game's 60
-steps a second at any rate. Settings are kept in the browser. The keys below
+steps a second at any rate. And the volume, 20% to start with while the
+game is being tested (M still mutes it in a match). Settings are kept in
+the browser. The keys below
 are the defaults.
 
 The battlefield fills the window whatever its shape: the whole hill fits in,

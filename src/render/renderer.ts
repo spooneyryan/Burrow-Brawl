@@ -305,6 +305,16 @@ export function createRenderer(options: RendererOptions): Renderer {
     set muted(value: boolean) {
       sounds.muted = value
     },
+    get volume() {
+      return sounds.volume
+    },
+    set volume(value: number) {
+      sounds.volume = value
+    },
+    sampleSound() {
+      sounds.resume()
+      sounds.chime()
+    },
     dispose() {
       if (disposed) return
       disposed = true

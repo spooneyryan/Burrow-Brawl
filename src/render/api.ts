@@ -75,5 +75,9 @@ export interface Renderer {
   /** Call from a user gesture, so the browser lets sound start. */
   resumeAudio(): void
   muted: boolean
+  /** How loud, 0 to 1 (the player's Volume setting). */
+  volume: number
+  /** A short sound at the current volume: what the Volume setting sounds like. */
+  sampleSound(): void
   dispose(): void
 }

@@ -346,8 +346,14 @@ function startGame(doc: Document): void {
     openSettings: (opener, tab) => settings.show(opener, { tab }),
   })
 
+  renderer.volume = store.volume / 100
   store.subscribe((what) => {
     if (what === 'keys') controls.bindings = store.bindings
+    if (what === 'display' && renderer.volume !== store.volume / 100) {
+      renderer.volume = store.volume / 100
+      // So the player hears what they chose.
+      renderer.sampleSound()
+    }
     // The menu wears the teams being chosen; a match keeps its own.
     if (what === 'teams' && mode === 'menu') wearTeams(store.teams)
   })

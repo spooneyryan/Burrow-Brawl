@@ -75,6 +75,8 @@ const GRIND_GAP_MS = 230
 
 export interface Sounds {
   muted: boolean
+  /** How loud, 0 to 1, on top of the game's own mix. */
+  volume: number
   resume(): void
   boom(radius: number): void
   launch(weapon: number): void
@@ -101,11 +103,15 @@ export interface Sounds {
   dispose(): void
 }
 
+/** The master gain at full volume: the level every sound was mixed at. */
+const MIX = 0.7
+
 export function createSounds(): Sounds {
+  let volume = 1
   let player: ReturnType<typeof createSfxPlayer> | null = null
   try {
     // A cache larger than this game's whole list of sounds, so nothing rendered is ever evicted.
-    player = createSfxPlayer({ masterGain: 0.7, cacheSize: 48 })
+    player = createSfxPlayer({ masterGain: MIX * volume, cacheSize: 48 })
   } catch {
     player = null
   }
@@ -182,6 +188,18 @@ export function createSounds(): Sounds {
         if (player) player.enabled = !muted
       } catch {
         // Suspending a context that never started can refuse; muted is muted.
+      }
+    },
+
+    get volume() {
+      return volume
+    },
+    set volume(value: number) {
+      volume = Math.min(1, Math.max(0, Number.isFinite(value) ? value : 1))
+      try {
+        player?.setMasterGain(MIX * volume)
+      } catch {
+        // No audio is silence.
       }
     },
 

@@ -1,4 +1,4 @@
-// THE DISPLAY PANEL: how the game draws, on this machine only. Nothing here
+// THE DISPLAY PANEL: how the game draws and how loud it is, on this machine only. Nothing here
 // reaches the simulation or the other player, so it changes at once, even
 // mid-match.
 
@@ -57,10 +57,70 @@ export function createDisplayPanel(root: HTMLElement, store: SettingsStore, stat
     'Moles and shots move smoothly between the game’s 60 steps a second at any rate. F2 shows the frame rate.'
   row.append(label, control, help)
   set.append(row)
-  root.append(set)
+  let volumeRange: HTMLInputElement | null = null
+  let volumeNumber: HTMLInputElement | null = null
+  root.append(set, soundGroup())
+
+  // -- sound ------------------------------------------------------------------
+
+  function soundGroup(): HTMLElement {
+    const sound = doc.createElement('fieldset')
+    sound.className = 'panel rules-group'
+    const title = doc.createElement('legend')
+    title.className = 'panel-title'
+    title.textContent = 'Sound'
+    sound.append(title)
+
+    const line = doc.createElement('div')
+    line.className = 'rule-row'
+    const name = doc.createElement('label')
+    name.className = 'rule-label'
+    name.htmlFor = 'display-volume'
+    name.textContent = 'Volume'
+    const box = doc.createElement('div')
+    box.className = 'rule-control'
+    const range = doc.createElement('input')
+    range.type = 'range'
+    range.min = '0'
+    range.max = '100'
+    range.step = '5'
+    range.tabIndex = -1
+    range.setAttribute('aria-hidden', 'true')
+    range.addEventListener('input', () => store.setVolume(Number(range.value)))
+    const number = doc.createElement('input')
+    number.type = 'number'
+    number.id = 'display-volume'
+    number.className = 'rule-number'
+    number.min = '0'
+    number.max = '100'
+    number.step = '5'
+    number.inputMode = 'numeric'
+    number.addEventListener('change', () => {
+      const value = Number.parseFloat(number.value)
+      if (Number.isFinite(value)) {
+        store.setVolume(value)
+        status(store.volume === 0 ? 'Volume off.' : `Volume ${store.volume}%.`)
+      }
+      refresh()
+    })
+    const unit = doc.createElement('span')
+    unit.className = 'rule-unit'
+    unit.textContent = '%'
+    box.append(range, number, unit)
+    const note = doc.createElement('p')
+    note.className = 'rule-help'
+    note.textContent = 'How loud the game is. M still turns the sound off and on in a match.'
+    line.append(name, box, note)
+    sound.append(line)
+    volumeRange = range
+    volumeNumber = number
+    return sound
+  }
 
   function refresh(): void {
     for (const radio of radios) radio.checked = Number(radio.value) === store.frameCap
+    if (volumeRange) volumeRange.value = String(store.volume)
+    if (volumeNumber && (doc.activeElement !== volumeNumber || volumeNumber.value === '')) volumeNumber.value = String(store.volume)
   }
   refresh()
   return { refresh }
