@@ -3,7 +3,8 @@
 //
 // Three modes, and the loop asks which one it is in every frame:
 //
-//   menu     — the title card over a still battlefield. Nothing steps.
+//   menu     — the title screen first (src/ui/title.ts), then the menu card
+//              over a still battlefield. Nothing steps.
 //   hotseat  — two players, one keyboard. This file steps the simulation on a
 //              fixed timestep (createLoop). Taking turns, the same keys go to
 //              both seats and the simulation obeys only the team whose turn it
@@ -38,6 +39,7 @@ import { part } from './ui/dom.js'
 import { createMenu } from './ui/menu.js'
 import { createNetReadout } from './ui/netReadout.js'
 import { createOverlays } from './ui/overlays.js'
+import { createTitle } from './ui/title.js'
 import { createScreen } from './ui/screen.js'
 import { createSettings } from './ui/settings.js'
 import { createSettingsStore } from './ui/store.js'
@@ -106,6 +108,7 @@ function startGame(doc: Document): void {
   wearTeams(store.teams)
 
   const arena = part(doc, '#arena', HTMLElement)
+  const titleRoot = part(doc, '#title', HTMLElement)
   const menuRoot = part(doc, '#menu', HTMLElement)
   const pauseRoot = part(doc, '#pause', HTMLElement)
   const overRoot = part(doc, '#over', HTMLElement)
@@ -568,7 +571,17 @@ function startGame(doc: Document): void {
   // path on one machine.
   if (import.meta.env.DEV) Object.assign(win, { coop: session.coop })
 
-  menu.show('home')
+  // The game opens on the title; its button puts the menu up, and the press
+  // is the gesture that lets the sound start.
+  const title = createTitle(titleRoot, {
+    enter() {
+      renderer.sampleSound()
+      menu.show('home')
+    },
+    canReturn: () =>
+      mode === 'menu' && menu.visible && menu.screen === 'home' && !settings.open && !overlays.blocking,
+  })
+  title.show()
   for (const message of early) reportError(message)
   early = null
   loop.start()

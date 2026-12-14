@@ -35,8 +35,9 @@ npm install
 npm run dev
 ```
 
-Open the address Vite prints and choose **Play here** to play on one
-keyboard. Pick the mode, how many teams and the land under **Match rules**
+Open the address Vite prints, press Enter (or tap) on the title screen,
+and choose **Play here** to play on one keyboard. Esc on the menu goes
+back to the title. Pick the mode, how many teams and the land under **Match rules**
 first:
 
 - **Take turns.** One mole moves at a time, and whoever's turn it is uses the

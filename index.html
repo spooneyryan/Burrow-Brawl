@@ -33,8 +33,28 @@
       <span class="visually-hidden">Fullscreen</span>
     </button>
 
+    <!--
+      The title screen, what the game opens on (src/ui/title.ts). Wide windows
+      show the whole painting, the logo painted in; narrow ones the lower half,
+      with the logo, sun and cloud laid over it.
+    -->
+    <section id="title" class="title-screen" aria-label="Title screen">
+      <div class="title-frame">
+        <div class="title-world" aria-hidden="true">
+          <div class="title-art"></div>
+          <div class="title-surf"></div>
+          <img class="title-cloud" src="./src/ui/title/cloud.webp" alt="" loading="lazy" />
+          <img class="title-sun" src="./src/ui/title/sun.webp" alt="" loading="lazy" />
+          <img class="title-logo" src="./src/ui/title/logo.webp" alt="" loading="lazy" />
+          <div class="title-dust"></div>
+        </div>
+        <h1 class="visually-hidden">Burrow Brawl</h1>
+        <button class="title-enter" type="button">Press Enter</button>
+      </div>
+    </section>
+
     <!-- The menu, and the online lobby, which is three screens of one card. -->
-    <section id="menu" class="overlay overlay-menu" aria-label="Menu">
+    <section id="menu" class="overlay overlay-menu" aria-label="Menu" hidden>
       <div class="menu-card">
         <div id="menu-home" class="menu-screen menu-home">
           <div class="menu-intro">
