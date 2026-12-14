@@ -34,14 +34,28 @@ app.Use(async (ctx, next) =>
     await next();
 });
 
+// How long a browser may keep what it was sent. Everything under /assets/ is
+// named by its contents (Vite's hashes), so a new build is a new name: keep it
+// for a year. The pages are not: without a header a browser guesses, and may
+// show the build before a deploy for minutes after it. So they are checked
+// every time (a 304 when nothing changed).
+var files = new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        var hashed = ctx.Context.Request.Path.StartsWithSegments("/assets");
+        ctx.Context.Response.Headers.CacheControl = hashed ? "public, max-age=31536000, immutable" : "no-cache";
+    },
+};
+
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(files);
 // Routing after the static files, not first, where WebApplication puts it
 // unless told. First, it picks the fallback below for a folder address like
 // /demos/ before UseDefaultFiles can make it /demos/index.html, and every
 // page but the home page answers with the home page.
 app.UseRouting();
-app.MapFallbackToFile("index.html");
+app.MapFallbackToFile("index.html", files);
 
 Console.WriteLine("Burrow Brawl: http://localhost:5123  (open two windows)");
 app.Run();
