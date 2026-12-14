@@ -32,6 +32,7 @@
 // sets how far it gets, and how much its hands then wander from the plan.
 
 import {
+  FUSE_CHOICES,
   PHASE_TURN,
   WEAPONS,
   WEAPON_MOLOTOV,
@@ -39,6 +40,7 @@ import {
   WEAPON_ROCKET,
   WEAPON_SHIELD,
   WEAPON_SHOTGUN,
+  settableFuse,
   snapshot,
   restore,
   teamStands,
@@ -47,7 +49,7 @@ import {
   type State,
 } from '../sim/index.js'
 import { cloneState } from './clone.js'
-import { guessFlight, guessWorth } from './flight.js'
+import { guessFlight, guessFuses, guessWorth } from './flight.js'
 import { judge, measure, type Before } from './judge.js'
 import { levelOf, type Level } from './levels.js'
 import {
@@ -101,6 +103,8 @@ interface Guess {
   facing: number
   aim: number
   charge: number
+  /** Seconds to set the fuse to, or 0 to leave it. */
+  fuse: number
   worth: number
 }
 
@@ -376,7 +380,7 @@ export function createSearch(base: State, team: number, levelId: number, random:
         }
         picks = diverse(closer, keep, level.aimStep, level.chargeStep)
       }
-      for (const pick of picks) yield* attempt(origin, shotPlan({ weapon: w, facing: pick.facing, aim: pick.aim, charge: pick.charge, shield }))
+      for (const pick of picks) yield* attempt(origin, shotPlan({ weapon: w, facing: pick.facing, aim: pick.aim, charge: pick.charge, fuse: pick.fuse, shield }))
     }
   }
 
@@ -385,13 +389,22 @@ export function createSearch(base: State, team: number, levelId: number, random:
     const full = scratch.rules.chargeTicks
     for (const w of weapons) {
       if (w === WEAPON_POISON && weapons.includes(WEAPON_MOLOTOV)) continue
+      if (settableFuse(w)) {
+        // Every fuse its thrower could set, from one flight.
+        for (const land of guessFuses(scratch, team, origin.x, origin.y, w, facing, aim, held / full)) {
+          if (land.lost) continue
+          const worth = guessWorth(scratch, team, w, land.x, land.y)
+          if (worth > 1) lists.get(w)!.push({ facing, aim, charge: held, fuse: land.fuse, worth })
+        }
+        continue
+      }
       const land = guessFlight(scratch, origin.x, origin.y, w, facing, aim, held / full)
       if (land.lost) continue
       const x = land.x
       const y = land.y
       const record = (weapon: number): void => {
         const worth = guessWorth(scratch, team, weapon, x, y)
-        if (worth > 1) lists.get(weapon)!.push({ facing, aim, charge: held, worth })
+        if (worth > 1) lists.get(weapon)!.push({ facing, aim, charge: held, fuse: 0, worth })
       }
       record(w)
       if (w === WEAPON_MOLOTOV && weapons.includes(WEAPON_POISON)) record(WEAPON_POISON)
@@ -433,6 +446,7 @@ export function createSearch(base: State, team: number, levelId: number, random:
         nudges.push({ charge: t.shot.charge + 1 }, { charge: t.shot.charge - 1 }, { aim: t.shot.aim + 1 }, { aim: t.shot.aim - 1 })
         nudges.push({ charge: t.shot.charge + 2 }, { charge: t.shot.charge - 2 })
       }
+      if (t.shot.fuse > 0) for (const f of [t.shot.fuse - 1, t.shot.fuse + 1]) if (f >= 1 && f <= FUSE_CHOICES) nudges.push({ fuse: f })
       for (const n of nudges) {
         const shot = { ...t.shot, ...n }
         shot.aim = clampAim(shot.aim)
@@ -506,7 +520,7 @@ export function createSearch(base: State, team: number, levelId: number, random:
         .sort((a, b) => b.score - a.score)
         .slice(0, count)
         .map((t) => ({
-          label: `${WEAPONS[t.shot.weapon]!.name} ${t.shot.facing > 0 ? 'right' : 'left'} at ${t.shot.aim}° (${t.shot.charge}) from ${t.origin.label}${t.retreat >= 0 ? `, then ${RETREATS[t.retreat]!.label}` : ''}`,
+          label: `${WEAPONS[t.shot.weapon]!.name} ${t.shot.facing > 0 ? 'right' : 'left'} at ${t.shot.aim}° (${t.shot.charge})${t.shot.fuse > 0 ? `, fuse ${t.shot.fuse} s` : ''} from ${t.origin.label}${t.retreat >= 0 ? `, then ${RETREATS[t.retreat]!.label}` : ''}`,
           score: t.score,
           raw: t.raw,
           threat: t.threat,
@@ -533,7 +547,15 @@ function nearestEnemyX(state: State, team: number, x: number): number {
 }
 
 function same(a: ShotPlan, b: ShotPlan): boolean {
-  return a.weapon === b.weapon && a.facing === b.facing && a.aim === b.aim && a.charge === b.charge && a.trigger === b.trigger && a.retarget === b.retarget
+  return (
+    a.weapon === b.weapon &&
+    a.facing === b.facing &&
+    a.aim === b.aim &&
+    a.charge === b.charge &&
+    a.trigger === b.trigger &&
+    a.retarget === b.retarget &&
+    a.fuse === b.fuse
+  )
 }
 
 /** Hurt, with an enemy close: worth raising the shield first, when it still has one. */

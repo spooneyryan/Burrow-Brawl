@@ -267,6 +267,12 @@ export interface State extends RandomState {
   weapon: number[]
   /** Rounds left per team, per weapon. -1 is unlimited. */
   ammo: number[][]
+  /**
+   * Per team, per weapon: ticks on the fuse of the next one thrown. Starts at
+   * the rules' fuse; the number keys change it for a weapon with a settable
+   * fuse (`settableFuse`), and it stays as set for the rest of the match.
+   */
+  fuse: number[][]
   /** Per team: ticks fire has been held this shot. 0 when not charging. */
   charge: number[]
   /** Per team: shots the selected weapon has left this turn, or this volley in free-for-all. */

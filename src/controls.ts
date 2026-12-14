@@ -33,13 +33,13 @@
 // PRESSES ARE LATCHED, NOT POLLED. A tick samples what is held at that moment,
 // and a key pressed and released between two samples — a quick tap, or a
 // hidden tab sampling a second of ticks at once — would never be seen. Every
-// press is therefore held for at least the next sample. Weapon choices and
-// mole switches are the same latch, sent on one tick only, because the
+// press is therefore held for at least the next sample. Weapon choices, fuse
+// choices and mole switches are the same latch, sent on one tick only, because the
 // simulation reads them as "do this now" rather than as a held button.
 
 import { defineSettings, type SettingsField, type SettingsStore } from '@ccllc/arcade/core'
 import { createInput, type ActionSpec } from '@ccllc/arcade/platform'
-import { WEAPONS, packInput, type Input } from './sim/index.js'
+import { FUSE_CHOICES, WEAPONS, packInput, type Input } from './sim/index.js'
 
 /** What the weapon-cycling keys step from: the weapon on screen, and what is left of each. */
 export interface WeaponSelection {
@@ -57,7 +57,7 @@ const HELD = ['left', 'right', 'up', 'down', 'jump', 'flip', 'fire'] as const
 type Held = (typeof HELD)[number]
 
 /** The actions of one player's set, in the order a settings table lists them. */
-export type PlayerAction = Held | 'switchMole' | 'prevWeapon' | 'nextWeapon' | `weapon${number}`
+export type PlayerAction = Held | 'switchMole' | 'prevWeapon' | 'nextWeapon' | `weapon${number}` | `fuse${number}`
 export type CommonAction = 'pause' | 'mute' | 'netStats' | 'zoomIn' | 'zoomOut' | 'zoomReset'
 
 /** One player's keys: KeyboardEvent.code strings per action. */
@@ -82,6 +82,9 @@ export interface ActionInfo {
   readonly label: string
 }
 
+/** The fuse lengths a key can choose, in seconds: 1 to FUSE_CHOICES. */
+export const FUSE_SECONDS: readonly number[] = Array.from({ length: FUSE_CHOICES }, (_, i) => i + 1)
+
 /** Every action of a player set, labelled. Weapons are one each, from WEAPONS. */
 export const PLAYER_ACTIONS: readonly ActionInfo[] = [
   { id: 'left', label: 'Walk left' },
@@ -95,6 +98,7 @@ export const PLAYER_ACTIONS: readonly ActionInfo[] = [
   { id: 'prevWeapon', label: 'Previous weapon' },
   { id: 'nextWeapon', label: 'Next weapon' },
   ...WEAPONS.map((weapon) => ({ id: weaponAction(weapon.id), label: weapon.name })),
+  ...FUSE_SECONDS.map((seconds) => ({ id: fuseAction(seconds), label: `Fuse ${seconds} s (grenades)` })),
 ]
 
 export const COMMON_ACTIONS: readonly ActionInfo[] = [
@@ -113,22 +117,35 @@ export function weaponAction(id: number): `weapon${number}` {
   return `weapon${id}`
 }
 
+export function fuseAction(seconds: number): `fuse${number}` {
+  return `fuse${seconds}`
+}
+
+/** The top letter row, Q to P: the weapons, in order. */
+const LETTER_ROW = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyP']
+
 const digit = (n: number): string => `Digit${n}`
 const numpad = (n: number): string => `Numpad${n}`
 
-/** Turns at one keyboard, and every online match: either hand works. */
+/**
+ * Turns at one keyboard, and every online match. Weapons on the top letter
+ * row (Q is the first), stepped through with [ and ]; the number keys set a
+ * grenade's fuse in seconds. The row is the weapons', so walking and aiming
+ * are on the arrows alone.
+ */
 const SHARED: PlayerKeys = {
-  left: ['ArrowLeft', 'KeyA'],
-  right: ['ArrowRight', 'KeyD'],
-  up: ['ArrowUp', 'KeyW'],
-  down: ['ArrowDown', 'KeyS'],
+  left: ['ArrowLeft'],
+  right: ['ArrowRight'],
+  up: ['ArrowUp'],
+  down: ['ArrowDown'],
   jump: ['Enter', 'NumpadEnter'],
   flip: ['Backspace'],
   fire: ['Space'],
   switchMole: ['Tab'],
-  prevWeapon: ['KeyQ'],
-  nextWeapon: ['KeyE'],
-  ...Object.fromEntries(WEAPONS.map((weapon) => [weaponAction(weapon.id), [digit(weapon.id + 1), numpad(weapon.id + 1)]])),
+  prevWeapon: ['BracketLeft'],
+  nextWeapon: ['BracketRight'],
+  ...Object.fromEntries(WEAPONS.map((weapon) => [weaponAction(weapon.id), LETTER_ROW[weapon.id] ? [LETTER_ROW[weapon.id]!] : []])),
+  ...Object.fromEntries(FUSE_SECONDS.map((seconds) => [fuseAction(seconds), [digit(seconds), numpad(seconds)]])),
 }
 
 /**
@@ -147,7 +164,10 @@ const LEFT: PlayerKeys = {
   switchMole: ['Tab'],
   prevWeapon: ['KeyQ'],
   nextWeapon: ['KeyE'],
+  // The letter row is this player's walking and aiming, so weapons stay on
+  // the numbers here, and fuses have no key until one is given in Settings.
   ...Object.fromEntries(WEAPONS.map((weapon) => [weaponAction(weapon.id), [digit(weapon.id + 1)]])),
+  ...Object.fromEntries(FUSE_SECONDS.map((seconds) => [fuseAction(seconds), []])),
 }
 
 const RIGHT: PlayerKeys = {
@@ -162,6 +182,7 @@ const RIGHT: PlayerKeys = {
   prevWeapon: [],
   nextWeapon: ['Comma'],
   ...Object.fromEntries(WEAPONS.map((weapon) => [weaponAction(weapon.id), [numpad(weapon.id + 1)]])),
+  ...Object.fromEntries(FUSE_SECONDS.map((seconds) => [fuseAction(seconds), []])),
 }
 
 const COMMON: CommonKeys = {
@@ -172,7 +193,7 @@ const COMMON: CommonKeys = {
   netStats: ['F3', 'Backquote'],
   zoomIn: ['Equal', 'NumpadAdd'],
   zoomOut: ['Minus', 'NumpadSubtract'],
-  // Digit0 stays here, beside the nine weapons on 1 to 9.
+  // Digit0 stays here, beside the fuses on 1 to 5.
   zoomReset: ['Digit0', 'Numpad0'],
 }
 
@@ -268,8 +289,37 @@ const SETS: readonly KeySetName[] = ['shared', 'left', 'right', 'common']
 
 export type BindingsSettings = SettingsStore<Record<string, string>>
 
-/** The saved keys. Read them with `bindingsFrom`, write them with `bindingsPatch`. */
-export function defineBindingsSettings(): BindingsSettings {
+/**
+ * Version 2 moved the shared set's weapons from the numbers to the letter
+ * row (the numbers are fuses now) and its weapon stepping to [ and ], and
+ * took W A S D off walking and aiming. A version 1 save holds every key,
+ * defaults included, so each shared key still as version 1 had it is dropped
+ * to take the new default; keys a player chose stay theirs.
+ */
+const BINDINGS_VERSION = 2
+
+const V1_SHARED: Readonly<Record<string, string>> = {
+  left: 'ArrowLeft KeyA',
+  right: 'ArrowRight KeyD',
+  up: 'ArrowUp KeyW',
+  down: 'ArrowDown KeyS',
+  prevWeapon: 'KeyQ',
+  nextWeapon: 'KeyE',
+  ...Object.fromEntries(WEAPONS.map((weapon) => [weaponAction(weapon.id), `Digit${weapon.id + 1} Numpad${weapon.id + 1}`])),
+}
+
+function migrateBindings(values: unknown, from: number): unknown {
+  if (from >= BINDINGS_VERSION || values === null || typeof values !== 'object') return values
+  const out = { ...(values as Record<string, unknown>) }
+  for (const [action, old] of Object.entries(V1_SHARED)) if (out[`shared.${action}`] === old) delete out[`shared.${action}`]
+  return out
+}
+
+/**
+ * The saved keys. Read them with `bindingsFrom`, write them with `bindingsPatch`.
+ * `storage` is for tests; the page keeps them in localStorage.
+ */
+export function defineBindingsSettings(storage?: Storage | null): BindingsSettings {
   const defaults = defaultBindings()
   const fields: Record<string, SettingsField> = {}
   for (const set of SETS) {
@@ -278,7 +328,13 @@ export function defineBindingsSettings(): BindingsSettings {
       fields[`${set}.${action.id}`] = { type: 'string', default: encodeKeys(keys[action.id] ?? []), maxLength: 80 }
     }
   }
-  return defineSettings<Record<string, string>>({ namespace: BINDINGS_NAMESPACE, fields })
+  return defineSettings<Record<string, string>>({
+    namespace: BINDINGS_NAMESPACE,
+    version: BINDINGS_VERSION,
+    fields,
+    migrate: (values, from) => migrateBindings(values, from) as Record<string, string>,
+    ...(storage !== undefined ? { storage } : {}),
+  })
 }
 
 /** The bindings in a settings store's values, normalized. */
@@ -448,6 +504,8 @@ function isTextField(target: unknown): boolean {
 interface Latches {
   tapped: Set<Held>
   weapon: number
+  /** Seconds of fuse chosen, or 0. */
+  fuse: number
   switchMole: boolean
 }
 
@@ -486,7 +544,7 @@ export function createControls(options: ControlsOptions): GameControls {
       isTextEntry: (target: unknown) => !options.live() || isTextField(target),
     })
 
-    latches = players.map(() => ({ tapped: new Set<Held>(), weapon: -1, switchMole: false }))
+    latches = players.map(() => ({ tapped: new Set<Held>(), weapon: -1, fuse: 0, switchMole: false }))
     players.forEach((_, p) => {
       const latch = latches[p]!
       for (const name of HELD) input.onPress(`${p}.${name}`, () => latch.tapped.add(name))
@@ -496,6 +554,11 @@ export function createControls(options: ControlsOptions): GameControls {
       for (const weapon of WEAPONS) {
         input.onPress(`${p}.${weaponAction(weapon.id)}`, () => {
           latch.weapon = weapon.id
+        })
+      }
+      for (const seconds of FUSE_SECONDS) {
+        input.onPress(`${p}.${fuseAction(seconds)}`, () => {
+          latch.fuse = seconds
         })
       }
       input.onPress(`${p}.prevWeapon`, () => cycle(p, -1))
@@ -566,9 +629,11 @@ export function createControls(options: ControlsOptions): GameControls {
           fire: down('fire'),
           weapon: latch.weapon,
           switchMole: latch.switchMole,
+          fuse: latch.fuse,
         })
         latch.tapped.clear()
         latch.weapon = -1
+        latch.fuse = 0
         latch.switchMole = false
       })
       return out
@@ -579,6 +644,7 @@ export function createControls(options: ControlsOptions): GameControls {
       for (const latch of latches) {
         latch.tapped.clear()
         latch.weapon = -1
+        latch.fuse = 0
         latch.switchMole = false
       }
     },

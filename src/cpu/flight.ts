@@ -22,6 +22,8 @@ import {
   WEAPON_MOLOTOV,
   WEAPON_POISON,
   WEAPON_ROCKET,
+  FUSE_CHOICES,
+  TPS,
   WIND_ACCEL,
   WORLD_H,
   WORLD_W,
@@ -92,6 +94,17 @@ export interface Landing {
 
 const landing: Landing = { x: 0, y: 0, lost: false }
 
+/** Where a thrown grenade bursts with one fuse length. */
+export interface FuseLanding extends Landing {
+  /** Seconds to set the fuse to, or 0 for the fuse as it is set already. */
+  fuse: number
+}
+
+// While `guessFuses` runs one flight, the ticks at which to note where it is.
+let marking = false
+let markTicks: number[] = []
+const fuseOut: FuseLanding[] = []
+
 /**
  * Where a throw from (x, y) bursts. The answer is reused between calls: copy
  * what you keep.
@@ -104,6 +117,7 @@ export function guessFlight(
   facing: number,
   aim: number,
   power: number,
+  fuseTicks = -1,
 ): Landing {
   const rules = state.rules
   const radians = (aim * Math.PI) / 180
@@ -123,7 +137,9 @@ export function guessFlight(
   const contact = weaponId === WEAPON_ROCKET || weaponId === WEAPON_MOLOTOV || weaponId === WEAPON_POISON
   const windy = weaponId === WEAPON_ROCKET
   const bounce = weaponId === WEAPON_CLUSTER ? WEAPONS[WEAPON_CLUSTER]!.bounce : WEAPONS[WEAPON_GRENADE]!.bounce
-  let fuse = weaponId === WEAPON_GRENADE ? rules.grenadeFuse : weaponId === WEAPON_CLUSTER ? rules.clusterFuse : 0
+  let fuse = fuseTicks >= 0 ? fuseTicks : weaponId === WEAPON_GRENADE ? rules.grenadeFuse : weaponId === WEAPON_CLUSTER ? rules.clusterFuse : 0
+  let mi = 0
+  const marks = marking ? markTicks.length : 0
   const reach = CRITTER_R + PROJECTILE_R
   const grid = gridOf(state.terrain)
   landing.lost = false
@@ -140,6 +156,7 @@ export function guessFlight(
       x += vx
       y += vy
       if (y > WATER_Y || x < -300 || x > WORLD_W + 300) break
+      while (mi < marks && markTicks[mi]! <= age) note(mi++, x, y, false)
       if (!contact && --fuse <= 0) {
         landing.x = x
         landing.y = y
@@ -186,6 +203,7 @@ export function guessFlight(
         }
         if (vx * vx + vy * vy < 0.25) {
           // At rest, on land that (here) never changes: it bursts where it lies.
+          while (mi < marks) note(mi++, x, y, false)
           landing.x = x
           landing.y = y
           return landing
@@ -196,6 +214,7 @@ export function guessFlight(
       y = ny
     }
     if (y > WATER_Y || x < -300 || x > WORLD_W + 300) break
+    while (mi < marks && markTicks[mi]! <= age) note(mi++, x, y, false)
     if (!contact) {
       fuse -= 1
       if (fuse <= 0) {
@@ -205,10 +224,50 @@ export function guessFlight(
       }
     }
   }
+  while (mi < marks) note(mi++, x, y, true)
   landing.x = x
   landing.y = y
   landing.lost = true
   return landing
+}
+
+function note(i: number, x: number, y: number, lost: boolean): void {
+  const out = fuseOut[i]!
+  out.x = x
+  out.y = y
+  out.lost = lost
+}
+
+/**
+ * Where a grenade or cluster thrown this way bursts with every fuse its
+ * thrower could set: as set now (`fuse` 0), and 1 to FUSE_CHOICES seconds.
+ * One flight, noted at each length. The list is reused between calls.
+ */
+export function guessFuses(
+  state: State,
+  team: number,
+  fromX: number,
+  fromY: number,
+  weaponId: number,
+  facing: number,
+  aim: number,
+  power: number,
+): readonly FuseLanding[] {
+  const current = state.fuse[team]?.[weaponId] ?? 0
+  const pairs: [number, number][] = [[current, 0]]
+  for (let s = 1; s <= FUSE_CHOICES; s += 1) if (s * TPS !== current) pairs.push([s * TPS, s])
+  pairs.sort((a, b) => a[0] - b[0])
+  markTicks = pairs.map((p) => p[0])
+  while (fuseOut.length < pairs.length) fuseOut.push({ x: 0, y: 0, lost: false, fuse: 0 })
+  fuseOut.length = pairs.length
+  pairs.forEach((p, i) => (fuseOut[i]!.fuse = p[1]))
+  marking = true
+  try {
+    guessFlight(state, fromX, fromY, weaponId, facing, aim, power, markTicks[markTicks.length - 1]!)
+  } finally {
+    marking = false
+  }
+  return fuseOut
 }
 
 function moleNear(state: State, x0: number, y0: number, x1: number, y1: number): boolean {

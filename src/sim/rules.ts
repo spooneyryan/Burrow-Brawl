@@ -89,8 +89,8 @@ export const RULE_FIELDS: readonly RuleField[] = [
   field({ key: 'launchPower', label: 'Throwing power', group: 'Weapons', unit: 'percent', min: 50, max: 200, step: 5, default: 100 }),
   field({ key: 'knockback', label: 'Knockback', group: 'Weapons', unit: 'percent', min: 0, max: 300, step: 10, default: 100 }),
   field({ key: 'shotgunShots', label: 'Shotgun shots per turn', group: 'Weapons', unit: 'count', min: 1, max: 6, step: 1, default: 2 }),
-  field({ key: 'grenadeFuse', label: 'Grenade fuse', group: 'Weapons', unit: 'ticks', min: 30, max: 600, step: 30, default: 180 }),
-  field({ key: 'clusterFuse', label: 'Cluster fuse', group: 'Weapons', unit: 'ticks', min: 30, max: 600, step: 30, default: 150 }),
+  field({ key: 'grenadeFuse', label: 'Grenade fuse', group: 'Weapons', unit: 'ticks', min: 30, max: 600, step: 30, default: 180, help: 'What it starts at. In a match the number keys set it to 1 to 5 seconds.' }),
+  field({ key: 'clusterFuse', label: 'Cluster fuse', group: 'Weapons', unit: 'ticks', min: 30, max: 600, step: 30, default: 150, help: 'What it starts at. In a match the number keys set it to 1 to 5 seconds.' }),
   field({ key: 'bomblets', label: 'Cluster bomblets', group: 'Weapons', unit: 'count', min: 0, max: 12, step: 1, default: 5 }),
 
   // -- Shield, digger and roller

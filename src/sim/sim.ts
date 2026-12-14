@@ -62,6 +62,7 @@ import {
   GRAVITY,
   GRENADE_SLIDE,
   JUMP_VX,
+  FUSE_CHOICES,
   JUMP_VY,
   KIN_SLOT,
   LAUNCH_MAX_SPEED,
@@ -113,9 +114,10 @@ import {
   WORLD_H,
   WORLD_W,
   seatOf,
+  settableFuse,
   type WeaponDef,
 } from './constants.js'
-import { BIT_DOWN, BIT_FIRE, BIT_FLIP, BIT_JUMP, BIT_LEFT, BIT_RIGHT, BIT_SWITCH, BIT_UP, held, weaponChoice } from './input.js'
+import { BIT_DOWN, BIT_FIRE, BIT_FLIP, BIT_JUMP, BIT_LEFT, BIT_RIGHT, BIT_SWITCH, BIT_UP, fuseChoice, held, weaponChoice } from './input.js'
 import { normalizeRules } from './rules.js'
 import {
   carve,
@@ -171,6 +173,11 @@ const damageOf = (rules: Rules, id: number, base: number): number => Math.round(
  * The weapon a team falls back on when its own has run out: the first that
  * still has rounds and can be fired (a shield cannot). The rocket when none.
  */
+/** The fuse a weapon starts a match with: the rules' for the grenade and the cluster, its own for the rest. */
+function startingFuse(rules: Rules, weapon: WeaponDef): number {
+  return weapon.id === WEAPON_GRENADE ? rules.grenadeFuse : weapon.id === WEAPON_CLUSTER ? rules.clusterFuse : weapon.fuse
+}
+
 function fallbackWeapon(state: State, team: number): number {
   const ammo = state.ammo[team]!
   for (const weapon of WEAPONS) if (weapon.kind !== 'shield' && ammo[weapon.id] !== 0) return weapon.id
@@ -203,6 +210,7 @@ export function createSim(seed: number, rules?: Partial<Rules>, land?: Uint8Arra
     selected: [],
     weapon: [],
     ammo: [],
+    fuse: [],
     charge: [],
     shotsLeft: [],
     cooldown: [],
@@ -216,6 +224,7 @@ export function createSim(seed: number, rules?: Partial<Rules>, land?: Uint8Arra
   for (let team = 0; team < teams; team += 1) {
     state.selected.push(-1)
     state.ammo.push(state.rules.ammo.slice())
+    state.fuse.push(WEAPONS.map((w) => startingFuse(state.rules, w)))
     state.weapon.push(0)
     state.weapon[team] = fallbackWeapon(state, team)
     state.charge.push(0)
@@ -684,6 +693,9 @@ function control(state: State, team: number, input: Input, prev: Input): void {
       if (state.shotsLeft[team] !== 0) state.shotsLeft[team] = shotsOf(rules, weapon)
     }
   }
+  // A fuse can be set whenever the mole could throw, mid-charge included.
+  const seconds = fuseChoice(input)
+  if (seconds > 0 && settableFuse(weapon.id)) state.fuse[team]![weapon.id] = Math.min(FUSE_CHOICES, seconds) * TPS
   if (state.cooldown[team]! > 0 || state.shotsLeft[team]! <= 0) return
   if (state.ammo[team]![weapon.id] === 0 && state.charge[team] === 0) return
 
@@ -951,7 +963,7 @@ function launch(state: State, team: number, critter: Critter, weapon: WeaponDef,
   const top = (LAUNCH_MAX_SPEED * rules.launchPower) / 100
   const speed = LAUNCH_MIN_SPEED + (top - LAUNCH_MIN_SPEED) * power
   const { x, y } = muzzle(state, critter, aim, CRITTER_R + 6)
-  const fuse = weapon.id === WEAPON_GRENADE ? rules.grenadeFuse : weapon.id === WEAPON_CLUSTER ? rules.clusterFuse : weapon.fuse
+  const fuse = settableFuse(weapon.id) ? state.fuse[team]![weapon.id]! : startingFuse(rules, weapon)
   state.projectiles.push(newProjectile(projectileKind(weapon.id), x, y, aim.x * speed, aim.y * speed, fuse, critter.team))
   state.events.push({ type: 'fire', weapon: weapon.id, team: critter.team, x, y })
   spend(state, team, weapon)

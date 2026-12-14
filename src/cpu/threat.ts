@@ -26,9 +26,10 @@ import {
   WORLD_W,
   solidAt,
   teamStands,
+  settableFuse,
   type State,
 } from '../sim/index.js'
-import { guessFlight, guessHarm, harmTo } from './flight.js'
+import { guessFlight, guessFuses, guessHarm, harmTo } from './flight.js'
 
 const AIM_LOW = -40
 const AIM_HIGH = 88
@@ -51,6 +52,15 @@ export function threatAfter(state: State, team: number): number {
     for (let aim = AIM_LOW; aim <= AIM_HIGH; aim += AIM_STEP) {
       for (const power of POWERS) {
         for (const w of throws) {
+          if (settableFuse(w)) {
+            // Whatever fuse they set.
+            for (const land of guessFuses(state, them, mover.x, mover.y, w, facing, aim, power)) {
+              if (land.lost) continue
+              const harm = guessHarm(state, team, w, land.x, land.y)
+              if (harm > worst) worst = harm
+            }
+            continue
+          }
           const land = guessFlight(state, mover.x, mover.y, w, facing, aim, power)
           if (land.lost) continue
           let harm = guessHarm(state, team, w, land.x, land.y)

@@ -91,12 +91,13 @@ and the sky, the far hills and the sea carry on past its edges.
 
 | Key | Does |
 |---|---|
-| ← → (or A D) | walk |
-| ↑ ↓ (or W S) | aim — tap for fine steps, hold to sweep |
+| ← → | walk |
+| ↑ ↓ | aim — tap for fine steps, hold to sweep |
 | Space | hold to wind up a throw, release to let go; press to fire the shotgun |
 | Enter | jump forward |
 | Backspace | backflip, high and backwards |
-| 1–9, Q E | choose a weapon (before you use it this turn) |
+| Q W E R T Y U I O, [ ] | choose a weapon (before you use it this turn): the top letter row in the weapon bar's order, or step through them |
+| 1–5 | the grenade's or cluster's fuse, in seconds; it stays as set until you change it |
 | Tab | free-for-all: control your next mole |
 | M | mute |
 | Esc | pause |
@@ -110,6 +111,10 @@ Free-for-all on one keyboard:
 | jump, backflip | F, R | Right Shift, / |
 | next mole | Tab | . |
 | weapon | 1–9, Q E | Numpad 1–9, , |
+
+The letter row is the left player's walking and aiming here, so the
+weapons stay on the numbers, and the fuse keys are free to give in
+Settings → Controls.
 
 For everyone, in any mode:
 

@@ -20,6 +20,7 @@ export function cloneState(state: State): State {
     selected: [...state.selected],
     weapon: [...state.weapon],
     ammo: state.ammo.map((rounds) => [...rounds]),
+    fuse: state.fuse.map((ticks) => [...ticks]),
     charge: [...state.charge],
     shotsLeft: [...state.shotsLeft],
     cooldown: [...state.cooldown],

@@ -53,6 +53,8 @@ export interface Snap {
   weapon: number[]
   /** `ammo[team][weapon]`, flattened team by team. */
   ammo: number[]
+  /** `fuse[team][weapon]`, flattened the same way. */
+  fuse: number[]
   nextSlot: number[]
   prevInput: number[]
   critters: Float64Array
@@ -81,6 +83,7 @@ export function snapshot(state: State, reuse?: Snap): Snap {
       aimHold: [],
       weapon: [],
       ammo: [],
+      fuse: [],
       nextSlot: [],
       prevInput: [],
       critters: new Float64Array(0),
@@ -113,6 +116,9 @@ export function snapshot(state: State, reuse?: Snap): Snap {
   let a = 0
   for (const team of state.ammo) for (const rounds of team) snap.ammo[a++] = rounds
   snap.ammo.length = a
+  let f = 0
+  for (const team of state.fuse) for (const ticks of team) snap.fuse[f++] = ticks
+  snap.fuse.length = f
 
   // A buffer handed back from a match with a different team size is the wrong
   // length; a fresh one costs nothing next to a wrong restore.
@@ -182,6 +188,8 @@ export function restore(state: State, snap: Snap): void {
   copyInto(state.prevInput, snap.prevInput)
   let a = 0
   for (const team of state.ammo) for (let i = 0; i < team.length; i += 1) team[i] = snap.ammo[a++]!
+  let f = 0
+  for (const team of state.fuse) for (let i = 0; i < team.length; i += 1) team[i] = snap.fuse[f++]!
 
   let c = 0
   for (const critter of state.critters) {
@@ -247,6 +255,7 @@ export function fingerprint(state: State): number {
   }
   for (const weapon of state.weapon) h = mixInt(h, weapon)
   for (const team of state.ammo) for (const rounds of team) h = mixInt(h, rounds)
+  for (const team of state.fuse) for (const ticks of team) h = mixInt(h, ticks)
   for (const slot of state.nextSlot) h = mixInt(h, slot)
   for (const input of state.prevInput) h = mixInt(h, input)
   for (const critter of state.critters) {

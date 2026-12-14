@@ -6,7 +6,9 @@
 // settings dialog's Controls tab.
 
 import { WEAPONS } from '../sim/index.js'
-import { keyLabel, weaponAction, type KeyBindings, type PlayerKeys } from '../controls.js'
+import { FUSE_SECONDS, fuseAction, keyLabel, weaponAction, type KeyBindings, type PlayerKeys } from '../controls.js'
+
+const LETTERS = 'QWERTYUIOP'
 
 type Doc = Document
 
@@ -75,19 +77,27 @@ function firsts(doc: Doc, keys: Record<string, readonly string[]>, actions: read
   return out
 }
 
-/**
- * The weapon keys, shortened when they run in order: 1–6 rather than six
- * keys, then the step keys.
- */
-function weaponKeys(doc: Doc, set: PlayerKeys): (Node | string)[] {
-  const firsts = WEAPONS.map((weapon) => set[weaponAction(weapon.id)]?.[0] ?? '')
+/** Keys, shortened when they run in order: 1–5 or Q–O rather than every key. */
+function runOf(doc: Doc, firsts: readonly string[]): (Node | string)[] {
   const out: (Node | string)[] = []
-  const run = (prefix: string): boolean => firsts.every((code, id) => code === `${prefix}${id + 1}`)
-  if (firsts.length > 1 && (run('Digit') || run('Numpad'))) {
+  const run = (prefix: string): boolean => firsts.every((code, i) => code === `${prefix}${i + 1}`)
+  const letters = firsts.every((code, i) => code === `Key${LETTERS[i]}`)
+  if (firsts.length > 1 && (run('Digit') || run('Numpad') || letters)) {
     out.push(kbd(doc, firsts[0]!), '–', kbd(doc, firsts[firsts.length - 1]!))
   } else {
     for (const code of firsts) if (code) out.push(kbd(doc, code))
   }
+  return out
+}
+
+/** The fuse keys, as a run where they make one. */
+function fuseKeys(doc: Doc, set: PlayerKeys): (Node | string)[] {
+  return runOf(doc, FUSE_SECONDS.map((seconds) => set[fuseAction(seconds)]?.[0] ?? ''))
+}
+
+/** The weapon keys, as a run where they make one, then the step keys. */
+function weaponKeys(doc: Doc, set: PlayerKeys): (Node | string)[] {
+  const out = runOf(doc, WEAPONS.map((weapon) => set[weaponAction(weapon.id)]?.[0] ?? ''))
   const steps = [set['prevWeapon']?.[0], set['nextWeapon']?.[0]].filter((code): code is string => !!code)
   if (steps.length > 0) {
     out.push(' ')
@@ -112,6 +122,7 @@ export function renderLegend(root: HTMLElement, bindings: KeyBindings): void {
     row(doc, firsts(doc, s, ['jump']), 'Jump'),
     row(doc, firsts(doc, s, ['flip']), 'Backflip'),
     row(doc, weaponKeys(doc, s), 'Pick weapon'),
+    row(doc, fuseKeys(doc, s), 'Fuse in seconds (grenade, cluster)'),
     row(doc, firsts(doc, c, ['mute']), 'Sound on/off'),
     row(doc, firsts(doc, c, ['pause']), 'Pause'),
     row(doc, firsts(doc, s, ['switchMole']), 'Next mole (free-for-all)'),

@@ -24,6 +24,9 @@ const WEAPON_SHIFT = 7
 const WEAPON_MASK = 15
 /** Free-for-all: control the team's next mole. */
 export const BIT_SWITCH = 11
+/** Bits 12 to 14 carry a fuse choice: 0 is "no change", n is n seconds (room for seven). */
+const FUSE_SHIFT = 12
+const FUSE_MASK = 7
 
 export interface Controls {
   left: boolean
@@ -41,6 +44,8 @@ export interface Controls {
   weapon: number
   /** Free-for-all: take control of the team's next mole. */
   switchMole?: boolean
+  /** Seconds to set the held weapon's fuse to (1 to 7), or 0 / absent to leave it. */
+  fuse?: number
 }
 
 export const NO_INPUT: Input = 0
@@ -50,11 +55,15 @@ export function packInput(c: Controls): Input {
   return (
     packBits([c.left, c.right, c.up, c.down, c.jump, c.flip, c.fire]) |
     (select << WEAPON_SHIFT) |
-    (c.switchMole ? 1 << BIT_SWITCH : 0)
+    (c.switchMole ? 1 << BIT_SWITCH : 0) |
+    ((c.fuse && c.fuse > 0 && c.fuse <= FUSE_MASK ? c.fuse : 0) << FUSE_SHIFT)
   )
 }
 
 export const held = (input: Input, bit: number): boolean => bitAt(input, bit)
+
+/** The seconds this input sets the held weapon's fuse to, or 0. */
+export const fuseChoice = (input: Input): number => (input >> FUSE_SHIFT) & FUSE_MASK
 
 /** The weapon id this input asks for, or -1. */
 export const weaponChoice = (input: Input): number => ((input >> WEAPON_SHIFT) & WEAPON_MASK) - 1

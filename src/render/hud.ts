@@ -17,7 +17,8 @@
 //                          ammunition: taking turns, the active team's; in
 //                          free-for-all online, this player's; in free-for-all
 //                          at one keyboard, hidden, because a tag under each
-//                          mole says it
+//                          mole says it. Beside them, for a grenade or a
+//                          cluster, the fuse it will be thrown with
 //
 // Bottom-centre and bottom-right are left empty on purpose: the shell keeps
 // its weapon bar and its network readout there, anchored to the window.
@@ -50,6 +51,7 @@ import {
   WORLD_W,
   isKin,
   seatOf,
+  settableFuse,
   type State,
 } from '../sim/index.js'
 import { teamTheme } from '../theme.js'
@@ -63,6 +65,8 @@ const kinField = (team: number): string => `kin-${team}`
 const NO_WEAPON = 'data-no-weapon'
 /** The weapon shown, by id, for its icon. */
 const WEAPON_ATTR = 'data-weapon'
+/** Set while the weapon shown has no fuse to set. */
+const NO_FUSE = 'data-no-fuse'
 /** Set while the weapon shown has no rounds left. */
 const EMPTY_ATTR = 'data-empty'
 /** The team whose turn it is, for its ring. */
@@ -123,6 +127,7 @@ function buildHud(teams: readonly TeamLook[], kin: number): HudDefinition {
   side(1)
   fields.push({ id: 'weapon', kind: 'text', label: 'Weapon', slot: 'bottom-left', maxLength: 16 })
   fields.push({ id: 'ammo', kind: 'text', label: 'Ammo', slot: 'bottom-left', maxLength: 4 })
+  fields.push({ id: 'fuse', kind: 'text', label: 'Fuse', slot: 'bottom-left', maxLength: 6 })
 
   const iconCss = WEAPONS.map(
     (weapon) =>
@@ -179,6 +184,8 @@ function buildHud(teams: readonly TeamLook[], kin: number): HudDefinition {
       ...iconCss,
       // Nothing left of the weapon in hand: greyed, as on the weapon bar.
       `.hud[${EMPTY_ATTR}] .hud-field[data-field="weapon"], .hud[${EMPTY_ATTR}] .hud-field[data-field="ammo"] { opacity: 0.45; }`,
+      // Only a weapon whose fuse is set shows one.
+      `.hud[${NO_FUSE}] .hud-field[data-field="fuse"] { display: none; }`,
       // Free-for-all at one keyboard: the weapons are on the moles instead.
       `.hud[${NO_WEAPON}] .hud-slot[data-slot="bottom-left"] { display: none; }`,
     ].join('\n'),
@@ -233,6 +240,7 @@ export function createGameHud(host: HTMLElement, display: Display): GameHud {
   let timerShown = ''
   let weaponShown = ''
   let ammoShown = ''
+  let fuseShown = ''
   let windShown = NaN
   let windMaxShown = NaN
   let weaponHidden: boolean | null = null
@@ -246,6 +254,7 @@ export function createGameHud(host: HTMLElement, display: Display): GameHud {
     timerShown = '\u0000'
     weaponShown = '\u0000'
     ammoShown = '\u0000'
+    fuseShown = '\u0000'
     windShown = NaN
     windMaxShown = NaN
     weaponHidden = null
@@ -385,6 +394,13 @@ export function createGameHud(host: HTMLElement, display: Display): GameHud {
       }
       const rounds = known && weaponId >= 0 ? (state.ammo[team]?.[weaponId] ?? -1) : -1
       const ammo = !weapon ? '' : rounds < 0 ? '∞' : rounds < SECONDS_TEXT.length ? SECONDS_TEXT[rounds]! : String(rounds)
+      const ticks = known && weaponId >= 0 && settableFuse(weaponId) ? (state.fuse[team]?.[weaponId] ?? 0) : 0
+      const fuse = ticks > 0 ? `${Math.round((ticks / TPS) * 10) / 10} s` : ''
+      if (fuse !== fuseShown) {
+        fuseShown = fuse
+        root.toggleAttribute(NO_FUSE, fuse === '')
+        if (fuse) view.set('fuse', fuse)
+      }
       if (ammo !== ammoShown) {
         ammoShown = ammo
         view.set('ammo', ammo)

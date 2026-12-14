@@ -41,8 +41,9 @@ needs no bump.
 ## Weapons
 
 There is room for six more weapons in the input's weapon field (15 in all)
-before it has to be widened again. Keys 1 to 9 are taken: a tenth weapon
-needs 0, Shift with a number, or the wheel. Weapons that need a spot picked
+before it has to be widened again. The shared keys run Q to O, so a tenth
+weapon takes P; the free-for-all halves keep weapons on 1 to 9 and the
+numpad, so there it needs 0, Shift with a number, or the wheel. Weapons that need a spot picked
 on the map (I and M) need that point carried in the input, a wider input
 and a `RULES_VERSION` bump; after the first, the rest come cheap.
 

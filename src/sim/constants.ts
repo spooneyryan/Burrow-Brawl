@@ -10,7 +10,7 @@
 // quietly play different games.
 
 /** Bump whenever the simulation's behaviour changes in any way. */
-export const RULES_VERSION = 5
+export const RULES_VERSION = 6
 
 export const TPS = 60
 
@@ -96,6 +96,13 @@ export const LAUNCH_MAX_SPEED = 14
 export const WEAPON_ROCKET = 0
 export const WEAPON_GRENADE = 1
 export const WEAPON_CLUSTER = 2
+/**
+ * The longest fuse a player can choose, in whole seconds: the number keys
+ * choose 1 to this for a weapon with a settable fuse (`settableFuse`).
+ */
+export const FUSE_CHOICES = 5
+/** A weapon whose fuse the player chooses: the grenade and the cluster grenade. */
+export const settableFuse = (weapon: number): boolean => weapon === WEAPON_GRENADE || weapon === WEAPON_CLUSTER
 export const WEAPON_SHOTGUN = 3
 export const WEAPON_DIGGER = 4
 export const WEAPON_SHIELD = 5

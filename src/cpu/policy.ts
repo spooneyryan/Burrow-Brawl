@@ -34,10 +34,12 @@ import {
   PROJ_DIGGER,
   PROJ_FLAME,
   PROJ_ROLLER,
+  TPS,
   WEAPONS,
   WEAPON_SHIELD,
   packInput,
   seatOf,
+  settableFuse,
   step,
   type Critter,
   type Input,
@@ -53,6 +55,8 @@ export type Policy = (state: State) => Input | typeof DONE
 const FIRE = 1 << BIT_FIRE
 const bit = (b: number): Input => 1 << b
 const choose = (weapon: number): Input => packInput({ left: false, right: false, up: false, down: false, jump: false, flip: false, fire: false, weapon })
+const setFuse = (seconds: number): Input =>
+  packInput({ left: false, right: false, up: false, down: false, jump: false, flip: false, fire: false, weapon: -1, fuse: seconds })
 
 /** The mole whose turn it is. */
 export function moleOf(state: State): Critter | null {
@@ -98,6 +102,8 @@ export interface ShotPlan {
   trigger: number
   /** Raise the shield first. */
   shield: boolean
+  /** A grenade or cluster: seconds to set its fuse to first, or 0 to throw it as set. */
+  fuse: number
 }
 
 export const shotPlan = (plan: Partial<ShotPlan> & { weapon: number }): ShotPlan => ({
@@ -107,6 +113,7 @@ export const shotPlan = (plan: Partial<ShotPlan> & { weapon: number }): ShotPlan
   retarget: -1,
   trigger: 18,
   shield: false,
+  fuse: 0,
   ...plan,
 })
 
@@ -162,6 +169,10 @@ export function shoot(team: number, plan: ShotPlan): Policy {
         return choose(plan.weapon)
       }
       if (stage === 2) {
+        if (plan.fuse > 0 && settableFuse(plan.weapon) && state.fuse[team]![plan.weapon] !== plan.fuse * TPS) {
+          if (++tries > 4) return DONE
+          return setFuse(plan.fuse)
+        }
         if (mole.facing === facing) {
           stage = 3
           continue
