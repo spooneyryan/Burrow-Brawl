@@ -43,173 +43,140 @@
         <div class="title-world" aria-hidden="true">
           <div class="title-art"></div>
           <div class="title-surf"></div>
-          <img class="title-cloud" src="./src/ui/title/cloud.webp" alt="" loading="lazy" />
-          <img class="title-sun" src="./src/ui/title/sun.webp" alt="" loading="lazy" />
-          <img class="title-logo" src="./src/ui/title/logo.webp" alt="" loading="lazy" />
+          <img class="title-cloud" src="./src/ui/clay/cloud.webp" alt="" loading="lazy" />
+          <img class="title-sun" src="./src/ui/clay/sun.webp" alt="" loading="lazy" />
+          <img class="title-logo" src="./src/ui/clay/logo.webp" alt="" loading="lazy" />
           <div class="title-dust"></div>
         </div>
         <h1 class="visually-hidden">Burrow Brawl</h1>
-        <button class="title-enter" type="button">Press Enter</button>
+        <button class="clay title-enter" type="button">Press Enter</button>
       </div>
     </section>
 
-    <!-- The menu, and the online lobby, which is three screens of one card. -->
-    <section id="menu" class="overlay overlay-menu" aria-label="Menu" hidden>
+    <!--
+      The menu (src/ui/menu.ts, its look src/ui/menu.css): three screens of one
+      clay set. Home is the diorama, the rules under it and the buttons beside
+      it; host and join are the online lobby.
+    -->
+    <section id="menu" class="overlay menu-stage" aria-label="Menu" hidden>
       <div class="menu-card">
+        <button id="menu-title" class="menu-quiet" type="button" aria-label="Back to the title screen">&lsaquo; Title</button>
+
         <div id="menu-home" class="menu-screen menu-home">
-          <div class="menu-intro">
-            <h1 class="title"><span class="title-a">Burrow</span> <span class="title-b">Brawl</span></h1>
-            <p class="pitch">Two mole clans, one crumbling hill: lob rockets, grenades and worse, in turns or all at once, until only one burrow stands.</p>
-            <div class="play-options">
-              <button id="play-here" class="btn btn-primary btn-big" type="button">
-                <span>Play here</span><small>2&ndash;4 teams, one keyboard</small>
-              </button>
-              <button id="open-host" class="btn btn-big" type="button">
-                <span>Host online game</span><small>Wait for a friend, or invite one by code</small>
-              </button>
-              <button id="open-join" class="btn btn-big" type="button">
-                <span>Join online game</span><small>Pick an open game, or type a code</small>
-              </button>
-              <button id="open-settings" class="btn btn-big" type="button">
-                <span>Settings</span><small>Keys, teams, and every rule of the match</small>
-              </button>
+          <div class="menu-set">
+            <div class="menu-diorama" aria-hidden="true">
+              <div class="menu-backdrop">
+                <img class="menu-cloud menu-cloud-a" src="./src/ui/clay/cloud.webp" alt="" loading="lazy" />
+                <img class="menu-cloud menu-cloud-b" src="./src/ui/clay/cloud.webp" alt="" loading="lazy" />
+                <img class="menu-cloud menu-cloud-c" src="./src/ui/clay/cloud.webp" alt="" loading="lazy" />
+                <img class="menu-sun" src="./src/ui/clay/sun.webp" alt="" loading="lazy" />
+              </div>
+              <img class="menu-logo" src="./src/ui/clay/logo.webp" alt="" loading="lazy" />
+              <div class="menu-terrain-stage">
+                <img id="menu-terrain-grown" class="menu-terrain is-current" src="./src/ui/clay/land-grown.webp" alt="" loading="lazy" />
+                <img id="menu-terrain-painted" class="menu-terrain" src="./src/ui/clay/land-painted.webp" alt="" loading="lazy" />
+                <div class="menu-shimmer"></div>
+              </div>
             </div>
-          </div>
+            <h1 class="visually-hidden">Burrow Brawl</h1>
 
-          <div class="menu-side">
-            <section class="panel rules" aria-labelledby="rules-title">
-              <div class="panel-head">
-                <h2 id="rules-title" class="panel-title">Match rules</h2>
-                <button id="rules-more" class="btn btn-small btn-quiet" type="button">More rules&hellip;</button>
-              </div>
-              <div class="seg" role="radiogroup" aria-labelledby="rules-mode">
-                <span id="rules-mode" class="seg-label">Mode</span>
-                <div class="seg-options">
-                  <label><input type="radio" name="mode" value="0" checked /><span class="seg-pill">Take turns</span></label>
-                  <label><input type="radio" name="mode" value="1" /><span class="seg-pill">Free-for-all</span></label>
-                </div>
-              </div>
-              <div class="seg seg-teams" role="radiogroup" aria-labelledby="rules-teams">
-                <span id="rules-teams" class="seg-label">Teams</span>
-                <div class="seg-options">
-                  <label><input type="radio" name="teams" value="2" checked /><span class="seg-pill">2</span></label>
-                  <label><input type="radio" name="teams" value="3" /><span class="seg-pill">3</span></label>
-                  <label><input type="radio" name="teams" value="4" /><span class="seg-pill">4</span></label>
-                </div>
-              </div>
-              <div class="seg" role="radiogroup" aria-labelledby="rules-moles">
-                <span id="rules-moles" class="seg-label">Moles per team</span>
-                <div class="seg-options">
-                  <label><input type="radio" name="moles" value="2" /><span class="seg-pill">2</span></label>
-                  <label><input type="radio" name="moles" value="3" /><span class="seg-pill">3</span></label>
-                  <label><input type="radio" name="moles" value="4" checked /><span class="seg-pill">4</span></label>
-                  <label><input type="radio" name="moles" value="5" /><span class="seg-pill">5</span></label>
-                  <label><input type="radio" name="moles" value="6" /><span class="seg-pill">6</span></label>
-                </div>
-              </div>
-              <div class="seg seg-turn" role="radiogroup" aria-labelledby="rules-turn">
-                <span id="rules-turn" class="seg-label">Turn length</span>
-                <div class="seg-options">
-                  <label><input type="radio" name="turn" value="20" /><span class="seg-pill">20 s</span></label>
-                  <label><input type="radio" name="turn" value="30" /><span class="seg-pill">30 s</span></label>
-                  <label><input type="radio" name="turn" value="45" checked /><span class="seg-pill">45 s</span></label>
-                  <label><input type="radio" name="turn" value="60" /><span class="seg-pill">60 s</span></label>
-                </div>
-              </div>
-              <div class="seg" role="radiogroup" aria-labelledby="rules-health">
-                <span id="rules-health" class="seg-label">Health</span>
-                <div class="seg-options">
-                  <label><input type="radio" name="health" value="50" /><span class="seg-pill">50</span></label>
-                  <label><input type="radio" name="health" value="100" checked /><span class="seg-pill">100</span></label>
-                  <label><input type="radio" name="health" value="150" /><span class="seg-pill">150</span></label>
-                  <label><input type="radio" name="health" value="200" /><span class="seg-pill">200</span></label>
-                  <label><input type="radio" name="health" value="400" /><span class="seg-pill">400</span></label>
-                </div>
-              </div>
-              <div class="seg seg-kin" role="radiogroup" aria-labelledby="rules-kin">
-                <span id="rules-kin" class="seg-label" title="Moles of each team scattered over the land that never take a turn. Lose them all, or your playing moles, and you are out.">Kin per team</span>
-                <div class="seg-options">
-                  <label><input type="radio" name="kin" value="0" checked /><span class="seg-pill">None</span></label>
-                  <label><input type="radio" name="kin" value="2" /><span class="seg-pill">2</span></label>
-                  <label><input type="radio" name="kin" value="3" /><span class="seg-pill">3</span></label>
-                  <label><input type="radio" name="kin" value="4" /><span class="seg-pill">4</span></label>
-                  <label><input type="radio" name="kin" value="5" /><span class="seg-pill">5</span></label>
-                  <label><input type="radio" name="kin" value="6" /><span class="seg-pill">6</span></label>
-                </div>
-              </div>
-              <div class="seg seg-land" role="radiogroup" aria-labelledby="rules-land">
-                <span id="rules-land" class="seg-label">Land</span>
-                <div class="seg-options">
-                  <label><input type="radio" name="land" value="seed" checked /><span class="seg-pill">Grown from the seed</span></label>
-                  <label><input type="radio" name="land" value="painted" /><span class="seg-pill">Painted</span></label>
-                </div>
-              </div>
-              <div class="land-row">
-                <canvas id="land-thumb" class="land-thumb" width="160" height="90" role="img" aria-label="The painted land" hidden></canvas>
-                <button id="land-paint" class="btn btn-small" type="button">Paint&hellip;</button>
-              </div>
-              <p class="panel-note">Free-for-all: no turns, two teams. Every mole may fire whenever it is reloaded, and the next-mole key picks which of yours you control. Used by Play here and Host; joining plays by the host's rules.</p>
-            </section>
+            <section class="menu-rules" aria-labelledby="rules-title">
+              <h2 id="rules-title" class="menu-rules-title">Match rules</h2>
+              <button id="rules-more" class="menu-rules-more" type="button">More rules&hellip;</button>
 
-            <section class="panel" aria-labelledby="controls-title">
-              <div class="panel-head">
-                <h2 id="controls-title" class="panel-title">Controls</h2>
-                <button id="controls-edit" class="btn btn-small btn-quiet" type="button">Change keys&hellip;</button>
-              </div>
-              <!-- Written from the live key bindings by src/ui/legend.ts. -->
-              <div id="controls-legend"></div>
+              <fieldset class="menu-choice">
+                <legend>Mode</legend>
+                <label class="clay clay-pick"><input type="radio" name="mode" value="0" checked /><span>Take turns</span></label>
+                <label class="clay clay-pick"><input type="radio" name="mode" value="1" /><span>Free-for-all</span></label>
+              </fieldset>
+
+              <!-- Steppers, filled in by src/ui/menu.ts (COUNTS). -->
+              <div id="menu-counts" class="menu-counts"></div>
+
+              <fieldset class="menu-choice menu-land">
+                <legend>Land</legend>
+                <label class="clay clay-pick"><input type="radio" name="land" value="seed" checked /><span>Grown from the seed</span></label>
+                <label class="clay clay-pick"><input type="radio" name="land" value="painted" /><span>Painted</span></label>
+                <div class="land-row">
+                  <canvas id="land-thumb" class="land-thumb" width="160" height="90" role="img" aria-label="The painted land" hidden></canvas>
+                  <button id="land-paint" class="clay clay-mint menu-small" type="button">Paint&hellip;</button>
+                </div>
+              </fieldset>
+
+              <p class="menu-note">Free-for-all: no turns, two teams. Every mole may fire whenever it is reloaded, and the next-mole key picks which of yours you control. Used by Play here and Host; joining plays by the host's rules.</p>
             </section>
           </div>
+
+          <nav class="menu-actions" aria-label="Game menu">
+            <div class="menu-play">
+              <button id="play-here" class="clay clay-gold menu-play-here" type="button">
+                <span>Play here</span><small>2&ndash;4 teams, one keyboard</small>
+                <span class="menu-rays" aria-hidden="true"><i></i><i></i><i></i></span>
+              </button>
+              <button id="open-host" class="clay" type="button" title="Wait for a friend, or invite one by code"><span>Host online</span></button>
+              <button id="open-join" class="clay" type="button" title="Pick an open game, or type a code"><span>Join online</span></button>
+            </div>
+            <div class="menu-utility">
+              <button id="open-settings" class="clay clay-mint" type="button" title="Keys, teams, and every rule of the match"><i aria-hidden="true">&#9881;</i> Settings</button>
+              <button id="open-controls" class="clay clay-mint" type="button" title="The keys, and changing them"><i aria-hidden="true">&#9000;</i> Controls</button>
+            </div>
+          </nav>
         </div>
 
         <div id="menu-host" class="menu-screen menu-narrow" hidden>
-          <h2 class="screen-title">Host an online game</h2>
-          <form id="host-form" class="stack">
-            <label class="field">
-              <span>Your name</span>
-              <input id="host-name" type="text" maxlength="24" autocomplete="off" spellcheck="false" />
-            </label>
-            <label class="check">
-              <input id="host-private" type="checkbox" />
-              <span>Private (invite by code)</span>
-            </label>
-            <p class="panel-note">Rules: <span id="host-rules"></span></p>
-            <div class="actions">
-              <button id="host-start" class="btn btn-primary" type="submit">Start hosting</button>
-              <button id="host-back" class="btn" type="button">Back</button>
-            </div>
-          </form>
-          <div id="host-waiting" class="stack" hidden>
-            <p class="waiting">Waiting for a player<span class="dots" aria-hidden="true"></span></p>
-            <div id="host-code-box" class="code-box" hidden>
-              <span class="code-label">Give them this code</span>
-              <span id="host-code" class="code"></span>
-              <span class="panel-note">They type it under Join online game.</span>
-            </div>
-            <p id="host-public" class="panel-note" hidden>Your game is in the list for anyone joining Burrow Brawl.</p>
-            <div class="actions">
-              <button id="host-cancel" class="btn" type="button">Cancel</button>
+          <img class="menu-logo-small" src="./src/ui/clay/logo.webp" alt="" loading="lazy" />
+          <div class="menu-sheet">
+            <h2 class="menu-sheet-title">Host online</h2>
+            <form id="host-form" class="stack">
+              <label class="field">
+                <span>Your name</span>
+                <input id="host-name" type="text" maxlength="24" autocomplete="off" spellcheck="false" />
+              </label>
+              <label class="check">
+                <input id="host-private" type="checkbox" />
+                <span>Private (invite by code)</span>
+              </label>
+              <p class="menu-note">Rules: <span id="host-rules"></span></p>
+              <div class="menu-sheet-actions">
+                <button id="host-start" class="clay clay-gold" type="submit">Start hosting</button>
+                <button id="host-back" class="clay clay-mint" type="button">Back</button>
+              </div>
+            </form>
+            <div id="host-waiting" class="stack" hidden>
+              <p class="waiting">Waiting for a player<span class="dots" aria-hidden="true"></span></p>
+              <div id="host-code-box" class="code-box" hidden>
+                <span class="code-label">Give them this code</span>
+                <span id="host-code" class="code"></span>
+                <span class="menu-note">They type it under Join online.</span>
+              </div>
+              <p id="host-public" class="menu-note" hidden>Your game is in the list for anyone joining Burrow Brawl.</p>
+              <div class="menu-sheet-actions">
+                <button id="host-cancel" class="clay clay-mint" type="button">Cancel</button>
+              </div>
             </div>
           </div>
         </div>
 
         <div id="menu-join" class="menu-screen menu-narrow" hidden>
-          <h2 class="screen-title">Join an online game</h2>
-          <div class="list-head">
-            <h3 class="panel-title">Open games</h3>
-            <button id="join-refresh" class="btn btn-small" type="button">Refresh</button>
-          </div>
-          <ul id="lobby-list" class="lobby-list" aria-label="Open games"></ul>
-          <p id="lobby-empty" class="lobby-empty">Looking for games&hellip;</p>
-          <form id="code-form" class="code-form">
-            <label class="field">
-              <span>Have a code?</span>
-              <input id="join-code" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" />
-            </label>
-            <button id="join-code-go" class="btn btn-primary" type="submit">Join by code</button>
-          </form>
-          <div class="actions">
-            <button id="join-back" class="btn" type="button">Back</button>
+          <img class="menu-logo-small" src="./src/ui/clay/logo.webp" alt="" loading="lazy" />
+          <div class="menu-sheet">
+            <h2 class="menu-sheet-title">Join online</h2>
+            <div class="list-head">
+              <h3 class="menu-label">Open games</h3>
+              <button id="join-refresh" class="clay clay-mint menu-small" type="button">Refresh</button>
+            </div>
+            <ul id="lobby-list" class="lobby-list" aria-label="Open games"></ul>
+            <p id="lobby-empty" class="lobby-empty">Looking for games&hellip;</p>
+            <form id="code-form" class="code-form">
+              <label class="field">
+                <span>Have a code?</span>
+                <input id="join-code" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" />
+              </label>
+              <button id="join-code-go" class="clay clay-gold" type="submit">Join by code</button>
+            </form>
+            <div class="menu-sheet-actions">
+              <button id="join-back" class="clay clay-mint" type="button">Back</button>
+            </div>
           </div>
         </div>
 
@@ -218,6 +185,14 @@
           <a class="demos-link" href="./demos/">GameBase demos</a>
         </footer>
       </div>
+
+      <dialog id="menu-controls" class="menu-dialog" aria-labelledby="menu-controls-title">
+        <button id="menu-controls-close" class="clay clay-mint menu-dialog-close" type="button" aria-label="Close">&times;</button>
+        <h2 id="menu-controls-title" class="menu-dialog-title">Controls</h2>
+        <!-- Written from the live key bindings by src/ui/legend.ts. -->
+        <div id="controls-legend"></div>
+        <button id="controls-edit" class="clay clay-gold menu-dialog-action" type="button">Change keys&hellip;</button>
+      </dialog>
     </section>
 
     <section id="pause" class="overlay overlay-dim" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>

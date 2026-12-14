@@ -347,6 +347,10 @@ function startGame(doc: Document): void {
       if (!session.running) session.leave()
     },
     openSettings: (opener, tab) => settings.show(opener, { tab }),
+    title: () => {
+      menu.hide()
+      title.show()
+    },
   })
 
   renderer.volume = store.volume / 100
@@ -578,8 +582,8 @@ function startGame(doc: Document): void {
       renderer.sampleSound()
       menu.show('home')
     },
-    canReturn: () =>
-      mode === 'menu' && menu.visible && menu.screen === 'home' && !settings.open && !overlays.blocking,
+    canReturn: () => mode === 'menu' && menu.atRest && !settings.open && !overlays.blocking,
+    leaveMenu: () => menu.hide(),
   })
   title.show()
   for (const message of early) reportError(message)

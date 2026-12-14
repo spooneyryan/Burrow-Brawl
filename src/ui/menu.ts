@@ -1,19 +1,23 @@
-// THE MENU: the title card, the rules, and the online lobby.
+// THE MENU: the rules, the ways to play, and the online lobby.
 //
-// Three screens of one card (index.html, #menu): home, host and join. This
+// Three screens of one clay set (index.html, #menu; the look is ./menu.css):
+// home, host and join. It comes after the title screen (./title.ts). This
 // module only shows them and reports what was chosen; the shell decides what
 // that means (src/main.ts), and the session does the talking (src/net).
 //
-// The rules panel on the home screen is a short view of the saved settings
-// (src/ui/store.ts): its pills write there, and it re-shows itself whenever
-// they change, the settings dialog's Advanced rules included. A pill can
-// only say its own value, so a value set in Advanced that no pill has leaves
-// the group with nothing checked and says "custom: 37 s" instead of quietly
-// changing it.
+// The rules slab on the home screen is a short view of the saved settings
+// (src/ui/store.ts): its picks and steppers write there, and it re-shows
+// itself whenever they change, the settings dialog's Advanced rules included.
+// A stepper steps through its own short list (COUNTS) but shows any value, so
+// one set in Advanced that the list lacks is shown as it is, marked, and the
+// arrows go on to the listed values either side of it.
+//
+// The diorama over the slab shows the kind of land the next match is on:
+// grown from the seed, or painted. Controls opens a card of the keys.
 //
 // Every control here is a real button, radio or field, so the menus work from
 // a keyboard with nothing extra: Tab moves, Enter and Space press, arrows move
-// within a rules group, Esc goes back a screen.
+// within a pick, Esc goes back a screen (and from home, to the title).
 
 import type { CoopLobby } from '@ccllc/coop'
 import { CPU_PERSON, levelOf } from '../cpu/index.js'
@@ -26,6 +30,8 @@ import { openLandPicker } from './landPicker.js'
 import { renderLegend } from './legend.js'
 import type { SettingsTab } from './settings.js'
 import type { SettingsStore } from './store.js'
+import './clay.css'
+import './menu.css'
 
 export type MenuScreen = 'home' | 'host' | 'join'
 
@@ -49,11 +55,15 @@ export interface MenuActions {
   leaveLobby(): void
   /** Open the settings dialog from `opener`, on `tab`. */
   openSettings(opener: HTMLElement, tab?: SettingsTab): void
+  /** Back to the title screen. */
+  title(): void
 }
 
 export interface Menu {
   readonly visible: boolean
   readonly screen: MenuScreen
+  /** On the home screen with nothing open over it: Esc may leave for the title. */
+  readonly atRest: boolean
   show(screen?: MenuScreen): void
   hide(): void
   /** A line for the session's commentary, under every screen. */
@@ -68,15 +78,54 @@ export interface Menu {
 
 const randomName = (): string => `Player ${100 + Math.floor(Math.random() * 900)}`
 
-/** The home panel's pill groups: the radio name, the rule, and how a custom value reads. */
-const SEGS: readonly { name: string; key: keyof Rules; custom(value: number): string }[] = [
-  { name: 'mode', key: 'mode', custom: (v) => String(v) },
-  { name: 'teams', key: 'teams', custom: (v) => `${v} teams` },
-  { name: 'moles', key: 'crittersPerTeam', custom: (v) => `${v} mole${v === 1 ? '' : 's'}` },
-  { name: 'turn', key: 'turnSeconds', custom: (v) => `${v} s` },
-  { name: 'health', key: 'health', custom: (v) => String(v) },
-  { name: 'kin', key: 'kin', custom: (v) => `${v} kin` },
+/** A stepper on the rules slab: its rule, the values its arrows step through, and how a value reads. */
+interface Count {
+  key: keyof Rules
+  label: string
+  values: readonly number[]
+  show(value: number): string
+  fewer: string
+  more: string
+  /** What the label says when pointed at, if anything. */
+  hint?: string
+}
+
+const COUNTS: readonly Count[] = [
+  { key: 'teams', label: 'Teams', values: [2, 3, 4], show: String, fewer: 'Fewer teams', more: 'More teams' },
+  {
+    key: 'crittersPerTeam',
+    label: 'Moles per team',
+    values: [2, 3, 4, 5, 6],
+    show: String,
+    fewer: 'Fewer moles per team',
+    more: 'More moles per team',
+  },
+  {
+    key: 'turnSeconds',
+    label: 'Turn length',
+    values: [20, 30, 45, 60],
+    show: (v) => `${v} s`,
+    fewer: 'Shorter turns',
+    more: 'Longer turns',
+  },
+  { key: 'health', label: 'Health', values: [50, 100, 150, 200, 400], show: String, fewer: 'Less health', more: 'More health' },
+  {
+    key: 'kin',
+    label: 'Kin per team',
+    values: [0, 2, 3, 4, 5, 6],
+    show: (v) => (v === 0 ? 'None' : String(v)),
+    fewer: 'Fewer kin',
+    more: 'More kin',
+    hint: 'Moles of each team scattered over the land that never take a turn. Lose them all, or your playing moles, and you are out.',
+  },
 ]
+
+/** The value a stepper's arrow goes to from `value`, or null at the end of its list. */
+export function stepCount(values: readonly number[], value: number, delta: -1 | 1): number | null {
+  if (delta > 0) return values.find((v) => v > value) ?? null
+  for (let i = values.length - 1; i >= 0; i--) if (values[i]! < value) return values[i]!
+  return null
+}
 
 /**
  * Kin want tough playing moles, so the kin are the easier target: turning kin
@@ -111,8 +160,15 @@ export function createMenu(root: HTMLElement, store: SettingsStore, actions: Men
   const openJoin = part(root, '#open-join', HTMLButtonElement)
   const openSettings = part(root, '#open-settings', HTMLButtonElement)
   const rulesMore = part(root, '#rules-more', HTMLButtonElement)
+  const openControls = part(root, '#open-controls', HTMLButtonElement)
+  const controlsCard = part(root, '#menu-controls', HTMLDialogElement)
+  const controlsClose = part(root, '#menu-controls-close', HTMLButtonElement)
   const legend = part(root, '#controls-legend', HTMLElement)
   const controlsEdit = part(root, '#controls-edit', HTMLButtonElement)
+  const titleButton = part(root, '#menu-title', HTMLButtonElement)
+  const countsBox = part(root, '#menu-counts', HTMLElement)
+  const terrainGrown = part(root, '#menu-terrain-grown', HTMLImageElement)
+  const terrainPainted = part(root, '#menu-terrain-painted', HTMLImageElement)
 
   const landPaint = part(root, '#land-paint', HTMLButtonElement)
   const landThumb = part(root, '#land-thumb', HTMLCanvasElement)
@@ -123,7 +179,7 @@ export function createMenu(root: HTMLElement, store: SettingsStore, actions: Men
   landName.className = 'land-name'
   const landSaved = doc.createElement('button')
   landSaved.type = 'button'
-  landSaved.className = 'btn btn-small'
+  landSaved.className = 'clay clay-mint menu-small'
   landSaved.id = 'land-saved'
   landSaved.textContent = 'Saved…'
   landSaved.title = 'Pick one of your saved lands for the next match'
@@ -158,60 +214,96 @@ export function createMenu(root: HTMLElement, store: SettingsStore, actions: Men
 
   hostName.value = randomName()
 
-  // -- the rules panel, a view of the saved rules ------------------------------
+  // -- the rules slab, a view of the saved rules ------------------------------
 
   const radios = (name: string): HTMLInputElement[] => [
     ...root.querySelectorAll<HTMLInputElement>(`input[type="radio"][name="${name}"]`),
   ]
 
-  /** Each group's "custom" note, made once beside its pills. */
-  const customNotes = new Map<string, HTMLElement>()
-  for (const seg of SEGS) {
-    const first = radios(seg.name)[0]
-    const group = first?.closest('.seg')
-    if (!group) continue
-    const note = doc.createElement('span')
-    note.className = 'seg-custom'
-    note.hidden = true
-    group.append(note)
-    customNotes.set(seg.name, note)
-    for (const radio of radios(seg.name)) {
-      radio.addEventListener('change', () => {
-        if (!radio.checked) return
-        const value = Number(radio.value)
-        const patch = { [seg.key]: value } as Partial<Rules>
-        if (seg.key === 'kin') {
-          const { kin, health } = store.rules
-          const fallback = DEFAULT_RULES.health
-          if (kin === 0 && value > 0 && health === fallback) patch.health = KIN_LEADER_HEALTH
-          if (kin > 0 && value === 0 && health === KIN_LEADER_HEALTH) patch.health = fallback
-        }
-        store.patchRules(patch)
-      })
+  for (const radio of radios('mode')) {
+    radio.addEventListener('change', () => {
+      if (radio.checked) store.patchRules({ mode: Number(radio.value) })
+    })
+  }
+
+  /** Write a stepper's rule. Kin also carry health with them: see KIN_LEADER_HEALTH. */
+  function setCount(count: Count, value: number): void {
+    const patch = { [count.key]: value } as Partial<Rules>
+    if (count.key === 'kin') {
+      const { kin, health } = store.rules
+      const fallback = DEFAULT_RULES.health
+      if (kin === 0 && value > 0 && health === fallback) patch.health = KIN_LEADER_HEALTH
+      if (kin > 0 && value === 0 && health === KIN_LEADER_HEALTH) patch.health = fallback
     }
+    store.patchRules(patch)
+  }
+
+  interface Stepper {
+    count: Count
+    row: HTMLElement
+    output: HTMLOutputElement
+    fewer: HTMLButtonElement
+    more: HTMLButtonElement
+  }
+
+  const steppers: Stepper[] = COUNTS.map((count) => {
+    const row = doc.createElement('div')
+    row.className = 'menu-count'
+    const label = doc.createElement('span')
+    label.id = `count-${count.key}`
+    label.textContent = count.label
+    if (count.hint) label.title = count.hint
+    const group = doc.createElement('div')
+    group.className = 'menu-stepper'
+    group.setAttribute('role', 'group')
+    group.setAttribute('aria-labelledby', label.id)
+    const arrow = (delta: -1 | 1, text: string, name: string): HTMLButtonElement => {
+      const button = doc.createElement('button')
+      button.type = 'button'
+      button.textContent = text
+      button.setAttribute('aria-label', name)
+      button.addEventListener('click', () => {
+        const next = stepCount(count.values, store.rules[count.key] as number, delta)
+        if (next === null) return
+        setCount(count, next)
+        bump(output)
+        // At the end of the list this arrow is off now: keep focus in the group.
+        if (button.disabled) (delta > 0 ? fewer : more).focus()
+      })
+      return button
+    }
+    const output = doc.createElement('output')
+    output.setAttribute('aria-live', 'polite')
+    const fewer = arrow(-1, '‹', count.fewer)
+    const more = arrow(1, '›', count.more)
+    group.append(fewer, output, more)
+    row.append(label, group)
+    countsBox.append(row)
+    return { count, row, output, fewer, more }
+  })
+
+  function bump(element: HTMLElement): void {
+    element.classList.remove('bump')
+    void element.offsetWidth
+    element.classList.add('bump')
   }
 
   function syncRules(): void {
     const rules = store.rules
     const free = rules.mode === MODE_FREE
-    for (const seg of SEGS) {
-      const value = rules[seg.key] as number
-      let matched = false
-      for (const radio of radios(seg.name)) {
-        const on = Number(radio.value) === value
-        radio.checked = on
-        matched ||= on
-        // Free-for-all is always two teams.
-        if (seg.name === 'teams') radio.disabled = free
-      }
-      const note = customNotes.get(seg.name)
-      if (note) {
-        note.hidden = matched
-        note.textContent = matched ? '' : `custom: ${seg.custom(value)}`
-        note.title = matched ? '' : 'Set under Settings, Advanced rules.'
-      }
+    for (const radio of radios('mode')) radio.checked = Number(radio.value) === rules.mode
+    for (const { count, row, output, fewer, more } of steppers) {
+      const value = rules[count.key] as number
+      // Free-for-all is always two teams, and has no turns to time.
+      const off = free && (count.key === 'teams' || count.key === 'turnSeconds')
+      const custom = !count.values.includes(value)
+      output.value = off && count.key === 'turnSeconds' ? '—' : count.show(value)
+      row.classList.toggle('is-off', off)
+      row.classList.toggle('is-custom', custom && !off)
+      output.title = custom && !off ? 'Set under Settings, Advanced rules.' : ''
+      fewer.disabled = off || stepCount(count.values, value, -1) === null
+      more.disabled = off || stepCount(count.values, value, 1) === null
     }
-    root.querySelector('.seg-teams')?.classList.toggle('is-locked', free)
   }
 
   // -- the land -------------------------------------------------------------------
@@ -221,6 +313,8 @@ export function createMenu(root: HTMLElement, store: SettingsStore, actions: Men
   function syncLand(): void {
     const painted = store.usePainted
     for (const radio of radios('land')) radio.checked = radio.value === (painted ? 'painted' : 'seed')
+    terrainGrown.classList.toggle('is-current', !painted)
+    terrainPainted.classList.toggle('is-current', painted)
     const land = store.land
     landThumb.hidden = land === null
     landPaint.textContent = land === null ? 'Paint…' : 'Repaint…'
@@ -343,13 +437,22 @@ export function createMenu(root: HTMLElement, store: SettingsStore, actions: Men
   }
 
   function show(next: MenuScreen = 'home'): void {
+    const arriving = root.hidden
     root.hidden = false
     screen = next
     for (const [name, element] of Object.entries(screens)) element.hidden = name !== next
     card.classList.toggle('is-narrow', next !== 'home')
+    titleButton.hidden = next !== 'home'
+    if (arriving) {
+      card.classList.remove('is-arriving')
+      void card.offsetWidth
+      card.classList.add('is-arriving')
+    }
     status('')
+    // From the top, the logo first, even where the board is taller than the window.
+    if (arriving) root.scrollTop = 0
     if (next === 'home') {
-      playHere.focus()
+      playHere.focus({ preventScroll: true })
     } else if (next === 'host') {
       setHosting(false)
       hostRules.textContent = describeMatch(store.setup())
@@ -402,7 +505,32 @@ export function createMenu(root: HTMLElement, store: SettingsStore, actions: Men
   })
   openSettings.addEventListener('click', () => actions.openSettings(openSettings))
   rulesMore.addEventListener('click', () => actions.openSettings(rulesMore, 'rules'))
-  controlsEdit.addEventListener('click', () => actions.openSettings(controlsEdit, 'controls'))
+  titleButton.addEventListener('click', () => actions.title())
+  card.addEventListener('animationend', (event) => {
+    if (event.target === card) card.classList.remove('is-arriving')
+  })
+
+  // The Controls card: the keys as they are bound now, and the way to change them.
+  openControls.addEventListener('click', () => {
+    renderLegend(legend, store.bindings)
+    controlsCard.showModal()
+  })
+  controlsClose.addEventListener('click', () => controlsCard.close())
+  controlsCard.addEventListener('click', (event) => {
+    // A click on the backdrop lands on the dialog itself, outside its box.
+    if (event.target !== controlsCard) return
+    const box = controlsCard.getBoundingClientRect()
+    const inside =
+      event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom
+    if (!inside) controlsCard.close()
+  })
+  controlsCard.addEventListener('close', () => {
+    if (!root.hidden) openControls.focus({ preventScroll: true })
+  })
+  controlsEdit.addEventListener('click', () => {
+    controlsCard.close()
+    actions.openSettings(openControls, 'controls')
+  })
 
   hostForm.addEventListener('submit', (event) => {
     event.preventDefault()
@@ -440,8 +568,12 @@ export function createMenu(root: HTMLElement, store: SettingsStore, actions: Men
     get screen() {
       return screen
     },
+    get atRest() {
+      return !root.hidden && screen === 'home' && !controlsCard.open && painter === null
+    },
     show,
     hide() {
+      if (controlsCard.open) controlsCard.close()
       root.hidden = true
       painter?.close()
       painter = null

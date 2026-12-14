@@ -38,7 +38,8 @@ npm run dev
 Open the address Vite prints, press Enter (or tap) on the title screen,
 and choose **Play here** to play on one keyboard. Esc on the menu goes
 back to the title. Pick the mode, how many teams and the land under **Match rules**
-first:
+first (the arrows step through the usual values; **More rules…** has the
+rest), and **Controls** shows the keys:
 
 - **Take turns.** One mole moves at a time, and whoever's turn it is uses the
   keys below.
@@ -174,8 +175,8 @@ npm run build
 npm run serve
 ```
 
-Open <http://localhost:5123> twice. In one choose **Host online game**, in
-the other **Join online game**. The joiner plays by the host's rules, teams
+Open <http://localhost:5123> twice. In one choose **Host online**, in
+the other **Join online**. The joiner plays by the host's rules, teams
 and land. With three or four teams the host plays teams 1 and 3 and the
 joiner 2 and 4. (`npm run dev` works too while the relay is
 running: Vite passes the WebSocket through to it.)

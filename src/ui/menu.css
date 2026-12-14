@@ -1,0 +1,577 @@
+/* THE MENU's look (src/ui/menu.ts, index.html #menu): the clay set.
+ *
+ * One green felt board in the middle of the page. On the home screen: a
+ * diorama on the left (the logo, clouds and sun over the land the next match
+ * will be: grown or painted), the rules on a slab of clay under it, and the
+ * buttons on a teal board beside it. The lobby screens are a slab of their
+ * own under a smaller logo. Narrow, everything stacks.
+ *
+ * Clay buttons and picks are ./clay.css; the pictures are ./clay/.
+ */
+
+/* -- the board -------------------------------------------------------------- */
+
+/* `.overlay` too: the built page loads styles.css after this sheet, and its
+   `.game .overlay` would otherwise win on order. */
+.game .overlay.menu-stage {
+  place-items: safe center;
+  padding: clamp(9px, 2.4vw, 32px);
+  background: var(--clay-page);
+}
+
+.game .menu-card {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  width: min(100%, 1430px);
+  padding: clamp(17px, 2.6vw, 35px);
+  border: 1px solid #d0e3bd68;
+  border-radius: clamp(15px, 2.3vw, 32px);
+  color: var(--clay-ink);
+  background:
+    radial-gradient(ellipse at 22% 10%, #b5d0ac76, transparent 60%),
+    linear-gradient(153deg, #98c3ac, #75a996 70%, #5d927f);
+  box-shadow: 0 4px 0 #1d332a, 0 22px 55px #111e1abf;
+}
+.game .menu-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--clay-felt) 0 0 / 192px 128px;
+  mix-blend-mode: multiply;
+  opacity: 0.34;
+  pointer-events: none;
+}
+/* The lobby screens are one column: no need for the whole board. */
+.game .menu-card.is-narrow { width: min(100%, 620px); }
+.game .menu-card.is-arriving { animation: menu-arrive 0.53s cubic-bezier(0.2, 0.82, 0.37, 1) both; }
+@keyframes menu-arrive {
+  from { opacity: 0.22; transform: translateY(14px) scale(0.987); }
+  72% { transform: translateY(-2px) scale(1.002); }
+  to { opacity: 1; transform: none; }
+}
+
+/* "‹ Title", top right. */
+.game .menu-quiet {
+  position: absolute;
+  z-index: 3;
+  top: 9px;
+  right: 13px;
+  padding: 4px 10px;
+  border: 1px solid #e8f5d83d;
+  border-radius: 99px;
+  background: #d0edcc55;
+  color: #243e33;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+.game .menu-quiet:hover { background: #eaf0cfab; }
+.game .menu-quiet:focus-visible { outline: 3px solid #fff8e8; outline-offset: 3px; }
+.game .menu-quiet[hidden] { display: none; }
+
+/* -- home: the diorama -------------------------------------------------------- */
+
+.game .menu-home {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(190px, 25%);
+  gap: clamp(13px, 2.7vw, 37px);
+}
+.game .menu-set { min-width: 0; }
+
+.game .menu-diorama {
+  position: relative;
+  isolation: isolate;
+  height: clamp(210px, min(34vw, 100svh - 440px), 500px);
+}
+.game .menu-backdrop { position: absolute; inset: -2% -3% 0; pointer-events: none; }
+.game .menu-diorama img { user-select: none; -webkit-user-drag: none; }
+.game .menu-cloud {
+  position: absolute;
+  width: 22%;
+  filter: drop-shadow(2px 5px 3px #4e685951);
+  animation: menu-drift 8s steps(16, end) infinite alternate;
+}
+.game .menu-cloud-a { left: 43%; top: 10%; }
+.game .menu-cloud-b { left: 69%; top: 40%; width: 14%; animation-delay: -3s; }
+.game .menu-cloud-c { left: 1%; top: 49%; width: 12%; animation-delay: -5s; }
+.game .menu-sun {
+  position: absolute;
+  top: 2%;
+  right: 2%;
+  width: 16%;
+  max-width: 150px;
+  filter: drop-shadow(1px 4px 3px #70663163);
+  animation: menu-sun-tilt 6.2s steps(16, end) infinite alternate;
+}
+@keyframes menu-drift { to { transform: translate(7%, 4%) rotate(-1.2deg); } }
+@keyframes menu-sun-tilt { to { transform: rotate(8deg) translateY(1%); } }
+.game .menu-logo {
+  position: absolute;
+  z-index: 2;
+  top: -1%;
+  left: -1%;
+  width: min(47%, 425px);
+  filter: drop-shadow(3px 8px 7px #314a3673);
+}
+.game .menu-card.is-arriving .menu-logo { animation: menu-settle 0.58s 0.02s cubic-bezier(0.18, 0.8, 0.4, 1) both; }
+@keyframes menu-settle {
+  0% { transform: translateY(-12px) rotate(-3deg); opacity: 0; }
+  63% { transform: translateY(3px) rotate(1deg) scale(1.025, 0.965); opacity: 1; }
+  83% { transform: translateY(-2px) rotate(-0.4deg); }
+  100% { transform: none; }
+}
+
+/* The land: grown from the seed or painted, whichever the next match uses. */
+.game .menu-terrain-stage { position: absolute; inset: 21% -1.6% 0; overflow: hidden; }
+.game .menu-terrain {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+  opacity: 0;
+  transform: translateY(17%) scale(0.985, 0.92);
+  transform-origin: center bottom;
+  filter: drop-shadow(0 7px 6px #394f3a66);
+  transition: opacity 0.31s ease, transform 0.52s cubic-bezier(0.22, 1.35, 0.45, 1);
+}
+.game .menu-terrain.is-current { opacity: 1; transform: none; }
+.game .menu-shimmer {
+  position: absolute;
+  inset: auto 2% 3% 2%;
+  height: 4px;
+  border-radius: 65% 35%;
+  background: repeating-linear-gradient(105deg, transparent 0 11%, #d0f0e2 12% 13%, transparent 16% 22%);
+  opacity: 0.35;
+  mask-image: linear-gradient(to right, transparent, #000 10% 90%, transparent);
+  animation: menu-glint 4s steps(9, end) infinite alternate;
+}
+@keyframes menu-glint { to { opacity: 0.14; transform: translateX(2%) scaleX(0.96); } }
+
+/* -- home: the rules slab ------------------------------------------------------ */
+
+.game .menu-rules,
+.game .menu-sheet {
+  position: relative;
+  isolation: isolate;
+  border: 3px solid #f6d4a1;
+  border-radius: 23px 18px 22px 16px / 21px 21px 19px 21px;
+  background: radial-gradient(ellipse at 52% 0, #ffedc7ae, transparent 73%), linear-gradient(175deg, #f1cb99, #e5b27c);
+  box-shadow: 0 -13px 0 -4px #ae6f43, 0 -20px 0 -3px #c18758, inset 0 0 0 3px #b8835454, 0 6px 0 #a7704c, 0 13px 21px #2f433582;
+}
+.game .menu-rules::after,
+.game .menu-sheet::after,
+.game .menu-actions::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--clay-felt);
+  mix-blend-mode: multiply;
+  opacity: 0.21;
+  pointer-events: none;
+}
+.game .menu-rules {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.3fr) minmax(0, 1fr);
+  grid-template-areas: "mode counts land" "note note note";
+  padding: 35px clamp(10px, 2vw, 25px) 16px;
+}
+/* The slab's name, on a tab of clay over its top edge. */
+.game .menu-rules-title,
+.game .menu-sheet-title {
+  position: absolute;
+  top: -23px;
+  left: 14px;
+  margin: 0;
+  padding: 8px 30px 9px;
+  font: 950 clamp(1rem, 2.05vw, 1.72rem) / 1 var(--clay-font);
+  letter-spacing: -0.018em;
+  text-transform: uppercase;
+  background:
+    radial-gradient(circle, #e8a529 0 42%, #b57523 62%, transparent 65%) 9px center / 12px 12px no-repeat,
+    radial-gradient(circle, #e8a529 0 42%, #b57523 62%, transparent 65%) calc(100% - 9px) center / 12px 12px no-repeat,
+    linear-gradient(172deg, #ffdfab, #efbe80);
+  border-radius: 23px 24px 19px 18px;
+  box-shadow: inset 0 2px 1px #ffedd0, 0 4px 0 #9c6540, 0 6px 8px #673b254d;
+}
+.game .menu-rules-more {
+  position: absolute;
+  top: 8px;
+  right: 14px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #6b3f1f;
+  font: 800 0.8rem / 1.2 var(--clay-font);
+  text-decoration: underline dotted 1px;
+  text-underline-offset: 3px;
+}
+.game .menu-rules-more:hover { background: #fff1d266; color: var(--clay-ink); }
+.game .menu-rules-more:focus-visible { outline: 3px solid #fff8e8; outline-offset: 2px; }
+
+.game .menu-choice { min-inline-size: 0; margin: 0; padding: 0; border: 0; grid-area: mode; }
+.game .menu-land { grid-area: land; }
+.game .menu-rules > .menu-note { grid-area: note; }
+.game .menu-choice legend,
+.game .menu-count > span,
+.game .menu-label {
+  font: 900 clamp(0.64rem, 1.35vw, 1.06rem) / 1.05 var(--clay-font);
+  text-transform: uppercase;
+}
+.game .menu-choice legend { margin-bottom: 8px; padding: 0; }
+.game .menu-choice .clay-pick { font-size: clamp(0.62rem, 1.26vw, 1.04rem); }
+.game .menu-choice .clay-pick + .clay-pick { margin-top: 8px; }
+
+.game .menu-counts {
+  grid-area: counts;
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  margin: 0 clamp(7px, 1.45vw, 21px);
+  padding: 0 clamp(7px, 1.45vw, 21px);
+  border-inline: 2px solid #97623a42;
+}
+.game .menu-count { display: flex; align-items: center; justify-content: space-between; gap: 5px; min-height: 31px; }
+.game .menu-count + .menu-count { border-top: 1px solid #a8794b53; padding-top: 4px; }
+.game .menu-count.is-off { opacity: 0.55; }
+.game .menu-stepper {
+  display: grid;
+  grid-template-columns: auto minmax(3.2em, auto) auto;
+  align-items: center;
+  border-radius: 99px;
+  font: 900 clamp(0.69rem, 1.44vw, 1.1rem) / 1 var(--clay-font);
+  white-space: nowrap;
+  background: linear-gradient(#ffe3bc, #edc393);
+  box-shadow: inset 0 1px 2px #fff6e2, 0 2px 0 #b58155, 0 3px 4px #9b623d46;
+}
+.game .menu-stepper button {
+  width: 1.1em;
+  height: 1.4em;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--clay-ink);
+  font: 900 1.3em / 0.75 var(--clay-font);
+}
+.game .menu-stepper button:disabled { opacity: 0.3; cursor: default; }
+.game .menu-stepper button:hover:enabled { background: #e6a85270; }
+.game .menu-stepper button:focus-visible { outline: 3px solid #fff8e8; outline-offset: 1px; }
+.game .menu-stepper output { text-align: center; }
+/* A value set in Advanced rules that no step lands on: said, in a warmer colour. */
+.game .menu-count.is-custom output { color: #9a3d12; }
+.game .menu-stepper output.bump { animation: menu-tick 0.27s ease-out; }
+@keyframes menu-tick { 42% { scale: 1.22 0.88; color: #8c4819; } }
+
+/* The painted land, small, under the picks: its name, Repaint and Saved. */
+.game .menu-land .land-row { display: grid; gap: 7px; margin-top: 12px; }
+.game .menu-land .land-thumb {
+  width: min(100%, 176px);
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border: 2px solid #b8835480;
+  border-radius: 8px;
+  background: #86b9a7;
+}
+.game .menu-land .land-side { display: grid; gap: 6px; min-width: 0; }
+.game .menu-land .land-name {
+  overflow: hidden;
+  font: 800 0.82rem / 1.2 var(--clay-font);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.game .menu-land .land-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.game .menu-small { padding: 0.42em 0.85em 0.46em; font-size: clamp(0.66rem, 1vw, 0.82rem); box-shadow: inset 0 1px 2px #fff6dab8, 0 3px 0 var(--rim), 0 5px 7px #7b57394d; }
+
+.game .menu-note {
+  margin: 14px 0 0;
+  color: #5e3b22;
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+/* -- home: the buttons ------------------------------------------------------------ */
+
+.game .menu-actions {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 30px;
+  align-self: stretch;
+  margin-top: clamp(38px, 7.5vw, 108px);
+  padding: clamp(16px, 2vw, 28px) clamp(12px, 1.75vw, 25px) clamp(19px, 2.45vw, 34px);
+  border: 2px solid #85a998;
+  border-radius: 32px 26px 30px 24px / 34px 31px 29px 33px;
+  background: radial-gradient(ellipse at 32% 4%, #6d9b87, #47776b 75%, #3e685b);
+  box-shadow: inset 0 3px 5px #c2dbb65d, 0 7px 0 #3b5f53, 0 14px 22px #254d405e;
+}
+.game .menu-play, .game .menu-utility { display: grid; gap: clamp(13px, 1.6vw, 23px); }
+.game .menu-actions .clay {
+  width: 100%;
+  min-height: clamp(46px, 6.25vw, 84px);
+  padding: 9px 5px 10px;
+  font-size: clamp(0.92rem, 2.24vw, 2.03rem);
+  white-space: nowrap;
+}
+.game .menu-actions .menu-play-here {
+  gap: 0.3em;
+  min-height: clamp(62px, 8vw, 116px);
+  font-size: clamp(1.1rem, 2.85vw, 2.65rem);
+  transform: rotate(-1.1deg);
+}
+.game .menu-actions .menu-play-here:hover,
+.game .menu-actions .menu-play-here:focus-visible { transform: translateY(-4px) rotate(0.6deg); }
+.game .menu-actions .menu-play-here:active { transform: translateY(4px) scale(1.04, 0.91); }
+/* Who you are up against, under Play here. */
+.game .menu-play-here small {
+  max-width: 92%;
+  color: #6a3b12;
+  font: 800 clamp(0.58rem, 0.95vw, 0.86rem) / 1.2 system-ui, "Segoe UI", sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+  text-shadow: none;
+  white-space: normal;
+}
+.game .menu-utility .clay {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  min-height: clamp(38px, 4.8vw, 66px);
+  font-size: clamp(0.83rem, 1.85vw, 1.58rem);
+}
+.game .menu-utility i { font: normal 900 1.25em / 1 "Segoe UI Symbol", sans-serif; }
+
+/* Three rays of sun off Play here's corner, which wiggle when it is pointed at. */
+.game .menu-rays { position: absolute; top: -21px; left: -12px; width: 41px; height: 36px; pointer-events: none; }
+.game .menu-rays i {
+  position: absolute;
+  display: block;
+  width: 6px;
+  height: 18px;
+  border-radius: 45% 37%;
+  background: linear-gradient(#ffe588, #f7b629);
+  box-shadow: 1px 2px 3px #5444268f;
+  transform-origin: bottom center;
+}
+.game .menu-rays i:nth-child(1) { left: 3px; top: 15px; rotate: -55deg; }
+.game .menu-rays i:nth-child(2) { left: 13px; top: 4px; rotate: -29deg; }
+.game .menu-rays i:nth-child(3) { left: 25px; top: -1px; rotate: -5deg; }
+.game .menu-play-here:hover .menu-rays,
+.game .menu-play-here:focus-visible .menu-rays { animation: menu-rays 0.43s steps(7, end) both; }
+@keyframes menu-rays { 52% { transform: translate(-2px, -4px) rotate(-9deg) scale(1.12); } }
+
+/* -- the lobby screens ------------------------------------------------------------ */
+
+.game .menu-narrow { display: grid; justify-items: center; gap: 30px; }
+.game .menu-logo-small { width: min(320px, 72%); filter: drop-shadow(3px 8px 7px #314a3673); user-select: none; }
+.game .menu-sheet {
+  display: grid;
+  gap: 14px;
+  width: 100%;
+  padding: 40px clamp(14px, 3vw, 26px) 20px;
+}
+.game .menu-sheet .stack { display: grid; gap: 14px; }
+.game .menu-sheet .field { display: grid; gap: 5px; color: var(--clay-ink); }
+.game .menu-sheet .field > span { font: 900 0.84rem / 1.1 var(--clay-font); text-transform: uppercase; }
+.game .menu-sheet .field input {
+  width: 100%;
+  padding: 0.55rem 0.75rem;
+  border: 2px solid #c79a6c;
+  border-radius: 12px;
+  background: #fff3dc;
+  color: var(--clay-ink);
+  font-size: 1rem;
+  box-shadow: inset 0 2px 3px #9b623d33;
+}
+.game .menu-sheet .field input:focus-visible { outline: 3px solid #fff8e8; outline-offset: 2px; border-color: #8c4819; }
+.game .menu-sheet .check { display: flex; align-items: center; gap: 10px; font-weight: 800; cursor: pointer; }
+.game .menu-sheet .check input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: #406b58; }
+.game .menu-sheet .menu-note { margin: 0; }
+.game .menu-sheet-actions { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 4px; }
+.game .menu-sheet-actions .clay,
+.game .code-form .clay { padding: 0.62em 1.3em 0.66em; font-size: 1rem; }
+
+.game .waiting { margin: 0; font: 900 1.3rem / 1.2 var(--clay-font); text-transform: uppercase; }
+.game .dots::after { content: ""; animation: menu-dots 1.4s steps(4, end) infinite; }
+@keyframes menu-dots {
+  0% { content: ""; }
+  25% { content: "."; }
+  50% { content: ".."; }
+  75% { content: "..."; }
+}
+.game .code-box {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 14px;
+  border: 2px dashed #a8794b;
+  border-radius: 16px;
+  background: #fff0d6aa;
+}
+.game .code-label { font: 900 0.84rem / 1.1 var(--clay-font); text-transform: uppercase; }
+.game .code {
+  padding-left: 0.3em;
+  color: #8c4819;
+  font: 800 2.4rem / 1.1 ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+  letter-spacing: 0.3em;
+  user-select: all;
+}
+
+.game .list-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.game .menu-label { margin: 0; }
+.game .lobby-list { display: grid; gap: 8px; max-height: 14rem; margin: 0; padding: 2px 2px 6px; overflow: auto; list-style: none; }
+.game .lobby-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid #70411c55;
+  border-left: 6px solid #e8a529;
+  border-radius: 14px;
+  background: linear-gradient(#ffe3bc, #f2cd9b);
+  box-shadow: 0 3px 0 #b58155;
+  color: var(--clay-ink);
+  font-weight: 800;
+  text-align: left;
+  cursor: pointer;
+}
+.game .lobby-row:hover { filter: brightness(1.05); }
+.game .lobby-row:focus-visible { outline: 3px solid #fff8e8; outline-offset: 2px; }
+.game .lobby-row small { color: #6b4a33; font-weight: 600; }
+.game .lobby-empty {
+  margin: 0;
+  padding: 0.8rem;
+  border: 2px dashed #a8794b80;
+  border-radius: 12px;
+  background: #fff0d655;
+  color: #6b4a33;
+  font-size: 0.9rem;
+  text-align: center;
+}
+.game .code-form { display: flex; align-items: flex-end; gap: 12px; }
+.game .code-form .field { flex: 1; }
+.game .code-form input { text-transform: uppercase; letter-spacing: 0.2em; font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; }
+
+/* -- the foot: the session's commentary ------------------------------------------- */
+
+.game .menu-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  min-height: 1.6rem;
+  margin-top: 16px;
+}
+.game .menu-status { margin: 0; color: #fff6df; font-size: 0.9rem; font-weight: 700; text-shadow: 0 1px 0 #2c473c; }
+.game .menu-status::first-letter { text-transform: uppercase; }
+.game .menu-status:empty { visibility: hidden; }
+.game .menu-status.is-error,
+.game .menu-status.is-mismatch { padding: 3px 12px; border-radius: 99px; text-shadow: none; }
+.game .menu-status.is-error { background: #a2392b; color: #fff; }
+.game .menu-status.is-mismatch { background: #b7791f; color: #fff; }
+.game .demos-link {
+  margin-left: auto;
+  border-radius: 4px;
+  color: #eaf5dc;
+  font-size: 0.82rem;
+  text-decoration: none;
+  white-space: nowrap;
+  opacity: 0.8;
+}
+.game .demos-link:hover { opacity: 1; text-decoration: underline; }
+.game .demos-link:focus-visible { outline: 3px solid #fff8e8; outline-offset: 2px; }
+
+/* -- the Controls card ------------------------------------------------------------ */
+
+.game .menu-dialog {
+  width: min(92vw, 600px);
+  max-height: 88svh;
+  overflow: auto;
+  padding: 24px;
+  border: 3px solid #ffe0b0;
+  border-radius: 25px 21px 28px 20px;
+  color: var(--clay-ink);
+  background: radial-gradient(ellipse at 21% 4%, #ffe6bc, #f1c997 77%);
+  box-shadow: 0 5px 0 #b17b4d, 0 18px 54px #152b25c9;
+}
+.game .menu-dialog[open] { animation: menu-settle 0.34s cubic-bezier(0.18, 0.8, 0.4, 1) both; }
+.game .menu-dialog::backdrop { background: #18312895; backdrop-filter: blur(3px); }
+.game .menu-dialog-title { margin: 0 45px 15px 0; font: 950 1.64rem / 1.04 var(--clay-font); text-transform: uppercase; }
+.game .menu-dialog-close { position: absolute; top: 14px; right: 15px; width: 36px; height: 32px; padding: 0; font-size: 1.25rem; }
+.game .menu-dialog-action { margin-top: 18px; padding: 0.62em 1.3em 0.66em; font-size: 1rem; }
+.game .menu-dialog .legend { font-size: 0.9rem; }
+.game .menu-dialog .legend dd { color: #5e3b22; }
+.game .menu-dialog .legend .legend-head { color: #8c4819; }
+.game .menu-dialog .legend-more summary { color: #6b4a33; }
+.game .menu-dialog .legend-more summary:hover { color: var(--clay-ink); }
+.game .menu-dialog .legend-unbound { color: #8a6a50; }
+.game .menu-dialog kbd {
+  border: 0;
+  border-radius: 5px;
+  background: #ffe5be;
+  box-shadow: 0 2px #bb895f;
+  color: var(--clay-ink);
+  font: 800 0.78rem / 1.15 var(--clay-font);
+}
+
+/* -- narrow ------------------------------------------------------------------------- */
+
+/* Too narrow for three columns of rules: the picks side by side, the steppers under them. */
+@media (max-width: 1000px) {
+  .game .menu-rules {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "mode land" "counts counts" "note note";
+    gap: 0 14px;
+  }
+  .game .menu-counts {
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 6px 22px;
+    margin: 14px 0 0;
+    padding: 10px 0 0;
+    border-inline: 0;
+    border-top: 2px solid #97623a42;
+  }
+  .game .menu-count + .menu-count { border-top: 0; padding-top: 0; }
+  .game .menu-choice legend, .game .menu-count > span, .game .menu-choice .clay-pick { font-size: 0.8rem; }
+  .game .menu-stepper { font-size: 0.9rem; }
+}
+
+@media (max-width: 720px) {
+  .game .menu-card { padding: 16px 13px 18px; }
+  .game .menu-home { grid-template-columns: 1fr; gap: 15px; }
+  .game .menu-diorama { height: clamp(190px, 54vw, 375px); }
+  .game .menu-logo { width: 45%; }
+  .game .menu-rules { padding-top: 30px; }
+  .game .menu-rules-title { top: -18px; }
+  .game .menu-actions { margin-top: 4px; gap: 12px; padding: 16px 12px 18px; }
+  .game .menu-play { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .game .menu-utility { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .game .menu-actions .clay,
+  .game .menu-actions .menu-play-here { min-height: 46px; font-size: clamp(0.72rem, 3.2vw, 1.2rem); white-space: normal; }
+  .game .menu-play-here small { display: none; }
+  /* Clear of the fullscreen button, which is in the window's corner. */
+  .game .menu-quiet { top: 6px; right: 46px; }
+  .game .menu-sun { right: 8%; }
+}
+@media (max-width: 430px) {
+  .game .menu-rules { grid-template-columns: 1fr; grid-template-areas: "mode" "land" "counts" "note"; }
+  .game .menu-land { margin-top: 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game #menu *, .game #menu *::before, .game #menu *::after, .game .menu-card {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

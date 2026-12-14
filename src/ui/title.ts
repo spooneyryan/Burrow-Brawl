@@ -1,7 +1,7 @@
 // THE TITLE SCREEN: what the game opens on, before the menu.
 //
 // A painted clay diorama (its pictures and look are ./title.css and
-// ./title/) and one button. Enter, Space, a click or a tap goes on to the
+// ./clay/) and one button. Enter, Space, a click or a tap goes on to the
 // menu: soil crumbs fly off the button, the scene falls away, and `enter` is
 // called, which shows the menu. Esc on the menu's first page comes back here
 // (main.ts asks `canReturn` whether the page is there and nothing is open).
@@ -9,6 +9,7 @@
 // Nothing steps while it is up. It is the first thing that can be clicked,
 // so its press is also what lets the browser start the sound.
 
+import './clay.css'
 import './title.css'
 
 export interface Title {
@@ -23,6 +24,8 @@ export interface TitleActions {
   enter(): void
   /** May Esc come back to the title now? */
   canReturn(): boolean
+  /** Esc is coming back: take the menu down. */
+  leaveMenu(): void
 }
 
 /** How long the scene takes to fall away before the menu shows. */
@@ -119,6 +122,7 @@ export function createTitle(root: HTMLElement, actions: TitleActions): Title {
     }
     if (event.key === 'Escape' && !event.repeat && actions.canReturn()) {
       event.preventDefault()
+      actions.leaveMenu()
       show()
     }
   }

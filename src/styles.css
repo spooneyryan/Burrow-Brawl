@@ -301,11 +301,6 @@ body.game {
   cursor: grabbing;
 }
 
-/* Turn length means nothing in a free-for-all. */
-.game .rules:has(input[name="mode"][value="1"]:checked) .seg-turn {
-  opacity: 0.4;
-}
-
 .game .legend-more {
   margin-top: 8px;
   font-size: 0.84rem;
@@ -396,14 +391,6 @@ body.game {
   overflow: auto;
 }
 
-.game .overlay-menu {
-  background:
-    radial-gradient(ellipse at 50% 0%, rgba(240, 128, 60, 0.1) 0%, transparent 55%),
-    rgba(18, 12, 8, 0.7);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
-}
-
 .game .overlay-dim {
   z-index: 20;
   background: rgba(18, 12, 8, 0.5);
@@ -455,25 +442,8 @@ body.game {
   font-size: 0.85rem;
 }
 
-.game .btn-big {
-  display: grid;
-  gap: 1px;
-  width: 100%;
-  padding: 0.8rem 1.1rem;
-  text-align: left;
-  font-size: 1.08rem;
-}
-
-.game .btn-big small {
-  font-size: 0.82rem;
-  font-weight: 500;
-  opacity: 0.8;
-}
-
 /* One focus ring for everything a keyboard can reach. */
 .game .btn:focus-visible,
-.game .lobby-row:focus-visible,
-.game .demos-link:focus-visible,
 .game .field input:focus-visible,
 .game .field select:focus-visible,
 .game .check input:focus-visible,
@@ -524,73 +494,6 @@ body.game {
   height: 1.15rem;
   margin: 0;
   accent-color: var(--team-1);
-}
-
-/* -- the menu card ---------------------------------------------------------- */
-
-.game .menu-card {
-  display: grid;
-  gap: 18px;
-  width: min(940px, 100%);
-  max-height: calc(100vh - 32px);
-  overflow: auto;
-  padding: 26px 30px 16px;
-  border: 1px solid var(--soil-600);
-  border-radius: 22px;
-  background: var(--card);
-  box-shadow: 0 26px 70px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-}
-
-/* The lobby screens are one column: no need for the title card's width. */
-.game .menu-card.is-narrow {
-  width: min(540px, 100%);
-}
-
-.game .menu-home {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
-  gap: 28px;
-}
-
-.game .menu-narrow {
-  width: min(460px, 100%);
-  margin: 0 auto;
-  display: grid;
-  gap: 14px;
-}
-
-.game .title {
-  margin: 0;
-  font-size: clamp(2.6rem, 5.4vw, 3.7rem);
-  font-weight: 900;
-  line-height: 0.95;
-  letter-spacing: -0.02em;
-}
-
-.game .title-a {
-  color: var(--team-0-light);
-}
-
-.game .title-b {
-  color: var(--team-1-light);
-}
-
-.game .pitch {
-  margin: 0.7rem 0 1.3rem;
-  color: var(--muted);
-  font-size: 1.02rem;
-  line-height: 1.5;
-}
-
-.game .play-options {
-  display: grid;
-  gap: 10px;
-}
-
-.game .menu-side {
-  display: grid;
-  gap: 12px;
-  align-content: start;
 }
 
 .game .panel {
@@ -706,165 +609,6 @@ body.game {
   color: var(--muted);
 }
 
-.game .menu-foot {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  min-height: 1.6rem;
-  padding-top: 10px;
-  border-top: 1px solid rgba(125, 93, 64, 0.35);
-}
-
-.game .menu-status {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-
-.game .menu-status::first-letter {
-  text-transform: uppercase;
-}
-
-.game .menu-status.is-error {
-  color: var(--danger);
-}
-
-.game .menu-status.is-mismatch {
-  color: var(--warn);
-}
-
-.game .demos-link {
-  margin-left: auto;
-  color: var(--faint);
-  font-size: 0.82rem;
-  text-decoration: none;
-  white-space: nowrap;
-  border-radius: 4px;
-}
-
-.game .demos-link:hover {
-  color: var(--muted);
-  text-decoration: underline;
-}
-
-/* -- hosting ---------------------------------------------------------------- */
-
-.game .waiting {
-  margin: 0;
-  font-size: 1.3rem;
-  font-weight: 800;
-}
-
-.game .dots::after {
-  content: "";
-  animation: bb-dots 1.4s steps(4, end) infinite;
-}
-
-@keyframes bb-dots {
-  0% { content: ""; }
-  25% { content: "."; }
-  50% { content: ".."; }
-  75% { content: "..."; }
-}
-
-.game .code-box {
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-  padding: 14px;
-  border: 1px dashed var(--soil-500);
-  border-radius: 14px;
-  background: rgba(0, 0, 0, 0.2);
-}
-
-.game .code-label {
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
-.game .code {
-  color: var(--team-1-light);
-  font: 800 2.4rem/1.1 ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
-  letter-spacing: 0.3em;
-  padding-left: 0.3em;
-  user-select: all;
-}
-
-/* -- joining ---------------------------------------------------------------- */
-
-.game .list-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.game .list-head .panel-title {
-  margin: 0;
-}
-
-.game .lobby-list {
-  display: grid;
-  gap: 6px;
-  max-height: 13rem;
-  margin: 0;
-  padding: 0;
-  overflow: auto;
-  list-style: none;
-}
-
-.game .lobby-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 12px;
-  width: 100%;
-  padding: 0.6rem 0.85rem;
-  border: 1px solid var(--soil-600);
-  border-left: 4px solid var(--team-1);
-  border-radius: 10px;
-  background: var(--soil-800);
-  color: var(--cream);
-  font-weight: 700;
-  text-align: left;
-  cursor: pointer;
-}
-
-.game .lobby-row:hover {
-  background: var(--soil-700);
-}
-
-.game .lobby-row small {
-  color: var(--faint);
-  font-weight: 500;
-}
-
-.game .lobby-empty {
-  margin: 0;
-  padding: 0.8rem;
-  border: 1px dashed var(--soil-600);
-  border-radius: 10px;
-  color: var(--muted);
-  font-size: 0.9rem;
-  text-align: center;
-}
-
-.game .code-form {
-  display: flex;
-  align-items: flex-end;
-  gap: 10px;
-}
-
-.game .code-form .field {
-  flex: 1;
-}
-
-.game .code-form input {
-  text-transform: uppercase;
-  letter-spacing: 0.2em;
-  font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
-}
-
 /* -- dialogs ---------------------------------------------------------------- */
 
 .game .dialog {
@@ -912,96 +656,9 @@ body.game {
   display: none;
 }
 
-/* -- the home panels' extras ------------------------------------------------- */
-
-.game .panel-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 6px;
-}
-
-.game .panel-head .panel-title {
-  margin: 0;
-}
-
-/* A small button that does not shout: "More rules…", "Change keys…". */
-.game .btn-quiet {
-  padding: 0.16rem 0.6rem;
-  border-color: transparent;
-  background: transparent;
-  color: var(--muted);
-  font-size: 0.8rem;
-  font-weight: 600;
-}
-
-.game .btn-quiet:hover {
-  border-color: var(--soil-600);
-  background: var(--soil-800);
-  color: var(--cream);
-}
-
-/* A value set in Advanced that no pill has: said, not hidden. */
-.game .seg-custom {
-  color: var(--warn);
-  font-size: 0.8rem;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-/* Free-for-all is two teams: the count is shown, not offered. */
-.game .seg.is-locked .seg-options {
-  opacity: 0.45;
-}
-
 .game .seg-options input:disabled,
 .game .seg-options input:disabled + .seg-pill {
   cursor: not-allowed;
-}
-
-.game .seg-land .seg-pill {
-  white-space: nowrap;
-}
-
-.game .land-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 2px 0 8px calc(7.2rem + 10px);
-}
-
-.game .land-thumb {
-  width: 128px;
-  height: 72px;
-  border: 1px solid var(--soil-600);
-  border-radius: 6px;
-  background: var(--soil-900);
-}
-
-/* Beside the thumbnail (src/ui/menu.ts): the saved land's name over Repaint and Saved. */
-.game .land-side {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 5px;
-  min-width: 0;
-}
-
-.game .land-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.game .land-name {
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--cream);
-  font-size: 0.86rem;
-  font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .game .legend-unbound {
@@ -1523,36 +1180,7 @@ body.game {
   }
 }
 
-/* -- narrow and short windows ------------------------------------------------ */
-
-@media (max-width: 760px) {
-  .game .menu-home {
-    grid-template-columns: 1fr;
-    gap: 18px;
-  }
-}
-
-@media (max-height: 640px) {
-  .game .menu-card {
-    padding: 18px 24px 12px;
-    gap: 12px;
-  }
-
-  .game .pitch {
-    margin: 0.5rem 0 0.9rem;
-  }
-
-  .game .btn-big {
-    padding: 0.62rem 1rem;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .game .dots::after {
-    animation: none;
-    content: "...";
-  }
-
   .game .toast {
     transition: none;
   }

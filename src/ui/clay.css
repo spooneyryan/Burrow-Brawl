@@ -1,0 +1,120 @@
+/* CLAY: the look the title screen and the menu share.
+ *
+ * `.clay` is a lump of modelling clay: a warm face, a darker rim under it, a
+ * felt grain pressed in, and a squash when pressed. `.clay-gold` is the one
+ * thing to press first, `.clay-mint` the quieter tools. A clay radio pick
+ * (`.clay-pick`, a label round a radio) turns gold when it is the one chosen.
+ * The pictures are in ./clay/.
+ */
+
+.game {
+  --clay-ink: #382013;
+  --clay-felt: url("./clay/felt.webp");
+  --clay-font: "Arial Rounded MT Bold", "Arial Black", "Segoe UI", sans-serif;
+  --clay-page: radial-gradient(ellipse at 52% 42%, #5e7b67 0%, #2c473c 57%, #1d3028 100%);
+}
+
+.game .clay {
+  --face: linear-gradient(169deg, #fae1b7, #f0c995 70%, #e7b47a);
+  --rim: #be8654;
+  position: relative;
+  isolation: isolate;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid #70411c55;
+  border-radius: 16% 14% 16% 13% / 44% 43% 39% 42%;
+  color: var(--clay-ink);
+  font-family: var(--clay-font);
+  font-weight: 950;
+  letter-spacing: -0.025em;
+  line-height: 1.02;
+  text-align: center;
+  text-decoration: none;
+  text-transform: uppercase;
+  text-shadow: 0 1px 0 #fff1cd7a;
+  background: var(--face);
+  box-shadow: inset 0 2px 3px #fff6dfb5, inset 0 -3px 5px #6f3d2929, 0 5px 0 var(--rim), 0 9px 14px #21352f6e;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.2s cubic-bezier(0.19, 1.5, 0.45, 1), box-shadow 0.17s ease, filter 0.2s ease;
+}
+.game .clay::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--clay-felt);
+  mix-blend-mode: multiply;
+  opacity: 0.2;
+  pointer-events: none;
+}
+.game .clay:hover,
+.game .clay:focus-visible,
+.game .clay-pick:has(:focus-visible) {
+  transform: translateY(-3px) rotate(-0.7deg);
+  filter: brightness(1.06);
+}
+.game .clay:focus-visible,
+.game .clay-pick:has(:focus-visible) {
+  outline: 3px solid #fff8e8;
+  outline-offset: 4px;
+}
+.game .clay:active,
+.game .clay.is-pressed {
+  transform: translateY(4px) scale(1.04, 0.91);
+  box-shadow: inset 0 2px 5px #fff2c788, inset 0 -2px 5px #66382233, 0 1px 0 var(--rim), 0 3px 5px #20372e55;
+}
+.game .clay:disabled {
+  cursor: default;
+  opacity: 0.55;
+  transform: none;
+  filter: none;
+}
+.game .clay.bounce { animation: clay-rebound 0.38s cubic-bezier(0.24, 0.66, 0.4, 1) both; }
+@keyframes clay-rebound {
+  0% { transform: translateY(3px) scale(1.04, 0.9); }
+  43% { transform: translateY(-4px) scale(0.98, 1.05) rotate(-0.6deg); }
+  72% { transform: translateY(1px) scale(1.01, 0.98); }
+  100% { transform: none; }
+}
+
+.game .clay-gold,
+.game .clay-pick:has(:checked) {
+  --face: linear-gradient(165deg, #ffda68, #ffc038 64%, #eaa018);
+  --rim: #b66a17;
+}
+.game .clay-mint {
+  --face: linear-gradient(170deg, #c2dbcd, #9fc0af 68%, #83a994);
+  --rim: #587f70;
+}
+
+/* A radio drawn as clay: the dot is a pressed-in hole, filled when chosen. */
+.game .clay-pick {
+  display: flex;
+  justify-content: flex-start;
+  gap: 0.55em;
+  width: 100%;
+  min-height: 34px;
+  padding: 0.43em 0.6em;
+  text-align: left;
+  white-space: nowrap;
+  box-shadow: inset 0 1px 2px #fff6dab8, 0 3px 0 var(--rim), 0 5px 7px #7b57394d;
+}
+.game .clay-pick input {
+  appearance: none;
+  flex: 0 0 0.9em;
+  width: 0.9em;
+  height: 0.9em;
+  margin: 0;
+  border: 2px solid #5b3722;
+  border-radius: 50%;
+  background: #f9dfb57a;
+  cursor: pointer;
+}
+.game .clay-pick input:checked { background: #44281a; box-shadow: inset 0 0 0 2px #fff4d2; }
+.game .clay-pick input:focus-visible { outline: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .game .clay, .game .clay::before { transition-duration: 0.001ms !important; animation-duration: 0.001ms !important; }
+}
