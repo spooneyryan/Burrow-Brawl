@@ -586,6 +586,10 @@ function startGame(doc: Document): void {
     leaveMenu: () => menu.hide(),
   })
   title.show()
+  // The menu's pictures load while the title is up, once the title's own have,
+  // so the menu arrives whole.
+  if (doc.readyState === 'complete') menu.preload()
+  else win.addEventListener('load', () => menu.preload(), { once: true })
   for (const message of early) reportError(message)
   early = null
   loop.start()

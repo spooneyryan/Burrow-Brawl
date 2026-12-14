@@ -66,6 +66,12 @@ export interface Menu {
   readonly atRest: boolean
   show(screen?: MenuScreen): void
   hide(): void
+  /**
+   * Start fetching the menu's pictures now, rather than when it first shows.
+   * They are lazy in index.html so they do not hold up the title screen's own
+   * painting; call this once that has loaded.
+   */
+  preload(): void
   /** A line for the session's commentary, under every screen. */
   status(text: string, kind?: StatusKind): void
   lobbies(joinable: readonly CoopLobby[], others: number): void
@@ -572,6 +578,9 @@ export function createMenu(root: HTMLElement, store: SettingsStore, actions: Men
       return !root.hidden && screen === 'home' && !controlsCard.open && painter === null
     },
     show,
+    preload() {
+      for (const image of root.querySelectorAll('img')) image.loading = 'eager'
+    },
     hide() {
       if (controlsCard.open) controlsCard.close()
       root.hidden = true
