@@ -100,7 +100,7 @@ and the sky, the far hills and the sea carry on past its edges.
 | Space | hold to wind up a throw, release to let go; press to fire the shotgun |
 | Enter | jump forward |
 | Backspace | backflip, high and backwards |
-| Q W E R T Y U I O, [ ] | choose a weapon (before you use it this turn): the top letter row in the weapon bar's order, or step through them |
+| Q W E R T Y U I O P, [ ] | choose a weapon (before you use it this turn): the top letter row in the weapon bar's order, or step through them |
 | 1–5 | the grenade's or cluster's fuse, in seconds; it stays as set until you change it |
 | Tab | free-for-all: control your next mole |
 | M | mute |
@@ -115,6 +115,9 @@ Free-for-all on one keyboard:
 | jump, backflip | F, R | Right Shift, / |
 | next mole | Tab | . |
 | weapon | 1–9, Q E | Numpad 1–9, , |
+
+The Zombie Bomb, tenth in the bar, has no number here: step to it, or
+give it a key in Settings → Controls.
 
 The letter row is the left player's walking and aiming here, so the
 weapons stay on the numbers, and the fuse keys are free to give in
@@ -153,6 +156,7 @@ off with a small bang of its own. (All of these are settings.)
 | Roller | 2 a match | set down at your feet, it rolls the way you face at a steady speed: up small steps, back off walls, over edges. **Press fire again to set it off**, or it goes off by itself after ten seconds. The countdown and its blinking lamp show how long is left; the water puts it out. Taking turns, the next turn waits for it |
 | Molotov | 2 a match | breaks on whatever it touches into eight flames that settle on the ground and burn for three turns, the one it is thrown in included. Each flame scorches a mole that touches it for 6, at most once a turn, and the mole hops out. Water puts flames out |
 | Poison | 2 a match | a small burst, and a green cloud that lasts three turns, the one it is thrown in included, and drifts with the wind. At the end of every turn each mole in it loses 20 health. The cloud shows the turns it has left |
+| Zombie Bomb | 1 a match | bursts on whatever it touches and turns the mole it hit (or the nearest within a short reach) into a zombie, green with its paws out. Nobody controls a zombie and it takes no turns: it walks towards the nearest mole it can reach along the ground, down off ledges included, and goes off with a grenade-sized blast when it touches one. If it stands still for a second (walled in, or nobody to reach) it goes off where it is, and it goes off after fifteen seconds whatever happens. So the mole it turns is lost, and often takes another with it. Taking turns, the next turn waits for it |
 
 Rounds, damage and crater size are per weapon under **Settings, Advanced
 rules**.

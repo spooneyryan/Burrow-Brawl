@@ -90,6 +90,7 @@ import {
   PROJ_POISON,
   PROJ_ROCKET,
   PROJ_ROLLER,
+  PROJ_ZOMBIE,
   REST_SPEED,
   ROLLER_CLIMB,
   ROLLER_DROP,
@@ -108,11 +109,16 @@ import {
   WEAPON_ROCKET,
   WEAPON_ROLLER,
   WEAPON_SHOTGUN,
+  WEAPON_ZOMBIE,
   WIND_ACCEL,
   WINNER_DRAW,
   WINNER_NONE,
   WORLD_H,
   WORLD_W,
+  ZOMBIE_LIFE,
+  ZOMBIE_LOOK_EVERY,
+  ZOMBIE_REACH,
+  ZOMBIE_STUCK_TICKS,
   seatOf,
   settableFuse,
   type WeaponDef,
@@ -357,6 +363,10 @@ function placeCritters(state: State): void {
       facing: x < WORLD_W / 2 ? 1 : -1,
       aim: 30,
       shield: 0,
+      zombie: 0,
+      zombieWay: 0,
+      zombieX: 0,
+      zombieStill: 0,
     }
   }
   state.critters = critters
@@ -368,13 +378,13 @@ function placeCritters(state: State): void {
  * Is the team still in the match? While it has a playing mole, and, when
  * there are kin, a kin too: losing either all of its playing moles or all of
  * its kin puts it out. An out team's kin and moles stay where they are, but
- * it takes no more turns.
+ * it takes no more turns. A zombie counts as gone already: it is.
  */
 export function teamStands(state: State, team: number): boolean {
   let playing = false
   let kin = state.rules.kin <= 0
   for (const critter of state.critters) {
-    if (critter.team !== team || !critter.alive) continue
+    if (critter.team !== team || !critter.alive || critter.zombie > 0) continue
     if (critter.slot >= KIN_SLOT) kin = true
     else playing = true
     if (playing && kin) return true
@@ -395,7 +405,7 @@ function beginTurn(state: State): void {
   for (let k = 0; k < per; k += 1) {
     const slot = (state.nextSlot[team]! + k) % per
     const critter = state.critters[team * per + slot]
-    if (critter && critter.alive) {
+    if (critter && critter.alive && critter.zombie === 0) {
       chosen = critter.id
       state.nextSlot[team] = (slot + 1) % per
       break
@@ -469,7 +479,7 @@ function advancePhase(state: State): void {
   }
   if (still) {
     for (const critter of state.critters) {
-      if (critter.alive && !critter.grounded) {
+      if (critter.alive && (!critter.grounded || critter.zombie > 0)) {
         still = false
         break
       }
@@ -522,12 +532,21 @@ function finish(state: State, winner: number): void {
   state.events.push({ type: 'over', winner })
 }
 
-/** A critter out of health goes off with its own small bang, if the rules allow one. */
+/**
+ * A critter out of health goes off with its own small bang, if the rules
+ * allow one. A zombie goes off with the zombie bomb's blast, whatever the rules
+ * say about the fallen.
+ */
 function kill(state: State, critter: Critter): void {
   critter.alive = false
   critter.grounded = false
   critter.shield = 0
   state.events.push({ type: 'death', critter: critter.id, x: critter.x, y: critter.y })
+  if (critter.zombie > 0) {
+    const weapon = WEAPONS[WEAPON_ZOMBIE]!
+    burst(state, WEAPON_ZOMBIE, critter.x, critter.y, weapon.blast, weapon.damage, weapon.knock)
+    return
+  }
   const scale = state.rules.deathBlast
   if (scale <= 0) return
   const blast = Math.round((DEATH_BLAST * scale) / 100)
@@ -555,7 +574,7 @@ function nextMole(state: State, team: number, from: number): number {
   for (let k = 1; k <= per; k += 1) {
     const slot = (((start + k) % per) + per) % per
     const critter = state.critters[team * per + slot]
-    if (critter && critter.alive && critter.hp > 0) return critter.id
+    if (critter && critter.alive && critter.hp > 0 && critter.zombie === 0) return critter.id
   }
   return -1
 }
@@ -600,7 +619,7 @@ function advanceFree(state: State): void {
   const teams = state.rules.teams
   for (let team = 0; team < teams; team += 1) {
     const current = state.critters[state.selected[team]!]
-    if (!current || !current.alive || current.hp <= 0) select(state, team, nextMole(state, team, state.selected[team]!))
+    if (!current || !current.alive || current.hp <= 0 || current.zombie > 0) select(state, team, nextMole(state, team, state.selected[team]!))
   }
 
   let standing = 0
@@ -620,7 +639,7 @@ function advanceFree(state: State): void {
   // underground is not waited for: it could tunnel on for a long time.
   let still = true
   for (const p of state.projectiles) if (!lingering(p) && (p.kind !== PROJ_DIGGER || p.dug === 0)) still = false
-  for (const critter of state.critters) if (critter.alive && (!critter.grounded || critter.hp <= 0)) still = false
+  for (const critter of state.critters) if (critter.alive && (!critter.grounded || critter.hp <= 0 || critter.zombie > 0)) still = false
   if (!still) {
     state.settleTicks = 0
     return
@@ -644,7 +663,7 @@ function control(state: State, team: number, input: Input, prev: Input): void {
 
   const critter = state.critters[state.selected[team]!]
   if (!critter || !critter.alive) return
-  if (!critter.grounded) {
+  if (!critter.grounded || critter.zombie > 0) {
     // Nothing answers in the air, and a throw being wound up is dropped.
     state.charge[team] = 0
     state.aimHold[team] = 0
@@ -759,6 +778,7 @@ function updateCritters(state: State): void {
     }
     if (!critter.grounded) fly(state, critter)
     if (critter.y > WATER_Y || critter.x < -60 || critter.x > WORLD_W + 60) drown(state, critter)
+    else if (critter.zombie > 0) shamble(state, critter)
   }
 }
 
@@ -922,6 +942,7 @@ function projectileKind(weapon: number): number {
   if (weapon === WEAPON_CLUSTER) return PROJ_CLUSTER
   if (weapon === WEAPON_MOLOTOV) return PROJ_MOLOTOV
   if (weapon === WEAPON_POISON) return PROJ_POISON
+  if (weapon === WEAPON_ZOMBIE) return PROJ_ZOMBIE
   return PROJ_ROCKET
 }
 
@@ -1499,6 +1520,109 @@ function startDigging(state: State, p: Projectile): void {
   state.events.push({ type: 'dig', x: p.x, y: p.y })
 }
 
+// -- the zombie bomb -----------------------------------------------------------
+//
+// Thrown like a poison bomb, it bursts on whatever it touches without harm,
+// and turns the mole nearest the burst (within ZOMBIE_REACH) into a zombie.
+// Nobody controls a zombie and it takes no turns. It walks, at the rules'
+// walking speed, towards the nearest mole it can reach along the ground
+// (down off ledges included), and goes off with the weapon's blast when it
+// touches any mole, when it has stood still sideways for ZOMBIE_STUCK_TICKS,
+// or after ZOMBIE_LIFE. So it always dies, and may take another mole with it.
+// The world does not settle, nor a free-for-all end, while one walks.
+
+function zombieBurst(state: State, x: number, y: number): void {
+  let chosen: Critter | null = null
+  let nearest = (ZOMBIE_REACH + CRITTER_R) * (ZOMBIE_REACH + CRITTER_R)
+  for (const critter of state.critters) {
+    if (!critter.alive || critter.zombie > 0) continue
+    const dx = critter.x - x
+    const dy = critter.y - y
+    const d = dx * dx + dy * dy
+    if (d <= nearest) {
+      nearest = d
+      chosen = critter
+    }
+  }
+  if (!chosen) {
+    state.events.push({ type: 'dud', x, y })
+    return
+  }
+  chosen.zombie = 1
+  chosen.zombieWay = 0
+  chosen.zombieX = chosen.x
+  chosen.zombieStill = 0
+  state.events.push({ type: 'zombie', critter: chosen.id, x: chosen.x, y: chosen.y })
+  // Nobody controls a zombie. Free-for-all hands its team the next mole
+  // (advanceFree); taking turns, it was the turn's mole and the turn is over.
+  if (chosen.id === state.activeCritter) endTurn(state)
+}
+
+/** One tick of a zombie, after it has moved through the air if it is in it. */
+function shamble(state: State, z: Critter): void {
+  z.zombie += 1
+  if (z.grounded) {
+    if ((z.zombie - 2) % ZOMBIE_LOOK_EVERY === 0) {
+      z.zombieWay = zombieWay(state, z)
+      if (z.zombieWay !== 0) z.facing = z.zombieWay
+    }
+    if (z.zombieWay !== 0) {
+      const speed = state.rules.walkSpeed
+      const steps = Math.floor((z.zombie * speed) / TPS) - Math.floor(((z.zombie - 1) * speed) / TPS)
+      for (let s = 0; s < steps && z.grounded; s += 1) walk(state, z, z.zombieWay)
+    }
+  }
+  if (Math.abs(z.x - z.zombieX) >= 1) {
+    z.zombieX = z.x
+    z.zombieStill = 0
+  } else {
+    z.zombieStill += 1
+  }
+  const touching = critterAt(state, z.x, z.y, CRITTER_R * 2 + 1, z.id) !== null
+  if (touching || z.zombieStill >= ZOMBIE_STUCK_TICKS || z.zombie >= ZOMBIE_LIFE || (z.grounded && z.hp <= 0)) {
+    z.hp = 0
+    kill(state, z)
+  }
+}
+
+/**
+ * The way to the nearest mole a zombie can walk to: 1, -1, or 0 when it can
+ * reach none. Each way, a ghost of it walks as `walk` would, dropping
+ * straight down off any ledge, until it touches a mole, meets a wall it
+ * cannot climb, the water or the edge of the world, or has gone as far as
+ * the zombie could still walk.
+ */
+function zombieWay(state: State, z: Critter): number {
+  const reach = Math.min(WORLD_W, Math.ceil((state.rules.walkSpeed * (ZOMBIE_LIFE - z.zombie)) / TPS))
+  const ahead = z.facing >= 0 ? 1 : -1
+  const there = walkDistance(state, z, ahead, reach)
+  const back = walkDistance(state, z, -ahead, Math.min(reach, there - 1))
+  if (back < there) return -ahead
+  return there <= reach ? ahead : 0
+}
+
+/** Pixels of walking to the first mole `dir` from a zombie, or Infinity past `reach`. */
+function walkDistance(state: State, z: Critter, dir: number, reach: number): number {
+  const terrain = state.terrain
+  let x = Math.round(z.x)
+  let y = Math.round(z.y)
+  for (let d = 1; d <= reach; d += 1) {
+    const nx = x + dir
+    if (nx < CRITTER_R || nx > WORLD_W - CRITTER_R) return Infinity
+    let up = 0
+    while (up <= MAX_CLIMB && ringHits(terrain, nx, y - up, CRITTER_RING)) up += 1
+    if (up > MAX_CLIMB) return Infinity
+    x = nx
+    y -= up
+    while (!ringHits(terrain, x, y + 1, CRITTER_RING)) {
+      y += 1
+      if (y > WATER_Y) return Infinity
+    }
+    if (critterAt(state, x, y, CRITTER_R * 2 + 1, z.id)) return d
+  }
+  return Infinity
+}
+
 // -- projectiles -------------------------------------------------------------
 
 function updateProjectiles(state: State): void {
@@ -1540,8 +1664,9 @@ function flyProjectile(state: State, p: Projectile): boolean {
   p.vy += gravityOf(state.rules)
   if (p.vy > MAX_FALL_SPEED) p.vy = MAX_FALL_SPEED
   if (p.kind === PROJ_ROCKET) p.vx += state.wind * WIND_ACCEL
-  // Rockets, bomblets, molotovs and poison bombs burst on anything they touch; grenades bounce.
-  const contact = p.kind === PROJ_ROCKET || p.kind === PROJ_BOMBLET || p.kind === PROJ_MOLOTOV || p.kind === PROJ_POISON
+  // Rockets, bomblets, molotovs, poison and zombie bombs burst on anything they touch; grenades bounce.
+  const contact =
+    p.kind === PROJ_ROCKET || p.kind === PROJ_BOMBLET || p.kind === PROJ_MOLOTOV || p.kind === PROJ_POISON || p.kind === PROJ_ZOMBIE
   const span = Math.max(Math.abs(p.vx), Math.abs(p.vy))
   const steps = Math.max(1, Math.ceil(span))
   const sx = p.vx / steps
@@ -1610,6 +1735,10 @@ function detonate(state: State, p: Projectile, x: number, y: number): void {
   }
   if (p.kind === PROJ_POISON) {
     poisonBurst(state, x, y, p.team)
+    return
+  }
+  if (p.kind === PROJ_ZOMBIE) {
+    zombieBurst(state, x, y)
     return
   }
   const weapon =

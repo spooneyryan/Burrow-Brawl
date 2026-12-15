@@ -22,6 +22,8 @@ import {
   WEAPON_MOLOTOV,
   WEAPON_POISON,
   WEAPON_ROCKET,
+  WEAPON_ZOMBIE,
+  ZOMBIE_REACH,
   FUSE_CHOICES,
   TPS,
   WIND_ACCEL,
@@ -134,7 +136,7 @@ export function guessFlight(
   let vx = ax * speed
   let vy = ay * speed
   const gravity = (GRAVITY * rules.gravity) / 100
-  const contact = weaponId === WEAPON_ROCKET || weaponId === WEAPON_MOLOTOV || weaponId === WEAPON_POISON
+  const contact = weaponId === WEAPON_ROCKET || weaponId === WEAPON_MOLOTOV || weaponId === WEAPON_POISON || weaponId === WEAPON_ZOMBIE
   const windy = weaponId === WEAPON_ROCKET
   const bounce = weaponId === WEAPON_CLUSTER ? WEAPONS[WEAPON_CLUSTER]!.bounce : WEAPONS[WEAPON_GRENADE]!.bounce
   let fuse = fuseTicks >= 0 ? fuseTicks : weaponId === WEAPON_GRENADE ? rules.grenadeFuse : weaponId === WEAPON_CLUSTER ? rules.clusterFuse : 0
@@ -308,6 +310,7 @@ function hurtAt(burst: { damage: number; reach: number; extra: number }, d: numb
  * rehearsal; this only has to rank throws well enough to shortlist them.
  */
 export function guessWorth(state: State, team: number, weaponId: number, x: number, y: number): number {
+  if (weaponId === WEAPON_ZOMBIE) return zombieWorth(state, team, x, y)
   const rules = state.rules
   const burst = burstOf(state, weaponId)
   const crater = burst.crater
@@ -341,6 +344,10 @@ export function guessWorth(state: State, team: number, weaponId: number, x: numb
  * (src/cpu/threat.ts): what the next player could do back.
  */
 export function guessHarm(state: State, victim: number, weaponId: number, x: number, y: number): number {
+  if (weaponId === WEAPON_ZOMBIE) {
+    const turned = zombieVictim(state, x, y)
+    return turned && turned.team === victim ? harmTo(state, turned, turned.hp) : 0
+  }
   const burst = burstOf(state, weaponId)
   let harm = 0
   for (const c of state.critters) {
@@ -350,6 +357,33 @@ export function guessHarm(state: State, victim: number, weaponId: number, x: num
     harm += harmTo(state, c, hurtAt(burst, d))
   }
   return harm
+}
+
+/** The mole a zombie bomb bursting at (x, y) would turn, as the simulation chooses it. */
+function zombieVictim(state: State, x: number, y: number): Critter | null {
+  let chosen: Critter | null = null
+  let nearest = (ZOMBIE_REACH + CRITTER_R) * (ZOMBIE_REACH + CRITTER_R)
+  for (const c of state.critters) {
+    if (!c.alive || c.zombie > 0) continue
+    const d = (c.x - x) * (c.x - x) + (c.y - y) * (c.y - y)
+    if (d <= nearest) {
+      nearest = d
+      chosen = c
+    }
+  }
+  return chosen
+}
+
+/**
+ * A zombie bomb: the mole it turns is as good as gone, and it may well take
+ * another with it, which the rehearsal finds out; here a little is added for
+ * that, so a turned enemy ranks above a grenade's worth of damage.
+ */
+function zombieWorth(state: State, team: number, x: number, y: number): number {
+  const turned = zombieVictim(state, x, y)
+  if (!turned || turned.hp <= 0 || (turned.team !== team && !teamStands(state, turned.team))) return 0
+  const lost = turned.hp * worthOf(state, turned) + 15
+  return turned.team === team ? -2 * lost : lost
 }
 
 /** `hurt` done to one critter, in the judge's points, from its own side's view. */

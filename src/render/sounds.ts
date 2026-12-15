@@ -33,6 +33,10 @@ const GRIND = normalizeSfx({ name: 'Grind', wave: 'noise', frequency: 140, susta
 /** A shield goes up: a bright shimmer rising. */
 const SHIELD_UP = normalizeSfx({ name: 'Shield up', wave: 'sine', frequency: 520, slide: 1.4, vibratoDepth: 0.6, vibratoRate: 14, attack: 0.02, sustain: 0.16, decay: 0.38, flangerOffset: 3, flangerSweep: 4, volume: 0.3 })
 /** A shield wears off: a soft pop falling away. */
+/** A mole turns: a low, wavering groan. */
+const GROAN = normalizeSfx({ name: 'Groan', wave: 'saw', frequency: 150, slide: -0.5, vibratoDepth: 0.5, vibratoRate: 5, attack: 0.08, sustain: 0.32, decay: 0.4, lowPassCutoff: 1100, volume: 0.34 })
+/** A zombie bomb with nobody to turn: a damp pop. */
+const DUD = normalizeSfx({ name: 'Dud', wave: 'noise', frequency: 300, slide: -1.2, sustain: 0.02, decay: 0.18, lowPassCutoff: 1400, volume: 0.32 })
 const SHIELD_DOWN = normalizeSfx({ name: 'Shield down', wave: 'triangle', frequency: 900, slide: -2.4, attack: 0.002, sustain: 0.04, decay: 0.24, flangerOffset: 2, volume: 0.28 })
 
 const BOUNCE = normalizeSfx({ name: 'Tock', wave: 'triangle', frequency: 520, slide: -2.6, sustain: 0.01, decay: 0.07, volume: 0.36 })
@@ -63,7 +67,7 @@ const FANFARE: readonly (readonly [SfxDefinition, number])[] = [
 const ALL: readonly SfxDefinition[] = [
   BOOM_BIG, BOOM_MID, BOOM_SMALL, LAUNCH_ROCKET, LAUNCH_THROW, LAUNCH_SHOTGUN,
   BOUNCE, SPLASH, JUMP, LAND, HURT, DEATH, CHIME, SELECT,
-  LAUNCH_DIGGER, DIG, GRIND, SHIELD_UP, SHIELD_DOWN,
+  LAUNCH_DIGGER, DIG, GRIND, SHIELD_UP, SHIELD_DOWN, GROAN, DUD,
   ...GO.map(([definition]) => definition),
   ...FANFARE.map(([definition]) => definition),
 ]
@@ -96,6 +100,10 @@ export interface Sounds {
   shield(on: boolean): void
   /** A digger met the earth. */
   dig(): void
+  /** A mole was turned into a zombie. */
+  groan(): void
+  /** A zombie bomb burst with nobody near. */
+  dud(): void
   /** A digger is tunnelling: a quiet grind, rate-limited here, so call it every frame it is. */
   grind(): void
   /** Cut anything scheduled (the fanfare's later notes). */
@@ -240,6 +248,8 @@ export function createSounds(): Sounds {
     },
     shield: (on) => play(on ? SHIELD_UP : SHIELD_DOWN),
     dig: () => play(DIG),
+    groan: () => play(GROAN),
+    dud: () => play(DUD),
     grind() {
       const at = now()
       if (at - grindAt < GRIND_GAP_MS) return

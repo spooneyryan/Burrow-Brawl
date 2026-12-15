@@ -67,7 +67,7 @@ export interface Before {
 export function measure(state: State, team: number): Before {
   return {
     hp: state.critters.map((c) => c.hp),
-    alive: state.critters.map((c) => c.alive && c.hp > 0),
+    alive: state.critters.map((c) => c.alive && c.hp > 0 && c.zombie === 0),
     stands: Array.from({ length: state.rules.teams }, (_, t) => teamStands(state, t)),
     hazard: hazard(state, team),
     cover: cover(state, team),
@@ -79,7 +79,8 @@ export function judge(before: Before, after: State, team: number, mole: number):
   for (const c of after.critters) {
     const was = before.alive[c.id]!
     if (!was || !before.stands[c.team]) continue
-    const gone = !c.alive || c.hp <= 0
+    // A zombie still walking when the rehearsal stops is as good as gone.
+    const gone = !c.alive || c.hp <= 0 || c.zombie > 0
     const lost = (before.hp[c.id]! - (gone ? 0 : c.hp)) * worthOf(after, c)
     if (c.team === team) score -= SELF * lost + (gone ? OWN_KILL : 0)
     else score += lost + (gone ? KILL : 0)

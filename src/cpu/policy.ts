@@ -389,6 +389,6 @@ export function still(state: State): boolean {
     if (p.kind === PROJ_DIGGER && p.dug > 0 && p.budget <= 0) continue
     return false
   }
-  for (const c of state.critters) if (c.alive && !c.grounded) return false
+  for (const c of state.critters) if (c.alive && (!c.grounded || c.zombie > 0)) return false
   return true
 }

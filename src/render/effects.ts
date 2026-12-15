@@ -44,6 +44,20 @@ const BLAST: BurstDefinition = normalizeBurst({
   ],
 })
 
+/** A mole turning into a zombie: a sickly green cloud and a few rising wisps. */
+const TURN: BurstDefinition = normalizeBurst({
+  id: 'burrow-turn',
+  name: 'Zombie turn',
+  seed: 23,
+  reach: 50,
+  shake: 0,
+  layers: [
+    { kind: 'smoke', count: 14, speed: 40, speedVary: 0.6, gravity: -30, drag: 1.4, life: 1.2, lifeVary: 0.4, size: 7, sizeEnd: 20, hold: 0.15, colorFrom: '#b8e08a', colorTo: '#3d5a2a' },
+    { kind: 'spark', count: 16, speed: 120, speedVary: 0.6, angle: -1.5708, spread: 2.4, gravity: -60, drag: 1.6, life: 0.7, size: 2.4, sizeEnd: 0.6, colorFrom: '#eaff8a', colorTo: '#5f9a3a' },
+    { kind: 'ring', size: 6, sizeEnd: 34, life: 0.35, colorFrom: '#eaff8a', colorTo: '#5f9a3a' },
+  ],
+})
+
 /** Spray thrown up out of the water. */
 const SPRAY: BurstDefinition = normalizeBurst({
   id: 'burrow-spray',
@@ -197,6 +211,8 @@ export interface Effects {
   readonly shake: number
   advance(dt: number): void
   explosion(x: number, y: number, radius: number): void
+  /** A mole turned into a zombie. */
+  turn(x: number, y: number): void
   /** Something went into the sea at `x`. Drawn on the surface, wherever the event put it. */
   splash(x: number): void
   dust(x: number, y: number, size: number): void
@@ -298,6 +314,10 @@ export function createEffects(options: { calm: boolean }): Effects {
       addBurst(BLAST, x, y, scale)
       const kick = radius * 0.2 * (options.calm ? 0.25 : 1)
       if (kick > shake) shake = kick
+    },
+
+    turn(x, y) {
+      addBurst(TURN, x, y, 1)
     },
 
     splash(x) {

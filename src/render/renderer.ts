@@ -212,6 +212,17 @@ export function createRenderer(options: RendererOptions): Renderer {
           effects.explosion(event.x, event.y, 9)
           sounds.boom(10)
           break
+        case 'zombie': {
+          // A sickly puff, and the groan.
+          effects.turn(event.x, event.y)
+          critters.hurt(event.critter, effects.clock)
+          sounds.groan()
+          break
+        }
+        case 'dud':
+          effects.dig(event.x, event.y)
+          sounds.dud()
+          break
         case 'fizzle':
           // Burnt out, or put out: no sound, a last puff.
           if (!event.cloud) effects.dig(event.x, event.y)

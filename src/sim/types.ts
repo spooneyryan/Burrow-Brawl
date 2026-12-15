@@ -146,6 +146,17 @@ export interface Critter {
    * counts down as each of its team's turns begins); in free-for-all, ticks.
    */
   shield: number
+  /**
+   * The zombie bomb. 0: not a zombie. Otherwise ticks since it turned: it
+   * takes no turns and nobody controls it; it walks to the nearest mole it
+   * can reach and goes off.
+   */
+  zombie: number
+  /** A zombie: the way it is walking, 1 or -1, or 0 when no mole can be reached. */
+  zombieWay: number
+  /** A zombie: where it last moved a whole pixel sideways from, and ticks since. */
+  zombieX: number
+  zombieStill: number
 }
 
 export interface Projectile {
@@ -213,6 +224,10 @@ export type GameEvent =
   | { type: 'drop'; x: number; y: number }
   /** A molotov broke and caught fire. */
   | { type: 'ignite'; x: number; y: number }
+  /** A mole was turned into a zombie. */
+  | { type: 'zombie'; critter: number; x: number; y: number }
+  /** A zombie bomb burst with no mole near enough to turn. */
+  | { type: 'dud'; x: number; y: number }
   /** A flame or a poison cloud went out (burnt out, drowned, or its time was up). */
   | { type: 'fizzle'; x: number; y: number; cloud: boolean }
   | { type: 'over'; winner: number }

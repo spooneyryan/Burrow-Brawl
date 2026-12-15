@@ -12,6 +12,8 @@ import {
   PHASE_OVER,
   PHASE_TURN,
   WORLD_H,
+  WEAPONS,
+  WEAPON_ZOMBIE,
   WORLD_W,
   createSim,
   drainEvents,
@@ -99,8 +101,9 @@ test('what the CPU rehearsed is exactly what happened', () => {
 
 test('a turn that leaves the match going, getting away included, is exactly what was rehearsed', () => {
   // The enemy cannot be finished this turn, so there is a reply to weigh and
-  // somewhere to go after the shot.
-  const { state, mole } = duel({ gap: 380, enemyHp: 300, rules: { health: 300, knockback: 0 } })
+  // somewhere to go after the shot. (The zombie bomb would finish it: none.)
+  const ammo = WEAPONS.map((w) => (w.id === WEAPON_ZOMBIE ? 0 : w.ammo))
+  const { state, mole } = duel({ gap: 380, enemyHp: 300, rules: { health: 300, knockback: 0, ammo } })
   const steady = createPilot(() => [CPU_FORMIDABLE, CPU_FORMIDABLE], createLocalThinker(dice(), 0), dice(3))
   const was = measure(state, mole.team)
   playTurn(state, steady)
@@ -108,6 +111,15 @@ test('a turn that leaves the match going, getting away included, is exactly what
   const real = judge(was, state, mole.team, mole.id)
   assert.ok(Math.abs(real - steady.last.raw) < 1e-9, `rehearsed ${steady.last.raw}, happened ${real} (${steady.last.label})`)
   assert.ok(steady.last.score <= steady.last.raw, 'the threat is taken off, never added')
+})
+
+test('the CPU turns an enemy it could not otherwise finish, and wins', () => {
+  const { state, mole, enemy } = duel({ gap: 380, enemyHp: 300, rules: { health: 300, knockback: 0 } })
+  const pilot = createPilot(() => [CPU_FORMIDABLE, CPU_FORMIDABLE], createLocalThinker(dice(), 0), dice(3))
+  const events = playTurn(state, pilot, 2400)
+  assert.ok(events.some((e) => e.type === 'zombie' && e.critter === enemy.id), 'it should turn the enemy')
+  assert.ok(!enemy.alive)
+  assert.equal(state.winner, mole.team)
 })
 
 test('the threat: a mole in the open in reach is in danger, one deep underground is not', () => {

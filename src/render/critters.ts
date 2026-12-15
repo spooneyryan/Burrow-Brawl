@@ -43,6 +43,7 @@ import {
   WEAPON_ROCKET,
   WEAPON_SHIELD,
   WEAPON_SHOTGUN,
+  WEAPON_ZOMBIE,
   aimVector,
   isKin,
   seatOf,
@@ -64,6 +65,11 @@ const SNOUT = '#f29aa7'
 const NOSE = '#cc5266'
 const EYE = '#120c0a'
 const LAMP = '#ffe27a'
+/** A zombie's fur, belly, staring eye and the pale grey its snout goes. */
+const ZOMBIE_FUR = '#61784a'
+const ZOMBIE_BELLY = '#88a067'
+const ZOMBIE_EYE = '#eaff8a'
+const ZOMBIE_SNOUT = '#b9b0a2'
 
 const LABEL_FONT = `700 12px ${FONT_STACK}`
 const TAG_FONT = `700 10px ${FONT_STACK}`
@@ -246,8 +252,10 @@ export function createCritterPainter(): CritterPainter {
           walking ? clock * 16 : -1,
           breathe,
           flash,
-          tilt,
+          // A zombie lurches as it walks.
+          critter.zombie > 0 && critter.grounded && walking ? Math.sin(clock * 7 + id) * 0.12 : tilt,
           isKin(critter),
+          critter.zombie > 0,
         )
         // The shield crest is held up in front, not along the aim.
         if (held === WEAPON_SHIELD) {
@@ -274,7 +282,8 @@ export function createCritterPainter(): CritterPainter {
         const y = Math.round(critter.y)
         const below = y < LABELS_BELOW_Y
         outlinedText(ctx, critterName(critter.team, critter.slot), x, below ? y + 38 : y - 30, theme.color)
-        outlinedText(ctx, healthText(critter), x, below ? y + 25 : y - 17, theme.color)
+        if (critter.zombie > 0) outlinedText(ctx, 'Zombie', x, below ? y + 25 : y - 17, ZOMBIE_EYE)
+        else outlinedText(ctx, healthText(critter), x, below ? y + 25 : y - 17, theme.color)
       }
 
       // What is left of each shield: a badge of turns, or a draining ring.
@@ -469,6 +478,7 @@ function drawMole(
   flash: number,
   tilt: number,
   kin = false,
+  zombie = false,
 ): void {
   ctx.save()
   ctx.translate(x, y)
@@ -493,14 +503,14 @@ function drawMole(
   // Body and belly.
   ctx.beginPath()
   ctx.ellipse(0, 1, 9.2, 8.4, 0, 0, TAU)
-  ctx.fillStyle = FUR
+  ctx.fillStyle = zombie ? ZOMBIE_FUR : FUR
   ctx.fill()
   ctx.lineWidth = 1.3
   ctx.strokeStyle = OUTLINE
   ctx.stroke()
   ctx.beginPath()
   ctx.ellipse(3.2, 3.8, 5.2, 4.3, -0.2, 0, TAU)
-  ctx.fillStyle = FUR_BELLY
+  ctx.fillStyle = zombie ? ZOMBIE_BELLY : FUR_BELLY
   ctx.fill()
 
   if (flash > 0) {
@@ -512,9 +522,11 @@ function drawMole(
     ctx.globalAlpha = 1
   }
 
-  // The big digging paw: tucked in front of the belly, or flung up in the air.
+  // The big digging paw: tucked in front of the belly, or flung up in the
+  // air. A zombie's reaches straight out ahead.
   ctx.beginPath()
-  if (airborne) ctx.ellipse(8, -0.8, 3.3, 2.3, -1.0, 0, TAU)
+  if (zombie) ctx.ellipse(11.6, 3.2, 3.6, 2.1, 0.1, 0, TAU)
+  else if (airborne) ctx.ellipse(8, -0.8, 3.3, 2.3, -1.0, 0, TAU)
   else ctx.ellipse(7.4, 5.2 + (walk >= 0 ? Math.cos(walk) * 0.7 : 0), 3.3, 2.3, -0.35, 0, TAU)
   ctx.fillStyle = PAW
   ctx.fill()
@@ -525,7 +537,7 @@ function drawMole(
   // Snout, nose and whiskers.
   ctx.beginPath()
   ctx.ellipse(10.2, -0.6, 4.7, 2.5, -0.12, 0, TAU)
-  ctx.fillStyle = SNOUT
+  ctx.fillStyle = zombie ? ZOMBIE_SNOUT : SNOUT
   ctx.fill()
   ctx.lineWidth = 0.8
   ctx.strokeStyle = OUTLINE
@@ -543,14 +555,15 @@ function drawMole(
   ctx.strokeStyle = 'rgba(32, 22, 18, 0.75)'
   ctx.stroke()
 
-  // A small eye with a glint, just under the brim.
+  // A small eye with a glint, just under the brim; a zombie's stares, glowing.
   ctx.beginPath()
-  ctx.arc(5.6, -2.9, 1.35, 0, TAU)
-  ctx.fillStyle = EYE
+  ctx.arc(5.6, -2.9, zombie ? 1.7 : 1.35, 0, TAU)
+  ctx.fillStyle = zombie ? ZOMBIE_EYE : EYE
   ctx.fill()
   ctx.beginPath()
-  ctx.arc(6, -3.3, 0.5, 0, TAU)
-  ctx.fillStyle = '#ffffff'
+  if (zombie) ctx.arc(5.9, -2.9, 0.45, 0, TAU)
+  else ctx.arc(6, -3.3, 0.5, 0, TAU)
+  ctx.fillStyle = zombie ? EYE : '#ffffff'
   ctx.fill()
 
   if (kin) {
@@ -657,6 +670,12 @@ function drawHeldWeapon(ctx: CanvasRenderingContext2D, critter: Critter, weapon:
   } else if (weapon === WEAPON_DIGGER) {
     // The digger itself, nose out along the aim.
     drawWeaponIcon(ctx, WEAPON_DIGGER, 13, 0, 15)
+  } else if (weapon === WEAPON_ZOMBIE) {
+    // The bomb in the paw, upright whatever the aim.
+    ctx.translate(12.5, 0)
+    if (critter.facing < 0) ctx.scale(1, -1)
+    ctx.rotate(-Math.atan2(aim.y, aim.x))
+    drawWeaponIcon(ctx, WEAPON_ZOMBIE, 0, -1, 12)
   } else if (weapon === WEAPON_GRENADE || weapon === WEAPON_CLUSTER) {
     ctx.beginPath()
     ctx.arc(12.5, 0, 3.6, 0, TAU)

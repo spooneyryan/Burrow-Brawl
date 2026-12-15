@@ -730,7 +730,7 @@ test('jump height scales how high a jump goes', () => {
 })
 
 test('a weapon with no rounds cannot be chosen', () => {
-  const ammo = [-1, 0, 3, -1, 2, 1, 2, 2, 2]
+  const ammo = [-1, 0, 3, -1, 2, 1, 2, 2, 2, 1]
   const state = createSim(21, { ...TEST_RULES, ammo })
   const team = state.activeTeam
   assert.deepEqual(state.ammo[team], ammo)
@@ -739,7 +739,7 @@ test('a weapon with no rounds cannot be chosen', () => {
 })
 
 test('the match starts on a weapon that has rounds', () => {
-  const state = createSim(21, { ...TEST_RULES, ammo: [0, 4, 0, 0, 0, 1, 0, 0, 0] })
+  const state = createSim(21, { ...TEST_RULES, ammo: [0, 4, 0, 0, 0, 1, 0, 0, 0, 0] })
   assert.ok(state.weapon.every((w) => w === WEAPON_GRENADE))
 })
 

@@ -19,6 +19,7 @@ import {
   WEAPON_ROLLER,
   WEAPON_SHIELD,
   WEAPON_SHOTGUN,
+  WEAPON_ZOMBIE,
 } from '../sim/index.js'
 
 export const ICON_SIZE = 20
@@ -107,6 +108,16 @@ const ICONS: Readonly<Record<number, readonly Part[]>> = {
     part('M7.6 12.6L12.4 15.4M12.4 12.6L7.6 15.4', '#1f3d14', 0),
     line('M7.6 12.6L12.4 15.4M12.4 12.6L7.6 15.4', '#1f3d14', 1.2),
     part(circle(8.2, 12, 1.1), 'rgba(255,255,255,0.45)', 0),
+  ],
+  // A rotten-green bomb, stitched across, with glowing eyes and a jagged grin.
+  [WEAPON_ZOMBIE]: [
+    part('M8.8 2.8H11.2V5.6H8.8Z', '#b9bfc6', 0.8),
+    part(circle(10, 11.6, 6.6), '#7d9a52'),
+    line('M4.4 8.6Q10 6.6 15.6 8.6', '#3b4a22', 1),
+    line('M6.6 6.8L6.2 9.2M10 6.4V8.8M13.4 6.8L13.8 9.2', '#3b4a22', 0.8),
+    part(circle(7.6, 11.6, 1.5), '#eaff8a', 0.6),
+    part(circle(12.4, 11.6, 1.5), '#eaff8a', 0.6),
+    line('M6.8 15.2L8 14.2L9.2 15.4L10.6 14.2L11.8 15.4L13.2 14.4', '#1f2a12', 1),
   ],
 }
 

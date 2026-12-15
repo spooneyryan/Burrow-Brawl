@@ -40,10 +40,11 @@ needs no bump.
 
 ## Weapons
 
-There is room for six more weapons in the input's weapon field (15 in all)
-before it has to be widened again. The shared keys run Q to O, so a tenth
-weapon takes P; the free-for-all halves keep weapons on 1 to 9 and the
-numpad, so there it needs 0, Shift with a number, or the wheel. Weapons that need a spot picked
+There is room for five more weapons in the input's weapon field (15 in all)
+before it has to be widened again. The shared keys run Q to P, so an
+eleventh weapon has no letter left; the free-for-all halves keep weapons on 1
+to 9 and the numpad, so the tenth already has none there (only stepping, or a
+key given in Settings). Weapons that need a spot picked
 on the map (I and M) need that point carried in the input, a wider input
 and a `RULES_VERSION` bump; after the first, the rest come cheap.
 
@@ -160,3 +161,13 @@ Moved out of the list above when they were done.
   kin left. Taking turns and free-for-all, at one keyboard and online. The
   CPU counts a point of a kin's health as much more as their health is short
   of a playing mole's, so it hunts kin and guards its own.
+- **Zombie Bomb** (2026-12-15). Weapon 10, 1 a match: bursts on contact
+  and turns the nearest mole within 36 px into a zombie (`Critter.zombie`,
+  ticks since it turned), which nobody controls and which takes no turns. It
+  walks at the rules' walking speed towards the nearest mole it can reach
+  along the ground (a ghost walk each way every half second, ledges dropped
+  off) and goes off with its own blast (44, 50 damage) on touching a mole,
+  after a second without moving a pixel sideways, or after 15 s. Turns and
+  the end of a free-for-all wait for it; `teamStands` counts it gone. Shared
+  key P; none on the free-for-all halves. The CPU throws it (the turned
+  mole counted as lost, the rehearsal finds the rest). `RULES_VERSION` 7.

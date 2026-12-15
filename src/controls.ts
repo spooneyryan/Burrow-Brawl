@@ -166,7 +166,9 @@ const LEFT: PlayerKeys = {
   nextWeapon: ['KeyE'],
   // The letter row is this player's walking and aiming, so weapons stay on
   // the numbers here, and fuses have no key until one is given in Settings.
-  ...Object.fromEntries(WEAPONS.map((weapon) => [weaponAction(weapon.id), [digit(weapon.id + 1)]])),
+  // Past the ninth weapon there is no number left (0 resets the zoom): those
+  // are reached with Q and E, or a key given in Settings.
+  ...Object.fromEntries(WEAPONS.map((weapon) => [weaponAction(weapon.id), weapon.id < 9 ? [digit(weapon.id + 1)] : []])),
   ...Object.fromEntries(FUSE_SECONDS.map((seconds) => [fuseAction(seconds), []])),
 }
 
@@ -181,7 +183,7 @@ const RIGHT: PlayerKeys = {
   switchMole: ['Period'],
   prevWeapon: [],
   nextWeapon: ['Comma'],
-  ...Object.fromEntries(WEAPONS.map((weapon) => [weaponAction(weapon.id), [numpad(weapon.id + 1)]])),
+  ...Object.fromEntries(WEAPONS.map((weapon) => [weaponAction(weapon.id), weapon.id < 9 ? [numpad(weapon.id + 1)] : []])),
   ...Object.fromEntries(FUSE_SECONDS.map((seconds) => [fuseAction(seconds), []])),
 }
 

@@ -10,7 +10,7 @@
 // quietly play different games.
 
 /** Bump whenever the simulation's behaviour changes in any way. */
-export const RULES_VERSION = 6
+export const RULES_VERSION = 7
 
 export const TPS = 60
 
@@ -109,6 +109,7 @@ export const WEAPON_SHIELD = 5
 export const WEAPON_ROLLER = 6
 export const WEAPON_MOLOTOV = 7
 export const WEAPON_POISON = 8
+export const WEAPON_ZOMBIE = 9
 
 export interface WeaponDef {
   readonly id: number
@@ -270,6 +271,22 @@ export const WEAPONS: readonly WeaponDef[] = [
     windy: false,
     bounce: 0,
   },
+  {
+    // The bomb itself does no harm: it turns a mole into a zombie, and the
+    // blast and damage here are the zombie's when it goes off.
+    id: WEAPON_ZOMBIE,
+    name: 'Zombie Bomb',
+    blurb: 'Turns the mole it hits into a zombie that walks to the nearest mole and blows up',
+    kind: 'launch',
+    ammo: 1,
+    shots: 1,
+    blast: 44,
+    damage: 50,
+    knock: 6.2,
+    fuse: 0,
+    windy: false,
+    bounce: 0,
+  },
 ]
 
 /** The digger: how wide a tunnel it leaves, and how much earth before a breakout counts. */
@@ -297,6 +314,21 @@ export const POISON_BURST_DAMAGE = 8
 /** The roller: how tall a step it rolls up, and how far down it follows the ground. */
 export const ROLLER_CLIMB = 4
 export const ROLLER_DROP = 5
+
+/**
+ * The zombie bomb: on the ground it turns the nearest mole within this of
+ * where it burst (a direct hit turns the mole it hit).
+ */
+export const ZOMBIE_REACH = 36
+/**
+ * A zombie goes off once it touches another mole, once it has not moved a
+ * whole pixel sideways in this many ticks, or once it has been a zombie this
+ * long, whichever is first.
+ */
+export const ZOMBIE_STUCK_TICKS = TPS
+export const ZOMBIE_LIFE = 15 * TPS
+/** Ticks between a zombie's looks for the nearest mole it can walk to. */
+export const ZOMBIE_LOOK_EVERY = 30
 
 /** What a cluster grenade scatters. */
 export const BOMBLET_COUNT = 5
@@ -340,6 +372,8 @@ export const PROJ_FLAME = 8
 export const PROJ_POISON = 9
 /** A poison cloud: drifts with the wind; `fuse` is what it has left, as a flame's. */
 export const PROJ_CLOUD = 10
+/** A zombie bomb in flight: bursts on whatever it touches and turns the nearest mole. */
+export const PROJ_ZOMBIE = 11
 export const PROJECTILE_R = 3
 
 // -- phases ------------------------------------------------------------------

@@ -25,12 +25,14 @@ import {
   PROJ_GRENADE,
   PROJ_MOLOTOV,
   PROJ_POISON,
+  PROJ_ZOMBIE,
   PROJ_ROCKET,
   PROJ_ROLLER,
   TPS,
   WEAPON_DIGGER,
   WEAPON_MOLOTOV,
   WEAPON_POISON,
+  WEAPON_ZOMBIE,
   type Projectile,
   type State,
 } from '../sim/index.js'
@@ -65,6 +67,7 @@ export function drawProjectiles(ctx: CanvasRenderingContext2D, state: State, clo
     else if (p.kind === PROJ_FLAME) drawFlame(ctx, p, clock)
     else if (p.kind === PROJ_MOLOTOV) drawWeaponIcon(ctx, WEAPON_MOLOTOV, p.x, p.y, 14, p.age * 0.3)
     else if (p.kind === PROJ_POISON) drawWeaponIcon(ctx, WEAPON_POISON, p.x, p.y, 14, Math.sin(p.age * 0.2) * 0.4)
+    else if (p.kind === PROJ_ZOMBIE) drawWeaponIcon(ctx, WEAPON_ZOMBIE, p.x, p.y, 14, Math.sin(p.age * 0.25) * 0.5)
     else if (p.kind === PROJ_DIGGER) drawDigger(ctx, p, diggerResting(state, p), clock)
     else if (p.kind === PROJ_DIGBOMB) drawDigger(ctx, p, false, clock)
     else if (p.kind === PROJ_ROLLER) drawRoller(ctx, p, clock)

@@ -16,6 +16,7 @@ import {
   WEAPON_ROCKET,
   WEAPON_ROLLER,
   WEAPON_SHOTGUN,
+  WEAPON_ZOMBIE,
 } from '../sim/index.js'
 
 /** 0 is a person; 1 to 4 are the CPU's levels. */
@@ -67,7 +68,7 @@ export interface Level {
   readonly retreats: number
 }
 
-const ALL = [WEAPON_ROCKET, WEAPON_GRENADE, WEAPON_CLUSTER, WEAPON_SHOTGUN, WEAPON_DIGGER, WEAPON_ROLLER, WEAPON_MOLOTOV, WEAPON_POISON]
+const ALL = [WEAPON_ROCKET, WEAPON_GRENADE, WEAPON_CLUSTER, WEAPON_SHOTGUN, WEAPON_DIGGER, WEAPON_ROLLER, WEAPON_MOLOTOV, WEAPON_POISON, WEAPON_ZOMBIE]
 
 export const LEVELS: Readonly<Record<number, Level>> = {
   [CPU_EASY]: {

@@ -255,7 +255,7 @@ test('rules from the wire are clamped, not trusted', () => {
     mode: 7,
     teams: 4,
     walkSpeed: 1e9,
-    ammo: [0, 0, 0, 0, 0, 'x', 0, 0, 0],
+    ammo: [0, 0, 0, 0, 0, 'x', 0, 0, 0, 0],
     damage: 'lots',
   })
   assert.equal(rules.crittersPerTeam, 6)
@@ -265,7 +265,7 @@ test('rules from the wire are clamped, not trusted', () => {
   assert.equal(rules.teams, 2, 'free-for-all is two teams')
   assert.equal(rules.walkSpeed, 180)
   // Nothing left to fire but a shield: the rocket comes back.
-  assert.deepEqual(rules.ammo, [-1, 0, 0, 0, 0, 1, 0, 0, 0])
+  assert.deepEqual(rules.ammo, [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0])
   assert.deepEqual(rules.damage, WEAPONS.map(() => 100))
   assert.equal(normalizeRules({ teams: 9 }).teams, 4)
   assert.deepEqual(normalizeRules(null), DEFAULT_RULES)

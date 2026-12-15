@@ -27,8 +27,8 @@ import { FINGERPRINT_SEED, mixFloat, mixInt } from '@ccllc/coop/determinism'
 import type { Phase } from './constants.js'
 import type { State } from './types.js'
 
-/** x, y, vx, vy, hp, alive, grounded, facing, aim, shield. */
-const CRITTER_FIELDS = 10
+/** x, y, vx, vy, hp, alive, grounded, facing, aim, shield, zombie, zombieWay, zombieX, zombieStill. */
+const CRITTER_FIELDS = 14
 /** kind, x, y, vx, vy, fuse, age, team, dx, dy, dug, budget. */
 const PROJECTILE_FIELDS = 12
 
@@ -136,6 +136,10 @@ export function snapshot(state: State, reuse?: Snap): Snap {
     snap.critters[c++] = critter.facing
     snap.critters[c++] = critter.aim
     snap.critters[c++] = critter.shield
+    snap.critters[c++] = critter.zombie
+    snap.critters[c++] = critter.zombieWay
+    snap.critters[c++] = critter.zombieX
+    snap.critters[c++] = critter.zombieStill
   }
 
   const count = state.projectiles.length
@@ -203,6 +207,10 @@ export function restore(state: State, snap: Snap): void {
     critter.facing = snap.critters[c++]!
     critter.aim = snap.critters[c++]!
     critter.shield = snap.critters[c++]!
+    critter.zombie = snap.critters[c++]!
+    critter.zombieWay = snap.critters[c++]!
+    critter.zombieX = snap.critters[c++]!
+    critter.zombieStill = snap.critters[c++]!
   }
 
   // The list is rebuilt to the snapshot's length, which also drops anything
@@ -268,6 +276,10 @@ export function fingerprint(state: State): number {
     h = mixInt(h, critter.facing)
     h = mixFloat(h, critter.aim)
     h = mixInt(h, critter.shield)
+    h = mixInt(h, critter.zombie)
+    h = mixInt(h, critter.zombieWay)
+    h = mixFloat(h, critter.zombieX)
+    h = mixInt(h, critter.zombieStill)
   }
   h = mixInt(h, state.projectiles.length)
   for (const projectile of state.projectiles) {
