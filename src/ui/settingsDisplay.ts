@@ -2,7 +2,19 @@
 // reaches the simulation or the other player, so it changes at once, even
 // mid-match.
 
-import { FRAME_CAPS, type SettingsStore } from './store.js'
+import { DIRECT_LINKS, FRAME_CAPS, type DirectLink, type SettingsStore } from './store.js'
+
+const DIRECT_LABELS: Record<DirectLink, string> = {
+  private: 'Games joined by code',
+  always: 'Every online game',
+  never: 'Never',
+}
+
+const DIRECT_SAID: Record<DirectLink, string> = {
+  private: 'A direct connection only in games joined by code.',
+  always: 'A direct connection in every online game.',
+  never: 'Online games always go through the server.',
+}
 
 export interface DisplayPanel {
   refresh(): void
@@ -59,7 +71,60 @@ export function createDisplayPanel(root: HTMLElement, store: SettingsStore, stat
   set.append(row)
   let volumeRange: HTMLInputElement | null = null
   let volumeNumber: HTMLInputElement | null = null
-  root.append(set, soundGroup())
+  const directRadios: HTMLInputElement[] = []
+  root.append(set, soundGroup(), onlineGroup())
+
+  // -- online -----------------------------------------------------------------
+
+  function onlineGroup(): HTMLElement {
+    const online = doc.createElement('fieldset')
+    online.className = 'panel rules-group'
+    const title = doc.createElement('legend')
+    title.className = 'panel-title'
+    title.textContent = 'Online'
+    online.append(title)
+
+    const line = doc.createElement('div')
+    line.className = 'rule-row'
+    const name = doc.createElement('span')
+    name.className = 'rule-label'
+    name.id = 'display-direct-label'
+    name.textContent = 'Direct connection'
+    const box = doc.createElement('div')
+    box.className = 'rule-control'
+    const choices = doc.createElement('div')
+    choices.className = 'seg-options'
+    choices.setAttribute('role', 'radiogroup')
+    choices.setAttribute('aria-labelledby', name.id)
+    for (const when of DIRECT_LINKS) {
+      const option = doc.createElement('label')
+      const radio = doc.createElement('input')
+      radio.type = 'radio'
+      radio.name = 'display-direct'
+      radio.value = when
+      radio.addEventListener('change', () => {
+        if (!radio.checked) return
+        store.setDirectLink(when)
+        status(DIRECT_SAID[when])
+      })
+      const pill = doc.createElement('span')
+      pill.className = 'seg-pill'
+      pill.textContent = DIRECT_LABELS[when]
+      option.append(radio, pill)
+      choices.append(option)
+      directRadios.push(radio)
+    }
+    box.append(choices)
+    const note = doc.createElement('p')
+    note.className = 'rule-help'
+    note.textContent =
+      'When both players allow it, an online game also connects your two browsers directly, which can cut the lag. ' +
+      'A direct connection shares your IP address with the other player, and with Cloudflare’s STUN server, which helps the two browsers find each other. ' +
+      'The game plays through the server whenever a direct connection is not allowed or cannot be made. Applies from the next game.'
+    line.append(name, box, note)
+    online.append(line)
+    return online
+  }
 
   // -- sound ------------------------------------------------------------------
 
@@ -119,6 +184,7 @@ export function createDisplayPanel(root: HTMLElement, store: SettingsStore, stat
 
   function refresh(): void {
     for (const radio of radios) radio.checked = Number(radio.value) === store.frameCap
+    for (const radio of directRadios) radio.checked = radio.value === store.directLink
     if (volumeRange) volumeRange.value = String(store.volume)
     if (volumeNumber && (doc.activeElement !== volumeNumber || volumeNumber.value === '')) volumeNumber.value = String(store.volume)
   }

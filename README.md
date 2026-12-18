@@ -216,6 +216,22 @@ hosts the relay too, and nothing in the game needs changing.
 A **private** lobby stays out of the public list and gives a four-letter code
 to read out; the other player types it into **Join**.
 
+**A direct connection.** In a game joined by code, the two browsers also try
+to connect to each other directly, through GameBase's `@ccllc/coop/direct`.
+Every input still goes through the relay as well, and whichever copy arrives
+first is the one played, so the lag can only go down; when no direct path can
+be made, the game plays through the relay as before. F3 shows which path is
+in use (`direct`, or `relay` and why).
+
+It shares each player's IP address with the other, and with Cloudflare's STUN
+server (`stun.cloudflare.com`), which the browsers ask for their public
+addresses. So it happens only when **both** players allow it: **Settings →
+Display → Online → Direct connection** is *Games joined by code* (the
+default), *Every online game* or *Never*. Nothing that reveals an address is
+made before both have said yes. It needs a relay from GameBase 2.0.56 or
+later, which passes on the browsers' negotiation; an older one keeps every
+game on the relay.
+
 ## How it is built
 
 | | |

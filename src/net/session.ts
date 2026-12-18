@@ -20,6 +20,7 @@
 
 import { createCoop, createSettledEvents, type CoopLobby, type CoopSession, type DesyncReport } from '@ccllc/coop'
 import { coopUrl, mintSeed } from '@ccllc/coop/determinism'
+import { createDirectConnect, type DirectState } from '@ccllc/coop/direct'
 import type { Renderer, ViewInfo } from '../render/api.js'
 import { buildMatch, describeSetup, normalizeSetup, type MatchSetup } from '../setup.js'
 import {
@@ -70,8 +71,19 @@ export interface SessionOptions {
   localInput(): Input
   /** What the renderer is told about this screen, for the seat being played. */
   view(seat: number): ViewInfo
+  /**
+   * When this player allows a direct connection: in games joined by code
+   * (`private`), in every game, or never. Read at every start and resume.
+   */
+  directLink(): 'private' | 'always' | 'never'
   on: SessionEvents
 }
+
+/**
+ * The STUN server the two browsers ask for their public addresses. It sees
+ * each player's address; the settings panel says so, by name.
+ */
+const ICE_SERVERS = [{ urls: 'stun:stun.cloudflare.com:3478' }]
 
 export interface HostOptions {
   name: string
@@ -84,6 +96,8 @@ export interface HostOptions {
 export interface OnlineSession {
   /** GameBase's session itself: stats, lagMs, hostedCode. */
   readonly coop: CoopSession
+  /** Which path the other player's frames take: the relay, or a direct link. */
+  readonly direct: DirectState
   /** The match being played, or the last one; null before the first. */
   readonly sim: State | null
   /** What `sim` was built from, as both machines normalized it; null before the first. */
@@ -133,6 +147,25 @@ export function createSession(options: SessionOptions): OnlineSession {
     return sim
   }
 
+  /**
+   * Whether this match came from a code: a private lobby we host, or one we
+   * joined by its code. The two players chose each other there, which is
+   * where a direct connection is allowed by default.
+   */
+  let byCode = false
+
+  // GameBase's direct link (@ccllc/coop/direct). Each player's consent is
+  // asked at every start and resume, and nothing that reveals an address is
+  // made until both said yes. Every frame still goes through the relay too,
+  // so a direct link that fails or drops costs nothing.
+  const direct = createDirectConnect({
+    iceServers: ICE_SERVERS,
+    consent: () => {
+      const when = options.directLink()
+      return when === 'always' || (when === 'private' && byCode)
+    },
+  })
+
   const coop = createCoop<Input>({
     // Resolved against the page, so the game also works under a virtual
     // directory; a root-absolute "/ws/mp" would leave the application.
@@ -141,6 +174,7 @@ export function createSession(options: SessionOptions): OnlineSession {
     // whenever the simulation does.
     token: `burrow-brawl-r${RULES_VERSION}`,
     tps: TPS,
+    connect: direct,
 
     hooks: {
       localInput: () => options.localInput(),
@@ -230,6 +264,9 @@ export function createSession(options: SessionOptions): OnlineSession {
     get running() {
       return coop.running
     },
+    get direct() {
+      return direct.state
+    },
     get alpha() {
       return coop.alpha
     },
@@ -242,11 +279,18 @@ export function createSession(options: SessionOptions): OnlineSession {
 
     host({ name, setup: chosen, private: isPrivate }) {
       // The lobby list shows `levelName` beside the host's name.
+      byCode = isPrivate
       coop.host({ name, levelName: describeSetup(chosen), payload: chosen, seed: mintSeed(), private: isPrivate })
     },
     list: () => coop.list(),
-    join: (id) => coop.join(id),
-    joinByCode: (code) => coop.joinByCode(code),
+    join(id) {
+      byCode = false
+      coop.join(id)
+    },
+    joinByCode(code) {
+      byCode = true
+      coop.joinByCode(code)
+    },
 
     cancel() {
       // `cancel` needs the lobby's id, which arrives with the relay's answer.

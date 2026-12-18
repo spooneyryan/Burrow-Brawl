@@ -268,6 +268,7 @@ function startGame(doc: Document): void {
     // Online the keyboard is never split: one player, one seat.
     localInput: () => controls.sample()[0] ?? 0,
     view: (seat) => onlineViews[seat] ?? onlineViews[0]!,
+    directLink: () => store.directLink,
     on: {
       status: (text, kind) => {
         menu.status(sentence(text), kind)
@@ -586,7 +587,7 @@ function startGame(doc: Document): void {
     const playing = mode !== 'menu' && !overShown ? shown : null
     weaponBar.update(playing, keysFor(0))
     weaponBarRight.update(controls.layout === 'split' ? playing : null, 1)
-    netReadout.update(now, mode === 'online' ? session.coop : null)
+    netReadout.update(now, mode === 'online' ? session.coop : null, mode === 'online' ? session.direct : null)
   }
 
   // The loop's own accumulator steps only the hot-seat match. Online,

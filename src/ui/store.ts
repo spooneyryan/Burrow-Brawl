@@ -14,7 +14,7 @@
 //   burrow-brawl.land.settings   land (encodeLand text, ~100 KB), use ('seed' or 'painted'),
 //                                and the saved land it came from: name, source (src/ui/landLibrary.ts)
 //   burrow-brawl.keys.settings   one field per action (src/controls.ts)
-//   burrow-brawl.display.settings  frameCap, volume
+//   burrow-brawl.display.settings  frameCap, volume, direct
 //   burrow-brawl.players.settings  team0…team3: who plays it here, a person or a CPU level
 //
 // The land has its envelope to itself so that saving a rule never rewrites
@@ -53,6 +53,16 @@ export const PLAYERS_NAMESPACE = 'burrow-brawl.players'
 /** The most frames a second the game draws. The screen's own refresh rate is the most it can show. */
 export const FRAME_CAPS = [60, 90, 120] as const
 export type FrameCap = (typeof FRAME_CAPS)[number]
+
+/**
+ * When this player allows a direct connection to the other (GameBase's
+ * @ccllc/coop/direct): only in games joined by code, in every online game, or
+ * never. It shows each player's IP address to the other, so the default is
+ * the games where the two chose each other.
+ */
+export const DIRECT_LINKS = ['private', 'always', 'never'] as const
+export type DirectLink = (typeof DIRECT_LINKS)[number]
+export const DEFAULT_DIRECT_LINK: DirectLink = 'private'
 const DEFAULT_FRAME_CAP: FrameCap = 120
 /** Volume, percent. Low while the game is being tested: Ryan's call, 2026-12-13. */
 export const DEFAULT_VOLUME = 20
@@ -82,6 +92,8 @@ export interface SettingsStore {
   readonly frameCap: FrameCap
   /** How loud, percent: 0 to 100. */
   readonly volume: number
+  /** When a direct connection to the other player is allowed. */
+  readonly directLink: DirectLink
   /** Per team, who plays it at this keyboard: CPU_PERSON or a CPU level (src/cpu/levels.ts). */
   readonly players: readonly number[]
   /** False when something could not be saved: the settings last only this visit. */
@@ -96,6 +108,7 @@ export interface SettingsStore {
   setUsePainted(use: boolean): void
   setBindings(bindings: KeyBindings): void
   setFrameCap(cap: number): void
+  setDirectLink(when: DirectLink): void
   setVolume(percent: number): void
   /** A person or the CPU plays `team`, at this keyboard. */
   setPlayer(team: number, level: number): void
@@ -207,6 +220,7 @@ function defineLand(): ArcadeSettings<LandValues> {
 interface DisplayValues extends Record<string, unknown> {
   frameCap: string
   volume: number
+  direct: string
 }
 
 function defineDisplay(): ArcadeSettings<DisplayValues> {
@@ -215,6 +229,7 @@ function defineDisplay(): ArcadeSettings<DisplayValues> {
     fields: {
       frameCap: { type: 'enum', default: String(DEFAULT_FRAME_CAP), values: FRAME_CAPS.map(String) },
       volume: { type: 'integer', default: DEFAULT_VOLUME, min: 0, max: 100 },
+      direct: { type: 'enum', default: DEFAULT_DIRECT_LINK, values: [...DIRECT_LINKS] },
     },
   })
 }
@@ -232,6 +247,9 @@ const playersFrom = (values: Readonly<Record<string, string>>): number[] =>
     const level = Number(values[`team${team}`])
     return Number.isInteger(level) && level >= 0 && level < PLAYER_NAMES.length ? level : CPU_PERSON
   })
+
+const asDirectLink = (value: unknown): DirectLink =>
+  DIRECT_LINKS.find((when) => when === value) ?? DEFAULT_DIRECT_LINK
 
 const asFrameCap = (value: unknown): FrameCap =>
   FRAME_CAPS.find((cap) => String(cap) === String(value)) ?? DEFAULT_FRAME_CAP
@@ -278,6 +296,7 @@ export function createSettingsStore(onError: (message: string) => void): Setting
   let bindings = bindingsFrom(savedKeys.all())
   let frameCap = asFrameCap(savedDisplay.get('frameCap'))
   let volume = savedDisplay.get('volume') ?? DEFAULT_VOLUME
+  let directLink = asDirectLink(savedDisplay.get('direct'))
   let players = playersFrom(savedPlayers.all())
 
   const persistent = (): boolean => all.every((s) => s.available)
@@ -328,6 +347,9 @@ export function createSettingsStore(onError: (message: string) => void): Setting
     },
     get volume() {
       return volume
+    },
+    get directLink() {
+      return directLink
     },
     get players() {
       return players
@@ -399,6 +421,13 @@ export function createSettingsStore(onError: (message: string) => void): Setting
       bindings = bindingsFrom(savedKeys.all())
       check(savedKeys, 'keys')
       notify('keys')
+    },
+
+    setDirectLink(when) {
+      directLink = asDirectLink(when)
+      savedDisplay.patch({ direct: directLink })
+      check(savedDisplay, 'display settings')
+      notify('display')
     },
 
     setFrameCap(cap) {

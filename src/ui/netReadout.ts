@@ -7,13 +7,14 @@
 // desync alarm armed.
 
 import type { CoopSession } from '@ccllc/coop'
+import type { DirectState } from '@ccllc/coop/direct'
 
 export interface NetReadout {
   readonly enabled: boolean
   /** Turn it on or off. Returns the new setting. */
   toggle(): boolean
   /** Call every frame; it rewrites itself a few times a second. */
-  update(now: number, coop: CoopSession | null): void
+  update(now: number, coop: CoopSession | null, direct?: DirectState | null): void
 }
 
 const REFRESH_MS = 250
@@ -33,7 +34,7 @@ export function createNetReadout(root: HTMLElement): NetReadout {
       return enabled
     },
 
-    update(now, coop) {
+    update(now, coop, direct) {
       const show = enabled && coop !== null && coop.running
       if (root.hidden === show) root.hidden = !show
       if (!show || now - last < REFRESH_MS) return
@@ -41,7 +42,9 @@ export function createNetReadout(root: HTMLElement): NetReadout {
       const stats = coop.stats
       // No round trip has been measured until the first pong comes back.
       const ping = Number.isFinite(stats.rtt) && stats.rtt > 0 ? `${Math.round(stats.rtt)} ms` : '–'
-      root.textContent = `ping ${ping} · ahead ${stats.ahead} · rollbacks ${stats.rollbacks} · checked ${stats.checked}`
+      // Which path the other player's frames arrive by, and why not direct.
+      const path = direct ? ` · ${direct.path}${direct.reason ? ` (${direct.reason})` : ''}` : ''
+      root.textContent = `ping ${ping} · ahead ${stats.ahead} · rollbacks ${stats.rollbacks} · checked ${stats.checked}${path}`
     },
   }
 }
