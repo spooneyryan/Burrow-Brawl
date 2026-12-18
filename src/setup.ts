@@ -15,6 +15,7 @@ import {
   MAX_CRITTERS_PER_TEAM,
   MAX_TEAMS,
   MODE_FREE,
+  PLACING_TURNS,
   createSim,
   decodeLand,
   normalizeRules,
@@ -93,6 +94,7 @@ export function describeSetup(setup: MatchSetup): string {
   const parts = [
     rules.mode === MODE_FREE ? 'Free-for-all' : 'Taking turns',
     rules.teams > 2 ? `${rules.teams} teams` : '',
+    rules.placing === PLACING_TURNS ? 'moles placed in turn' : '',
     setup.land ? 'painted land' : '',
   ]
   return parts.filter(Boolean).join(', ')

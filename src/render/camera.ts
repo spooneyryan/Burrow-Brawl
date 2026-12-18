@@ -20,6 +20,7 @@ import { createViewCamera } from '@ccllc/arcade/render'
 import {
   MODE_FREE,
   PHASE_FREE,
+  PHASE_PLACE,
   PROJ_CLOUD,
   PROJ_DIGGER,
   PROJ_FLAME,
@@ -166,6 +167,14 @@ export function createCamera(toDesign: (clientX: number, clientY: number, out: D
   }
 
   function followTarget(state: State, view: ViewInfo, dt: number): boolean {
+    if (state.phase === PHASE_PLACE) {
+      // Placing moles: the cursor.
+      fx = state.cursorX
+      fy = state.cursorY
+      rate = FOLLOW_RATE_MOLE
+      deadZone = DEAD_ZONE_MOLE
+      return true
+    }
     // The newest thing in flight, a little ahead of where it is. A digger
     // tunnelling is watched for a moment, then the mole in control wins.
     let index = pickProjectile(state, false)

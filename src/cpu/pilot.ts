@@ -15,9 +15,23 @@
 //
 // Taking turns only. Free-for-all would need a CPU that thinks while it moves.
 
-import { MODE_TURNS, PHASE_OVER, PHASE_RETREAT, PHASE_TURN, fingerprint, seatOf, step, type Input, type State } from '../sim/index.js'
+import {
+  MODE_TURNS,
+  PHASE_OVER,
+  PHASE_PLACE,
+  PHASE_RETREAT,
+  PHASE_TURN,
+  PLACE_TICKS,
+  fingerprint,
+  packInput,
+  seatOf,
+  step,
+  type Input,
+  type State,
+} from '../sim/index.js'
 import { cloneState } from './clone.js'
 import { CPU_PERSON, levelOf } from './levels.js'
+import { choosePlace } from './placing.js'
 import { createSearch, type Plan } from './search.js'
 
 export interface Thinker {
@@ -56,6 +70,8 @@ interface Job {
 
 /** Ticks to wait for a late plan before searching on the spot. */
 const PATIENCE = 45
+/** Placing moles: ticks the CPU looks over the land before it puts one down. */
+const PLACE_PAUSE = 50
 const QUICK_MS = 40
 
 /**
@@ -65,6 +81,10 @@ const QUICK_MS = 40
 export function createPilot(players: () => readonly number[], thinker: Thinker, random: () => number = Math.random): Pilot {
   let job: Job | null = null
   let last: Plan | null = null
+  // Placing moles: the placement it last sent a place for, and when, so it
+  // sends one once (the scoring is not free) and then waits.
+  let placedFor = -1
+  let placedTick = -1
 
   function begin(state: State, level: number): Job {
     const team = state.activeTeam
@@ -94,6 +114,19 @@ export function createPilot(players: () => readonly number[], thinker: Thinker, 
 
   return {
     drive(state) {
+      if (state.phase === PHASE_PLACE) {
+        reset()
+        const team = state.activeTeam
+        if ((players()[team] ?? CPU_PERSON) === CPU_PERSON) return null
+        const seat = seatOf(team)
+        if (PLACE_TICKS - state.turnTicks < PLACE_PAUSE) return { seat, input: 0 }
+        if (state.turnNumber === placedFor && state.tick >= placedTick && state.tick - placedTick < PLACE_TICKS) return { seat, input: 0 }
+        placedFor = state.turnNumber
+        placedTick = state.tick
+        const place = choosePlace(state, team, random)
+        // Nowhere at all: let the time run out, and the mole goes where it was scattered.
+        return { seat, input: place ? packInput({ left: false, right: false, up: false, down: false, jump: false, flip: false, fire: false, weapon: -1, place }) : 0 }
+      }
       if (state.rules.mode !== MODE_TURNS || state.phase === PHASE_OVER) {
         reset()
         return null

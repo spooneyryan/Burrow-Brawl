@@ -31,6 +31,7 @@
 import {
   CHARGE_TICKS,
   CRITTER_R,
+  WORLD_W,
   MODE_FREE,
   PHASE_FREE,
   PHASE_RETREAT,
@@ -46,6 +47,7 @@ import {
   WEAPON_ZOMBIE,
   aimVector,
   isKin,
+  placeSpot,
   seatOf,
   type Critter,
   type State,
@@ -745,6 +747,65 @@ function drawBubble(
   ctx.fillStyle = 'rgba(255, 255, 255, 0.7)'
   ctx.fill()
   ctx.lineCap = 'butt'
+}
+
+/**
+ * Placing moles: the mole being placed, drawn see-through where it would land
+ * if put down at (px, py), with its name, a marker over it and a ring at the
+ * point itself. Where it cannot go, a red cross at the point instead.
+ */
+export function drawPlacing(ctx: CanvasRenderingContext2D, state: State, clock: number, px: number, py: number): void {
+  const critter = state.critters[state.activeCritter]
+  if (!critter) return
+  const theme = teamTheme(critter.team)
+  const spot = placeSpot(state, px, py)
+  ctx.save()
+  ctx.lineWidth = 2
+  ctx.lineCap = 'round'
+  if (!spot) {
+    ctx.strokeStyle = TEXT_OUTLINE
+    ctx.lineWidth = 5
+    crossAt(ctx, px, py)
+    ctx.strokeStyle = '#ff5d5d'
+    ctx.lineWidth = 2.5
+    crossAt(ctx, px, py)
+    ctx.restore()
+    return
+  }
+  // The point, and a dotted drop line from it to where the mole will stand.
+  ctx.strokeStyle = withAlpha(theme.color, 0.9)
+  ctx.beginPath()
+  ctx.arc(px, py, 6, 0, TAU)
+  ctx.stroke()
+  if (spot.y - py > 14) {
+    ctx.setLineDash([3, 5])
+    ctx.beginPath()
+    ctx.moveTo(px, py + 6)
+    ctx.lineTo(spot.x, spot.y - CRITTER_R - 4)
+    ctx.stroke()
+    ctx.setLineDash([])
+  }
+  ctx.globalAlpha = 0.55 + Math.sin(clock * 5) * 0.15
+  drawMole(ctx, spot.x, spot.y, spot.x < WORLD_W / 2 ? 1 : -1, theme, false, -1, 1, 0, 0, false)
+  ctx.globalAlpha = 1
+  drawMarker(ctx, spot.x, spot.y - 34 - Math.abs(Math.sin(clock * 4)) * 4, theme, 0.8)
+  ctx.font = LABEL_FONT
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'alphabetic'
+  ctx.lineJoin = 'round'
+  ctx.lineWidth = 3.5
+  ctx.strokeStyle = TEXT_OUTLINE
+  outlinedText(ctx, critterName(critter.team, critter.slot), spot.x, spot.y - 17, theme.color)
+  ctx.restore()
+}
+
+function crossAt(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  ctx.beginPath()
+  ctx.moveTo(x - 7, y - 7)
+  ctx.lineTo(x + 7, y + 7)
+  ctx.moveTo(x + 7, y - 7)
+  ctx.lineTo(x - 7, y + 7)
+  ctx.stroke()
 }
 
 /** A downward arrow in the team colour, white-edged so it reads on any ground. `s` scales it about its tip. */

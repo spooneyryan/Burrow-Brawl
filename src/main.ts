@@ -33,7 +33,7 @@ import { createSession } from './net/session.js'
 import type { ViewInfo } from './render/api.js'
 import { createRenderer } from './render/renderer.js'
 import { buildMatch, defaultSetup, teamsInPlay, type MatchSetup, type TeamSetup } from './setup.js'
-import { MODE_FREE, TPS, WINNER_DRAW, drainEvents, isFinished, seatOf, step, type State } from './sim/index.js'
+import { MODE_FREE, PHASE_PLACE, TPS, WINNER_DRAW, drainEvents, isFinished, seatOf, step, type State } from './sim/index.js'
 import { setTeams, teamTheme, teamThemes } from './theme.js'
 import { part } from './ui/dom.js'
 import { createMenu } from './ui/menu.js'
@@ -216,6 +216,41 @@ function startGame(doc: Document): void {
     if (controls.layout === 'split') return player
     return shown.activeTeam
   }
+
+  /** Is a mole being placed by somebody at this screen (not the CPU, not the other machine)? */
+  function placingHere(): boolean {
+    if (mode === 'menu' || shown.phase !== PHASE_PLACE || overlays.blocking || settings.open) return false
+    const team = shown.activeTeam
+    if (mode === 'online') return seatOf(team) === session.seat
+    return (hotPlayers[team] ?? CPU_PERSON) === CPU_PERSON
+  }
+
+  // Placing moles with the pointer: a click on the world (a press and release
+  // that did not drag the view) puts the mole there, and while the mouse is
+  // over the world the mole is shown landing under it.
+  let pressX = 0
+  let pressY = 0
+  let pressed = false
+  arena.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return
+    pressed = true
+    pressX = event.clientX
+    pressY = event.clientY
+  })
+  arena.addEventListener('pointerup', (event) => {
+    if (event.button !== 0 || !pressed) return
+    pressed = false
+    if (Math.hypot(event.clientX - pressX, event.clientY - pressY) > 6 || !placingHere()) return
+    const point = renderer.worldAt(event.clientX, event.clientY)
+    controls.place(point.x, point.y)
+  })
+  arena.addEventListener('pointercancel', () => {
+    pressed = false
+  })
+  arena.addEventListener('pointermove', (event) => {
+    renderer.placeHover(event.pointerType === 'mouse' && placingHere() ? renderer.worldAt(event.clientX, event.clientY) : null)
+  })
+  arena.addEventListener('pointerleave', () => renderer.placeHover(null))
 
   const screen = createScreen(
     doc,

@@ -171,3 +171,15 @@ Moved out of the list above when they were done.
   the end of a free-for-all wait for it; `teamStands` counts it gone. Shared
   key P; none on the free-for-all halves. The CPU throws it (the turned
   mole counted as lost, the rehearsal finds the rest). `RULES_VERSION` 7.
+- **Placing moles** (2026-12-17). `Rules.placing` (Place moles in the menu,
+  Placing moles in Advanced rules): a `PHASE_PLACE` before the first turn in
+  which the teams take turns, one mole each (A1 B1 A2 B2 ...), 20 s each.
+  Unplaced moles are `alive = false` with their scattered spot as the
+  fallback for the timeout. The input carries a clicked place (bit 15, x and
+  y on an 8 px grid above it); the arrows move `State.cursorX/Y`, fire puts
+  the mole down. `placeSpot` lifts a point out of shallow earth, drops it to
+  the ground, and refuses the water and other moles. The first placer takes
+  the first turn. The CPU (`src/cpu/placing.ts`) scores every standing spot
+  for distance from the enemy, a little from its own, cover overhead and the
+  water, and places after a short look. Kin stay scattered.
+  `RULES_VERSION` 8.

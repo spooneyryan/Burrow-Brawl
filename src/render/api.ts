@@ -68,6 +68,14 @@ export interface Renderer {
    * re-simulated, each exactly once, in order.
    */
   handleEvents(events: readonly GameEvent[], state: State, view: ViewInfo): void
+  /** The world point under a pointer (client coordinates), at the zoom and pan drawn last. */
+  worldAt(clientX: number, clientY: number): { x: number; y: number }
+  /**
+   * Placing moles: where this screen's pointer is over the world, or null
+   * when it is not. The mole being placed is shown landing under it, until
+   * the placing cursor next moves.
+   */
+  placeHover(point: { x: number; y: number } | null): void
   /** A new match is starting: drop every effect in flight, and show the whole world again at once. */
   reset(): void
   /** Zoom and pan. */

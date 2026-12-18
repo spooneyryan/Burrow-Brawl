@@ -44,6 +44,9 @@ import {
   CRITTER_BOUNCE,
   CRITTER_R,
   CRITTER_SLIDE,
+  CURSOR_FAST,
+  CURSOR_SLOW,
+  CURSOR_SLOW_TICKS,
   DEATH_BLAST,
   DEATH_DAMAGE,
   DEATH_KNOCK,
@@ -73,9 +76,14 @@ import {
   MODE_FREE,
   PHASE_FREE,
   PHASE_OVER,
+  PHASE_PLACE,
   PHASE_RETREAT,
   PHASE_SETTLE,
   PHASE_TURN,
+  PLACE_LIFT,
+  PLACE_SPACING,
+  PLACE_TICKS,
+  PLACING_TURNS,
   PROJECTILE_R,
   POISON_BURST_DAMAGE,
   POISON_FREE_EVERY,
@@ -123,7 +131,23 @@ import {
   settableFuse,
   type WeaponDef,
 } from './constants.js'
-import { BIT_DOWN, BIT_FIRE, BIT_FLIP, BIT_JUMP, BIT_LEFT, BIT_RIGHT, BIT_SWITCH, BIT_UP, fuseChoice, held, weaponChoice } from './input.js'
+import {
+  BIT_DOWN,
+  BIT_FIRE,
+  BIT_FLIP,
+  BIT_JUMP,
+  BIT_LEFT,
+  BIT_RIGHT,
+  BIT_SWITCH,
+  BIT_UP,
+  fuseChoice,
+  hasPlace,
+  held,
+  placeCode,
+  placeX,
+  placeY,
+  weaponChoice,
+} from './input.js'
 import { normalizeRules } from './rules.js'
 import {
   carve,
@@ -213,6 +237,8 @@ export function createSim(seed: number, rules?: Partial<Rules>, land?: Uint8Arra
     turnTicks: 0,
     settleTicks: 0,
     wind: 0,
+    cursorX: 0,
+    cursorY: 0,
     selected: [],
     weapon: [],
     ammo: [],
@@ -245,7 +271,9 @@ export function createSim(seed: number, rules?: Partial<Rules>, land?: Uint8Arra
   // disagreed would say so at the first fingerprint rather than much later.
   state.terrainHash = terrainChecksum(state.terrain, FINGERPRINT_SEED)
   placeCritters(state)
-  if (state.rules.mode === MODE_FREE) {
+  if (state.rules.placing === PLACING_TURNS) {
+    beginPlacing(state)
+  } else if (state.rules.mode === MODE_FREE) {
     beginFree(state)
   } else {
     state.activeTeam = nextInt(state, teams)
@@ -372,6 +400,155 @@ function placeCritters(state: State): void {
   state.critters = critters
 }
 
+// -- placing -------------------------------------------------------------------
+//
+// With `Rules.placing` at PLACING_TURNS the match opens in PHASE_PLACE. Every
+// playing mole has been given a place at random as usual, but is taken off
+// the land (not `alive`) until its team places it; kin stay where they were
+// scattered. The teams take turns, one mole each: the first team's first
+// mole, the next team's first, and so round, then everybody's second, and so
+// on. The placing team moves a cursor with its keys and drops the mole with
+// fire, or the input carries a clicked place. Either way the mole drops
+// straight down to the ground under the point. Out of time, it goes where it
+// was scattered. Once all are placed, the team that placed first takes the
+// first turn (or the free-for-all begins).
+
+function beginPlacing(state: State): void {
+  for (const critter of state.critters) {
+    if (isKin(critter)) continue
+    critter.alive = false
+    critter.grounded = false
+  }
+  state.activeTeam = nextInt(state, state.rules.teams)
+  nextPlacement(state, 0)
+}
+
+/** Placement `index` (counting from 0) is `state.activeTeam`'s. */
+function nextPlacement(state: State, index: number): void {
+  const team = state.activeTeam
+  const id = team * state.rules.crittersPerTeam + Math.floor(index / state.rules.teams)
+  const critter = state.critters[id]!
+  state.phase = PHASE_PLACE
+  state.turnNumber = index
+  state.activeCritter = id
+  for (let other = 0; other < state.rules.teams; other += 1) state.selected[other] = -1
+  state.selected[team] = id
+  state.turnTicks = PLACE_TICKS
+  state.charge[team] = 0
+  state.aimHold[team] = 0
+  state.cursorX = critter.x
+  state.cursorY = critter.y
+  state.events.push({ type: 'place', team, critter: id })
+}
+
+/** The mole being placed is down: the next team places, or the match begins. */
+function placedOne(state: State): void {
+  const index = state.turnNumber + 1
+  state.activeTeam = (state.activeTeam + 1) % state.rules.teams
+  if (index < state.rules.teams * state.rules.crittersPerTeam) {
+    nextPlacement(state, index)
+    return
+  }
+  // Round and round a whole number of times: the team now up placed first.
+  state.turnNumber = -1
+  state.activeCritter = -1
+  for (let team = 0; team < state.rules.teams; team += 1) state.selected[team] = -1
+  if (state.rules.mode === MODE_FREE) beginFree(state)
+  else beginTurn(state)
+}
+
+/**
+ * Where a mole placed at (x, y) ends up: dropped straight down to the ground
+ * under the point. A point in the earth takes the nearest open place above,
+ * within PLACE_LIFT. Null when there is none, when it would drop into the
+ * water, or when another mole is already too near.
+ */
+export function placeSpot(state: State, px: number, py: number): { x: number; y: number } | null {
+  const x = Math.round(px)
+  let y = Math.max(CRITTER_R, Math.round(py))
+  if (x < CRITTER_R + 1 || x > WORLD_W - CRITTER_R - 1 || y >= WATER_Y) return null
+  const terrain = state.terrain
+  for (let lift = 0; ringHits(terrain, x, y, CRITTER_RING); lift += 1) {
+    if (lift >= PLACE_LIFT || y <= CRITTER_R) return null
+    y -= 1
+  }
+  while (!ringHits(terrain, x, y + 1, CRITTER_RING)) {
+    y += 1
+    if (y > WATER_Y - CRITTER_R) return null
+  }
+  for (const critter of state.critters) {
+    if (!critter.alive) continue
+    const dx = critter.x - x
+    const dy = critter.y - y
+    if (dx * dx + dy * dy < PLACE_SPACING * PLACE_SPACING) return null
+  }
+  return { x, y }
+}
+
+/** Put the mole being placed down at (x, y), if it can go there. */
+function putDown(state: State, x: number, y: number): boolean {
+  const critter = state.critters[state.activeCritter]
+  if (!critter) return false
+  const spot = placeSpot(state, x, y)
+  if (!spot) return false
+  standAt(state, critter, spot.x, spot.y, true)
+  return true
+}
+
+function standAt(state: State, critter: Critter, x: number, y: number, grounded: boolean): void {
+  critter.x = x
+  critter.y = y
+  critter.vx = 0
+  critter.vy = 0
+  critter.alive = true
+  critter.grounded = grounded
+  critter.facing = x < WORLD_W / 2 ? 1 : -1
+  state.events.push({ type: 'placed', critter: critter.id, x, y })
+  placedOne(state)
+}
+
+/** One tick of the placing team's input. */
+function placeControl(state: State, team: number, input: Input, prev: Input): void {
+  if (hasPlace(input) && placeCode(input) !== placeCode(prev)) {
+    const x = placeX(input)
+    const y = placeY(input)
+    state.cursorX = x
+    state.cursorY = y
+    if (!putDown(state, x, y)) state.events.push({ type: 'refused', x, y })
+    return
+  }
+  const dx = (held(input, BIT_RIGHT) ? 1 : 0) - (held(input, BIT_LEFT) ? 1 : 0)
+  const dy = (held(input, BIT_DOWN) ? 1 : 0) - (held(input, BIT_UP) ? 1 : 0)
+  if (dx !== 0 || dy !== 0) {
+    const speed = state.aimHold[team]! < CURSOR_SLOW_TICKS ? CURSOR_SLOW : CURSOR_FAST
+    state.aimHold[team] = state.aimHold[team]! + 1
+    state.cursorX = Math.min(WORLD_W - CRITTER_R - 1, Math.max(CRITTER_R + 1, state.cursorX + dx * speed))
+    state.cursorY = Math.min(WATER_Y - 1, Math.max(CRITTER_R, state.cursorY + dy * speed))
+  } else {
+    state.aimHold[team] = 0
+  }
+  if (held(input & ~prev, BIT_FIRE) && !putDown(state, state.cursorX, state.cursorY)) {
+    state.events.push({ type: 'refused', x: state.cursorX, y: state.cursorY })
+  }
+}
+
+/**
+ * Out of time: the mole goes where it was scattered, or the nearest place
+ * along the land from there if somebody has been put too near it, or, failing
+ * every one, drops from where it was scattered regardless.
+ */
+function placeForThem(state: State): void {
+  const critter = state.critters[state.activeCritter]
+  if (!critter) return
+  const homeX = critter.x
+  const homeY = critter.y
+  for (let k = 0; k <= 100; k += 1) {
+    const x = homeX + (k % 2 === 0 ? 1 : -1) * Math.ceil(k / 2) * 12
+    if (putDown(state, x, homeY - 30)) return
+  }
+  standAt(state, critter, homeX, homeY, false)
+}
+
 // -- turns -------------------------------------------------------------------
 
 /**
@@ -459,6 +636,11 @@ function endTurn(state: State): void {
 const restless = (p: Projectile): boolean => !lingering(p) && (p.kind !== PROJ_DIGGER || p.dug === 0 || p.budget > 0)
 
 function advancePhase(state: State): void {
+  if (state.phase === PHASE_PLACE) {
+    state.turnTicks -= 1
+    if (state.turnTicks <= 0) placeForThem(state)
+    return
+  }
   if (state.phase === PHASE_FREE) {
     advanceFree(state)
     return
@@ -1801,7 +1983,10 @@ export function step(state: State, inputs: readonly Input[]): void {
     const input = (inputs[seat] ?? 0) | 0
     return spent & (1 << seat) ? input & ~(1 << BIT_FIRE) : input
   }
-  if (state.phase === PHASE_TURN || state.phase === PHASE_RETREAT) {
+  if (state.phase === PHASE_PLACE) {
+    const seat = seatOf(state.activeTeam)
+    placeControl(state, state.activeTeam, inputOf(seat), state.prevInput[seat] ?? 0)
+  } else if (state.phase === PHASE_TURN || state.phase === PHASE_RETREAT) {
     const team = state.activeTeam
     const seat = seatOf(team)
     control(state, team, inputOf(seat), state.prevInput[seat] ?? 0)

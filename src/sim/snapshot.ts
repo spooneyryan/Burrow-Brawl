@@ -44,6 +44,8 @@ export interface Snap {
   turnTicks: number
   settleTicks: number
   wind: number
+  cursorX: number
+  cursorY: number
   winner: number
   selected: number[]
   charge: number[]
@@ -104,6 +106,8 @@ export function snapshot(state: State, reuse?: Snap): Snap {
   snap.turnTicks = state.turnTicks
   snap.settleTicks = state.settleTicks
   snap.wind = state.wind
+  snap.cursorX = state.cursorX
+  snap.cursorY = state.cursorY
   snap.winner = state.winner
   copyInto(snap.selected, state.selected)
   copyInto(snap.charge, state.charge)
@@ -181,6 +185,8 @@ export function restore(state: State, snap: Snap): void {
   state.turnTicks = snap.turnTicks
   state.settleTicks = snap.settleTicks
   state.wind = snap.wind
+  state.cursorX = snap.cursorX
+  state.cursorY = snap.cursorY
   state.winner = snap.winner
   copyInto(state.selected, snap.selected)
   copyInto(state.charge, snap.charge)
@@ -257,6 +263,8 @@ export function fingerprint(state: State): number {
   h = mixInt(h, state.turnTicks)
   h = mixInt(h, state.settleTicks)
   h = mixInt(h, state.wind)
+  h = mixFloat(h, state.cursorX)
+  h = mixFloat(h, state.cursorY)
   h = mixInt(h, state.winner)
   for (const team of [state.selected, state.charge, state.shotsLeft, state.cooldown, state.aimHold]) {
     for (const value of team) h = mixInt(h, value)

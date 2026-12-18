@@ -112,6 +112,7 @@
   background: #f9dfb57a;
   cursor: pointer;
 }
+.game .clay-pick input[type="checkbox"] { border-radius: 3px; }
 .game .clay-pick input:checked { background: #44281a; box-shadow: inset 0 0 0 2px #fff4d2; }
 .game .clay-pick input:focus-visible { outline: none; }
 

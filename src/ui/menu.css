@@ -226,6 +226,8 @@
 .game .menu-choice legend { margin-bottom: 8px; padding: 0; }
 .game .menu-choice .clay-pick { font-size: clamp(0.62rem, 1.26vw, 1.04rem); }
 .game .menu-choice .clay-pick + .clay-pick { margin-top: 8px; }
+/* The placing switch is a choice of its own, set a little apart from the mode. */
+.game .menu-choice .clay-pick.menu-placing { margin-top: 14px; }
 
 .game .menu-counts {
   grid-area: counts;

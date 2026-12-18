@@ -9,6 +9,7 @@
 //   solidAt(terrain, x, y)    is there earth at this pixel
 //   aimVector(critter)        unit vector of a critter's aim, y pointing down
 //   isKin / teamStands        a kin, and a team still in the match (Rules.kin)
+//   placeSpot(state, x, y)    where a mole placed there lands (Rules.placing)
 //   RULE_FIELDS, WEAPON_RULES every setting, for the settings menu
 //   encodeLand / decodeLand   a painted map to text and back, for the payload
 //   generateLand(seed)        a generated landscape, for the land painter
@@ -17,6 +18,6 @@ export * from './constants.js'
 export * from './types.js'
 export * from './input.js'
 export * from './rules.js'
-export { aimVector, createSim, drainEvents, isFinished, isKin, step, teamStands } from './sim.js'
+export { aimVector, createSim, drainEvents, isFinished, isKin, placeSpot, step, teamStands } from './sim.js'
 export { MAX_LAND_TEXT, decodeLand, encodeLand, generateLand, solidAt } from './terrain.js'
 export { fingerprint, restore, snapshot, type Snap } from './snapshot.js'

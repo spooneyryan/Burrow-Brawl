@@ -10,7 +10,7 @@
 // quietly play different games.
 
 /** Bump whenever the simulation's behaviour changes in any way. */
-export const RULES_VERSION = 7
+export const RULES_VERSION = 8
 
 export const TPS = 60
 
@@ -388,7 +388,32 @@ export const PHASE_SETTLE = 2
 export const PHASE_OVER = 3
 /** Free-for-all: no turns, every team in control of one mole at once. */
 export const PHASE_FREE = 4
-export type Phase = 0 | 1 | 2 | 3 | 4
+/**
+ * Before the first turn, with `Rules.placing` set: the teams take turns
+ * placing their moles, one each in turn, by a cursor or a click.
+ */
+export const PHASE_PLACE = 5
+export type Phase = 0 | 1 | 2 | 3 | 4 | 5
+
+/** `Rules.placing`: the moles are scattered over the land at random. */
+export const PLACING_RANDOM = 0
+/** `Rules.placing`: the teams take turns placing their moles before the first turn. */
+export const PLACING_TURNS = 1
+/** Ticks a team has to place a mole; then it goes where it would have been scattered. */
+export const PLACE_TICKS = 20 * TPS
+/**
+ * A clicked place travels in the input on a grid this many pixels square:
+ * close enough, since a placed mole drops to the ground under the point.
+ */
+export const PLACE_GRID = 8
+/** The placing cursor's speed with an arrow held: pixels a tick, slow at first, then fast. */
+export const CURSOR_SLOW = 2
+export const CURSOR_FAST = 9
+export const CURSOR_SLOW_TICKS = 12
+/** A mole is not placed nearer than this to another one (centre to centre). */
+export const PLACE_SPACING = CRITTER_R * 2 + 6
+/** How far up from a click inside the earth the nearest open place is looked for. */
+export const PLACE_LIFT = 40
 
 /** `Rules.mode`: teams take turns, one mole at a time. */
 export const MODE_TURNS = 0

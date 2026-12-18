@@ -23,6 +23,7 @@ import { attachCameraGestures, createDisplay } from '@ccllc/arcade/platform'
 import { createPoseBuffer } from './poses.js'
 import {
   CRITTER_R,
+  PHASE_PLACE,
   PROJECTILE_R,
   PROJ_DIGBOMB,
   PROJ_DIGGER,
@@ -38,7 +39,7 @@ import {
 import { critterName, teamTheme } from '../theme.js'
 import type { Renderer, RendererOptions, ViewInfo } from './api.js'
 import { createCamera, diggerResting, type DesignPoint } from './camera.js'
-import { createCritterPainter } from './critters.js'
+import { createCritterPainter, drawPlacing } from './critters.js'
 import { createEffects } from './effects.js'
 import { createGameHud } from './hud.js'
 import { drawProjectiles } from './projectiles.js'
@@ -165,6 +166,16 @@ export function createRenderer(options: RendererOptions): Renderer {
     critters.drawBodies(ctx, state, clock)
     drawProjectiles(ctx, state, clock)
     scene.drawWater(ctx, clock, seen)
+    if (state.phase === PHASE_PLACE) {
+      // The pointer, until the keys move the cursor; then the cursor.
+      if (state.cursorX !== cursorSeenX || state.cursorY !== cursorSeenY) {
+        cursorSeenX = state.cursorX
+        cursorSeenY = state.cursorY
+        hover = null
+      }
+      if (hover) drawPlacing(ctx, state, clock, hover.x, hover.y)
+      else drawPlacing(ctx, state, clock, state.cursorX, state.cursorY)
+    }
     effects.drawFront(ctx)
     critters.drawOverlays(ctx, state, clock, view.localSeat)
     effects.drawFloaters(ctx)
@@ -266,6 +277,19 @@ export function createRenderer(options: RendererOptions): Renderer {
           sounds.chime()
           break
         }
+        case 'place': {
+          const theme = teamTheme(event.team)
+          effects.banner(placeBanner(event.team, event.critter, state, view), theme.color, theme.dark)
+          if (!announced) sounds.select(isMine(view, event.team) ? 1 : 0.5)
+          break
+        }
+        case 'placed':
+          effects.dust(event.x, event.y + CRITTER_R, 1)
+          sounds.land()
+          break
+        case 'refused':
+          sounds.dud()
+          break
         case 'begin':
           effects.banner(BEGIN_TEXT, BEGIN_COLOR, BEGIN_DARK)
           sounds.go()
@@ -282,9 +306,24 @@ export function createRenderer(options: RendererOptions): Renderer {
     }
   }
 
+  // Placing moles: this screen's pointer over the world. Whichever moved
+  // last, the pointer or the cursor, is where the mole is shown landing.
+  let hover: { x: number; y: number } | null = null
+  let cursorSeenX = Number.NaN
+  let cursorSeenY = Number.NaN
+  const designPoint: DesignPoint = { x: 0, y: 0 }
+
   return {
     draw,
     handleEvents,
+    worldAt(clientX, clientY) {
+      toDesign(clientX, clientY, designPoint)
+      const perDesign = (camera.right - camera.left) / WORLD_W
+      return { x: camera.left + designPoint.x * perDesign, y: camera.top + designPoint.y * perDesign }
+    },
+    placeHover(point) {
+      hover = point
+    },
     capture: (state) => poses.capture(state),
     reset() {
       poses.reset()
@@ -346,6 +385,17 @@ function isMine(view: ViewInfo, team: number): boolean {
  * Who is up: by team and mole on a shared keyboard, from this player's side
  * online. A player with two teams (three or four in the match) is told which.
  */
+/** Who is to place which mole, as the banner says it. */
+function placeBanner(team: number, critterId: number, state: State, view: ViewInfo): string {
+  const given = view.teamNames[team]
+  const teamName = given && /\S/.test(given) ? given : teamTheme(team).name
+  const critter = state.critters[critterId]
+  const mole = critter ? critterName(team, critter.slot) : 'a mole'
+  if (view.localSeat === null) return `${teamName}: place ${mole}`
+  if (!isMine(view, team)) return `${teamName} is placing`
+  return `Place ${mole}`
+}
+
 function turnBanner(team: number, critterId: number, state: State, view: ViewInfo): string {
   const given = view.teamNames[team]
   const teamName = given && /\S/.test(given) ? given : teamTheme(team).name

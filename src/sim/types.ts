@@ -29,6 +29,8 @@ export interface Rules {
   /** Teams in the match, MIN_TEAMS to MAX_TEAMS. Always 2 in free-for-all. */
   teams: number
   crittersPerTeam: number
+  /** PLACING_RANDOM, or PLACING_TURNS: the teams place their playing moles before the first turn. */
+  placing: number
   /** Health each playing mole starts with. */
   health: number
   /**
@@ -228,6 +230,12 @@ export type GameEvent =
   | { type: 'zombie'; critter: number; x: number; y: number }
   /** A zombie bomb burst with no mole near enough to turn. */
   | { type: 'dud'; x: number; y: number }
+  /** A team is to place this critter (`Rules.placing`). */
+  | { type: 'place'; team: number; critter: number }
+  /** A critter was placed there. */
+  | { type: 'placed'; critter: number; x: number; y: number }
+  /** A place was asked for where a mole cannot go. */
+  | { type: 'refused'; x: number; y: number }
   /** A flame or a poison cloud went out (burnt out, drowned, or its time was up). */
   | { type: 'fizzle'; x: number; y: number; cloud: boolean }
   | { type: 'over'; winner: number }
@@ -277,6 +285,14 @@ export interface State extends RandomState {
   settleTicks: number
   /** -WIND_MAX to WIND_MAX; positive blows to the right. */
   wind: number
+  /**
+   * Placing (PHASE_PLACE): the cursor the placing team moves with its keys.
+   * Unused otherwise. While placing, `turnNumber` counts the moles placed,
+   * `activeCritter` is the one being placed, and a mole not yet placed is
+   * not `alive` (its x, y are where it goes if its team runs out of time).
+   */
+  cursorX: number
+  cursorY: number
 
   /** The weapon each team has selected. */
   weapon: number[]

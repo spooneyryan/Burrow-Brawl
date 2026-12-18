@@ -42,6 +42,7 @@ import {
   MAX_TEAMS,
   MODE_FREE,
   PHASE_FREE,
+  PHASE_PLACE,
   PHASE_RETREAT,
   PHASE_TURN,
   TPS,
@@ -355,7 +356,7 @@ export function createGameHud(host: HTMLElement, display: Display): GameHud {
       // change of wind, which is no countdown for a player to race), so the
       // timer stays blank there.
       const free = state.rules.mode === MODE_FREE || state.phase === PHASE_FREE
-      const timing = !free && (state.phase === PHASE_TURN || state.phase === PHASE_RETREAT)
+      const timing = state.phase === PHASE_PLACE || (!free && (state.phase === PHASE_TURN || state.phase === PHASE_RETREAT))
       const seconds = timing ? Math.max(0, Math.ceil(state.turnTicks / TPS)) : -1
       const timer = seconds < 0 ? '' : seconds < SECONDS_TEXT.length ? SECONDS_TEXT[seconds]! : String(seconds)
       if (timer !== timerShown) {

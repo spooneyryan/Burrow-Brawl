@@ -59,6 +59,18 @@ rest), and **Controls** shows the keys:
   playing moles are hard to kill and the kin (100 each, under **Settings,
   Advanced rules**) are the easier target. The HUD counts each team's kin
   beside its health. Works taking turns and in free-for-all.
+- **Placing moles.** **Place moles** (under Mode, or **Placing moles** in
+  **Settings, Advanced rules**) has the teams take turns putting their moles
+  on the land before the match, one mole each in turn, instead of having
+  them scattered. Click where the mole should go (it drops to the ground
+  under the point), or move the cursor with the arrow keys (held, it speeds
+  up) and press fire. A see-through mole shows where it will land; a red
+  cross means it cannot go there (the water, too deep in the earth, or on
+  another mole). Each placement has 20 seconds; out of time, the mole goes
+  where it would have been scattered. The team that placed first takes the
+  first turn. Kin are still scattered. The CPU places its own, away from
+  the enemy and under cover. Works taking turns and in free-for-all, at one
+  keyboard and online.
 - **The CPU.** Under **Settings, Teams**, each team is **Played by** a
   person or by the CPU: easy, normal, hard or formidable. A CPU team takes
   its own turns in Play here (taking turns, not free-for-all; online, people

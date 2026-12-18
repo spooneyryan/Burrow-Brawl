@@ -23,7 +23,7 @@ import type { CoopLobby } from '@ccllc/coop'
 import { CPU_PERSON, levelOf } from '../cpu/index.js'
 import type { StatusKind } from '../net/session.js'
 import { describeSetup, type MatchSetup } from '../setup.js'
-import { DEFAULT_RULES, MODE_FREE, decodeLand, encodeLand, type Rules } from '../sim/index.js'
+import { DEFAULT_RULES, MODE_FREE, PLACING_RANDOM, PLACING_TURNS, decodeLand, encodeLand, type Rules } from '../sim/index.js'
 import { part } from './dom.js'
 import { drawLandThumbnail, openLandEditor } from './landEditor.js'
 import { openLandPicker } from './landPicker.js'
@@ -173,6 +173,7 @@ export function createMenu(root: HTMLElement, store: SettingsStore, actions: Men
   const controlsEdit = part(root, '#controls-edit', HTMLButtonElement)
   const titleButton = part(root, '#menu-title', HTMLButtonElement)
   const countsBox = part(root, '#menu-counts', HTMLElement)
+  const placing = part(root, '#menu-placing', HTMLInputElement)
   const terrainGrown = part(root, '#menu-terrain-grown', HTMLImageElement)
   const terrainPainted = part(root, '#menu-terrain-painted', HTMLImageElement)
 
@@ -231,6 +232,10 @@ export function createMenu(root: HTMLElement, store: SettingsStore, actions: Men
       if (radio.checked) store.patchRules({ mode: Number(radio.value) })
     })
   }
+
+  placing.addEventListener('change', () => {
+    store.patchRules({ placing: placing.checked ? PLACING_TURNS : PLACING_RANDOM })
+  })
 
   /** Write a stepper's rule. Kin also carry health with them: see KIN_LEADER_HEALTH. */
   function setCount(count: Count, value: number): void {
@@ -298,6 +303,7 @@ export function createMenu(root: HTMLElement, store: SettingsStore, actions: Men
     const rules = store.rules
     const free = rules.mode === MODE_FREE
     for (const radio of radios('mode')) radio.checked = Number(radio.value) === rules.mode
+    placing.checked = rules.placing === PLACING_TURNS
     for (const { count, row, output, fewer, more } of steppers) {
       const value = rules[count.key] as number
       // Free-for-all is always two teams, and has no turns to time.

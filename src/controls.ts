@@ -490,6 +490,12 @@ export interface GameControls {
    * split. Call once per tick: it consumes the latches. The array is reused.
    */
   sample(): readonly Input[]
+  /**
+   * A place clicked on the map while moles are being placed, in world pixels:
+   * it goes with the next sample, for every player (the simulation obeys only
+   * the placing team's).
+   */
+  place(x: number, y: number): void
   /** Forget every held key and pending press: a match starts, an overlay opens. */
   release(): void
   destroy(): void
@@ -509,6 +515,8 @@ interface Latches {
   /** Seconds of fuse chosen, or 0. */
   fuse: number
   switchMole: boolean
+  /** A place clicked on the map, or null. */
+  place: { x: number; y: number } | null
 }
 
 export function createControls(options: ControlsOptions): GameControls {
@@ -546,7 +554,7 @@ export function createControls(options: ControlsOptions): GameControls {
       isTextEntry: (target: unknown) => !options.live() || isTextField(target),
     })
 
-    latches = players.map(() => ({ tapped: new Set<Held>(), weapon: -1, fuse: 0, switchMole: false }))
+    latches = players.map(() => ({ tapped: new Set<Held>(), weapon: -1, fuse: 0, switchMole: false, place: null }))
     players.forEach((_, p) => {
       const latch = latches[p]!
       for (const name of HELD) input.onPress(`${p}.${name}`, () => latch.tapped.add(name))
@@ -632,13 +640,19 @@ export function createControls(options: ControlsOptions): GameControls {
           weapon: latch.weapon,
           switchMole: latch.switchMole,
           fuse: latch.fuse,
+          place: latch.place,
         })
         latch.tapped.clear()
         latch.weapon = -1
         latch.fuse = 0
         latch.switchMole = false
+        latch.place = null
       })
       return out
+    },
+
+    place(x: number, y: number): void {
+      for (const latch of latches) latch.place = { x, y }
     },
 
     release(): void {
@@ -648,6 +662,7 @@ export function createControls(options: ControlsOptions): GameControls {
         latch.weapon = -1
         latch.fuse = 0
         latch.switchMole = false
+        latch.place = null
       }
     },
 
