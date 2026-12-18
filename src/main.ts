@@ -9,7 +9,7 @@
 //              fixed timestep (createLoop). Taking turns, the same keys go to
 //              both seats and the simulation obeys only the team whose turn it
 //              is; in a free-for-all the keyboard is split, one half a seat.
-//              A team the CPU plays (Settings, Teams) takes its own turns: the
+//              A team the CPU plays (the menu's Teams window) takes its own turns: the
 //              pilot (src/cpu/pilot.ts) feeds its seat, and nobody the other.
 //   online   — GameBase's lockstep session owns the clock (src/net/session.ts).
 //              The loop only pumps it, and the local accumulator steps nothing.

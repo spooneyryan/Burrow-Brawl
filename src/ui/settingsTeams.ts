@@ -1,4 +1,4 @@
-// SETTINGS, the Teams tab: four burrows, each a name, a colour and six moles.
+// THE TEAMS WINDOW (the settings card, opened from the menu's Teams button): four burrows, each a name, a colour and six moles.
 //
 // Saved as they are typed (normalizeTeams cleans them), and written back into
 // a field only when it is left, so a space typed between two words is not

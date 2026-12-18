@@ -1,7 +1,9 @@
-// THE SETTINGS DIALOG: Controls, Teams, Advanced rules and Display, four tabs of one card.
+// THE SETTINGS DIALOG: Controls, Advanced rules and Display, three tabs of
+// one card; and the TEAMS WINDOW, the same card showing only the teams.
 //
-// Opened from the home screen's Settings button, the rules panel's "More
-// rules…", and the pause dialog. Everything it changes goes through the
+// Settings is opened from the home screen's Settings button, the rules
+// panel's "More rules…", and the pause dialog; Teams from the Teams button
+// under the menu's teams count. Everything it changes goes through the
 // settings store (src/ui/store.ts), which saves it and tells the home screen,
 // so the two always show the same thing. Keys change at once, even mid-match;
 // rules and teams are what the NEXT match is built from.
@@ -19,11 +21,13 @@ import { createRulesPanel } from './settingsRules.js'
 import { createTeamsPanel } from './settingsTeams.js'
 import type { SettingsStore } from './store.js'
 
-export type SettingsTab = 'controls' | 'teams' | 'rules' | 'display'
+export type SettingsTab = 'controls' | 'rules' | 'display'
+/** What the card can show: a tab of Settings, or the Teams window. */
+export type SettingsPage = SettingsTab | 'teams'
 
 export interface SettingsShowOptions {
-  /** Which tab to open on. Default: the last one shown. */
-  tab?: SettingsTab
+  /** Which tab to open on, or 'teams' for the Teams window. Default: the last tab shown. */
+  tab?: SettingsPage
   /** Opened over a match: say that rules and teams wait for the next one. */
   inMatch?: boolean
 }
@@ -39,7 +43,7 @@ export interface SettingsDialog {
   destroy(): void
 }
 
-const TABS: readonly SettingsTab[] = ['controls', 'teams', 'rules', 'display']
+const TABS: readonly SettingsTab[] = ['controls', 'rules', 'display']
 
 export function createSettings(root: HTMLElement, store: SettingsStore): SettingsDialog {
   const doc = root.ownerDocument
@@ -48,6 +52,9 @@ export function createSettings(root: HTMLElement, store: SettingsStore): Setting
   const done = part(root, '#settings-done', HTMLButtonElement)
   const note = part(root, '#settings-note', HTMLElement)
   const statusLine = part(root, '#settings-status', HTMLElement)
+  const title = part(root, '#settings-title', HTMLElement)
+  const tablist = part(root, '.settings-tabs', HTMLElement)
+  const teamsPanel = part(root, '#settings-teams', HTMLElement)
   const tabs = Object.fromEntries(TABS.map((tab) => [tab, part(root, `#settings-tab-${tab}`, HTMLButtonElement)])) as Record<
     SettingsTab,
     HTMLButtonElement
@@ -66,7 +73,7 @@ export function createSettings(root: HTMLElement, store: SettingsStore): Setting
   }
 
   const keys = createKeysPanel(panels.controls, store, status)
-  const teams = createTeamsPanel(panels.teams, store, (text) => status(text))
+  const teams = createTeamsPanel(teamsPanel, store, (text) => status(text))
   const rules = createRulesPanel(panels.rules, store, (text) => status(text))
   const display = createDisplayPanel(panels.display, store, (text) => status(text))
 
@@ -77,12 +84,26 @@ export function createSettings(root: HTMLElement, store: SettingsStore): Setting
     if (what === 'display') display.refresh()
   })
 
+  /** Settings with its tabs, or the Teams window. */
+  function setTeamsWindow(on: boolean): void {
+    title.textContent = on ? 'Teams' : 'Settings'
+    tablist.hidden = on
+    teamsPanel.hidden = !on
+    card.classList.toggle('is-teams', on)
+    if (on) {
+      keys.cancel()
+      for (const name of TABS) panels[name].hidden = true
+      teamsPanel.scrollTop = 0
+    }
+  }
+
   function select(tab: SettingsTab, focus = false): void {
     if (tab !== current) {
       keys.cancel()
       status('')
     }
     current = tab
+    setTeamsWindow(false)
     for (const name of TABS) {
       const on = name === tab
       tabs[name].setAttribute('aria-selected', String(on))
@@ -166,7 +187,12 @@ export function createSettings(root: HTMLElement, store: SettingsStore): Setting
       teams.refresh()
       rules.refresh()
       root.hidden = false
-      select(options.tab ?? current, true)
+      if (options.tab === 'teams') {
+        setTeamsWindow(true)
+        teamsPanel.focus()
+      } else {
+        select(options.tab ?? current, true)
+      }
     },
 
     hide,

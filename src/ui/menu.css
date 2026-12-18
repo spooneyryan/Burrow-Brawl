@@ -241,6 +241,9 @@
 .game .menu-count { display: flex; align-items: center; justify-content: space-between; gap: 5px; min-height: 31px; }
 .game .menu-count + .menu-count { border-top: 1px solid #a8794b53; padding-top: 4px; }
 .game .menu-count.is-off { opacity: 0.55; }
+/* The Teams button sits under the teams count, part of it: no rule between. */
+.game .menu-count.menu-teams { justify-content: flex-end; min-height: 0; border-top: 0; padding-top: 0; }
+.game .menu-teams .menu-small { font-size: clamp(0.6rem, 0.95vw, 0.78rem); }
 .game .menu-stepper {
   display: grid;
   grid-template-columns: auto minmax(3.2em, auto) auto;

@@ -118,7 +118,7 @@
               <button id="open-join" class="clay" type="button" title="Pick an open game, or type a code"><span>Join online</span></button>
             </div>
             <div class="menu-utility">
-              <button id="open-settings" class="clay clay-mint" type="button" title="Keys, teams, and every rule of the match"><i aria-hidden="true">&#9881;</i> Settings</button>
+              <button id="open-settings" class="clay clay-mint" type="button" title="Keys, every rule of the match, and the display"><i aria-hidden="true">&#9881;</i> Settings</button>
               <button id="open-controls" class="clay clay-mint" type="button" title="The keys, and changing them"><i aria-hidden="true">&#9000;</i> Controls</button>
             </div>
           </nav>
@@ -232,8 +232,10 @@
     </section>
 
     <!--
-      Settings: three tabs of one card, filled by src/ui/settings.ts and its
-      panels from the live bindings, the teams and the rule schema. Above the
+      Settings: three tabs of one card (Controls, Advanced rules, Display),
+      filled by src/ui/settings.ts and its panels from the live bindings and
+      the rule schema. The same card is the Teams window, opened from the
+      menu's Teams button: then it shows the teams and no tabs. Above the
       pause card, so it can be opened from there too.
     -->
     <section id="settings" class="overlay overlay-dim overlay-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
@@ -242,7 +244,6 @@
           <h2 id="settings-title" class="screen-title">Settings</h2>
           <div class="settings-tabs" role="tablist" aria-label="Settings">
             <button id="settings-tab-controls" class="settings-tab" type="button" role="tab" aria-controls="settings-controls" aria-selected="true">Controls</button>
-            <button id="settings-tab-teams" class="settings-tab" type="button" role="tab" aria-controls="settings-teams" aria-selected="false" tabindex="-1">Teams</button>
             <button id="settings-tab-rules" class="settings-tab" type="button" role="tab" aria-controls="settings-rules" aria-selected="false" tabindex="-1">Advanced rules</button>
             <button id="settings-tab-display" class="settings-tab" type="button" role="tab" aria-controls="settings-display" aria-selected="false" tabindex="-1">Display</button>
           </div>
@@ -250,7 +251,7 @@
         </header>
         <p id="settings-note" class="settings-note" hidden></p>
         <div id="settings-controls" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-controls" tabindex="-1"></div>
-        <div id="settings-teams" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-teams" tabindex="-1" hidden></div>
+        <div id="settings-teams" class="settings-panel" role="region" aria-labelledby="settings-title" tabindex="-1" hidden></div>
         <div id="settings-rules" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-rules" tabindex="-1" hidden></div>
         <div id="settings-display" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-display" tabindex="-1" hidden></div>
         <p id="settings-status" class="menu-status settings-status" role="status" aria-live="polite"></p>

@@ -50,7 +50,8 @@ rest), and **Controls** shows the keys:
   the keys are split in two: see the next table. Free-for-all is always two
   teams.
 - **Teams.** Two, three or four, taking turns in order. Name them, colour
-  them and name their moles under **Settings, Teams**.
+  them and name their moles with the **Edit teams** button
+  under the teams count.
 - **Kin.** **Kin per team** adds moles of each team, in a knitted cap
   instead of the hard hat, scattered over the land. They never take a turn:
   turns go round the playing moles only. A team is out once all its kin are
@@ -71,8 +72,9 @@ rest), and **Controls** shows the keys:
   first turn. Kin are still scattered. The CPU places its own, away from
   the enemy and under cover. Works taking turns and in free-for-all, at one
   keyboard and online.
-- **The CPU.** Under **Settings, Teams**, each team is **Played by** a
-  person or by the CPU: easy, normal, hard or formidable. A CPU team takes
+- **The CPU.** In the **Edit teams** window (under the teams
+  count), each team is **Played by** a person or by the CPU: easy, normal,
+  hard or formidable. A CPU team takes
   its own turns in Play here (taking turns, not free-for-all; online, people
   play every team), and **Play here** says who you are up against. The CPU
   stands still a moment to think, then plays: it tries hundreds of shots in

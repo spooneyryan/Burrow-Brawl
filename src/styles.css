@@ -897,7 +897,7 @@ body.game {
   gap: 6px;
 }
 
-/* -- Teams tab ---- */
+/* -- Teams window ---- */
 
 .game .teams-grid {
   display: grid;

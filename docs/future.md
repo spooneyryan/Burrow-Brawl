@@ -183,3 +183,10 @@ Moved out of the list above when they were done.
   for distance from the enemy, a little from its own, cover overhead and the
   water, and places after a short look. Kin stay scattered.
   `RULES_VERSION` 8.
+- **Teams window** (2026-12-18). The teams (names, colours, the moles'
+  names, who plays each) left Settings for a window of their own, opened by
+  the **Edit teams** button under the menu's teams count. It
+  is the settings card with no tabs (`show(opener, { tab: 'teams' })`), so
+  it is modal like Settings and nothing else changed; Settings keeps
+  Controls, Advanced rules and Display. Not reachable from the pause menu:
+  teams only matter for the next match.

@@ -28,7 +28,7 @@ import { part } from './dom.js'
 import { drawLandThumbnail, openLandEditor } from './landEditor.js'
 import { openLandPicker } from './landPicker.js'
 import { renderLegend } from './legend.js'
-import type { SettingsTab } from './settings.js'
+import type { SettingsPage } from './settings.js'
 import type { SettingsStore } from './store.js'
 import './clay.css'
 import './menu.css'
@@ -54,7 +54,7 @@ export interface MenuActions {
   /** The join screen was left: close the connection it opened. */
   leaveLobby(): void
   /** Open the settings dialog from `opener`, on `tab`. */
-  openSettings(opener: HTMLElement, tab?: SettingsTab): void
+  openSettings(opener: HTMLElement, tab?: SettingsPage): void
   /** Back to the title screen. */
   title(): void
 }
@@ -290,6 +290,20 @@ export function createMenu(root: HTMLElement, store: SettingsStore, actions: Men
     group.append(fewer, output, more)
     row.append(label, group)
     countsBox.append(row)
+    if (count.key === 'teams') {
+      // Right under the count: the teams themselves, in a window of their own.
+      const teamsRow = doc.createElement('div')
+      teamsRow.className = 'menu-count menu-teams'
+      const edit = doc.createElement('button')
+      edit.type = 'button'
+      edit.id = 'open-teams'
+      edit.className = 'clay clay-mint menu-small'
+      edit.textContent = 'Edit teams…'
+      edit.title = 'Name each team and its moles, pick its colour, and choose who plays it: a person or the CPU'
+      edit.addEventListener('click', () => actions.openSettings(edit, 'teams'))
+      teamsRow.append(edit)
+      countsBox.append(teamsRow)
+    }
     return { count, row, output, fewer, more }
   })
 
