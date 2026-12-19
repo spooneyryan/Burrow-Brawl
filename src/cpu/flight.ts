@@ -299,7 +299,9 @@ function burstOf(state: State, weaponId: number): { damage: number; reach: numbe
 
 /** What a burst `d` pixels off does to a mole: the blast, and the bomblets round about. */
 function hurtAt(burst: { damage: number; reach: number; extra: number }, d: number): number {
-  let hurt = d < burst.reach ? burst.damage * (1 - d / burst.reach) : 0
+  // As the simulation's `explode`: full strength touching the mole, less from there.
+  const touch = CRITTER_R + PROJECTILE_R + 1
+  let hurt = d < burst.reach ? burst.damage * (1 - Math.max(0, d - touch) / (burst.reach - touch)) : 0
   if (burst.extra > 0) hurt += burst.extra * Math.max(0, 1 - d / (burst.reach + 40))
   return hurt
 }

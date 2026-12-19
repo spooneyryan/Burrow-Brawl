@@ -172,8 +172,16 @@ off with a small bang of its own. (All of these are settings.)
 | Poison | 2 a match | a small burst, and a green cloud that lasts three turns, the one it is thrown in included, and drifts with the wind. At the end of every turn each mole in it loses 20 health. The cloud shows the turns it has left |
 | Zombie Bomb | 1 a match | bursts on whatever it touches and turns the mole it hit (or the nearest within a short reach) into a zombie, green with its paws out. Nobody controls a zombie and it takes no turns: it walks towards the nearest mole it can reach along the ground, down off ledges included, and goes off with a grenade-sized blast when it touches one. If it stands still for a second (walled in, or nobody to reach) it goes off where it is, and it goes off after fifteen seconds whatever happens. So the mole it turns is lost, and often takes another with it. Taking turns, the next turn waits for it |
 
+A blast hurts every mole in reach, less the further it is from them: full
+damage to a mole it goes off against, down to nothing at one and a half
+times its size. A shot that bursts on a mole itself (a direct hit) does a
+quarter more to that mole, so a rocket does 58 there and 46 beside it.
+However many blasts go off at once, they never throw a mole harder than one
+blast at point blank could.
+
 Rounds, damage and crater size are per weapon under **Settings, Advanced
-rules**.
+rules**, and so are **Knockback** and **Direct hit** (the share a direct hit
+does, 125% unless changed).
 
 ## Play online
 

@@ -10,7 +10,7 @@
 // quietly play different games.
 
 /** Bump whenever the simulation's behaviour changes in any way. */
-export const RULES_VERSION = 8
+export const RULES_VERSION = 9
 
 export const TPS = 60
 
@@ -343,6 +343,14 @@ export const SHOTGUN_COOLDOWN = 30
 export const DEATH_BLAST = 22
 export const DEATH_DAMAGE = 16
 export const DEATH_KNOCK = 3.2
+
+/**
+ * The fastest blasts can throw a mole, in px a tick, at 100% knockback. One
+ * blast at point blank is about 7; several at once (a cluster's bomblets)
+ * used to add up past 20 and fling a mole across the world. A mole already
+ * moving faster (falling) is not slowed by a blast either.
+ */
+export const THROW_SPEED_MAX = 7.5
 
 // -- projectile kinds --------------------------------------------------------
 

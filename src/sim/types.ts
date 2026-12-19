@@ -66,6 +66,8 @@ export interface Rules {
   launchPower: number
   /** Percent of the normal knockback, for every blast and shot. */
   knockback: number
+  /** Percent of a blast's damage dealt to a mole a shot bursts against (a direct hit). */
+  directHit: number
   /** Percent of the bang a fallen mole goes off with. 0: none at all. */
   deathBlast: number
   /** Shotgun shots per turn. */

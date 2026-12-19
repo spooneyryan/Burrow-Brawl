@@ -50,6 +50,7 @@ import {
   DEATH_BLAST,
   DEATH_DAMAGE,
   DEATH_KNOCK,
+  THROW_SPEED_MAX,
   DIGGER_DROP_PUSH,
   DIGGER_MIN_DUG,
   DIGGER_TOSS,
@@ -1068,10 +1069,20 @@ function drown(state: State, critter: Critter): void {
 // -- explosions --------------------------------------------------------------
 
 /**
+ * How near a blast must be to count as touching a mole: its middle within
+ * the mole's radius and a shot's. That close is full strength.
+ */
+const BLAST_TOUCH = CRITTER_R + PROJECTILE_R + 1
+
+/**
  * A blast: dig a crater of radius `crater`, then hurt and throw every critter
- * in reach. Both fall off linearly with distance, out to one and a half
- * `blast` radii. The crater and the reach are separate so the rules can
- * shrink a weapon's crater without shrinking where it hurts.
+ * in reach. Both fall off linearly out to one and a half `blast` radii:
+ * the damage from the critter's body (full touching it), the throw from its
+ * middle. The crater and the reach are separate so the rules can
+ * shrink a weapon's crater without shrinking where it hurts. `direct` is the
+ * critter the shot burst against, if any: it takes the Direct hit share of
+ * the damage. Blasts never throw a critter faster than THROW_SPEED_MAX (as
+ * the knockback rule scales it), however many go off at once.
  */
 function explode(
   state: State,
@@ -1081,6 +1092,7 @@ function explode(
   blast: number,
   damage: number,
   knock: number,
+  direct: Critter | null = null,
 ): void {
   if (crater > 0) carve(state, x, y, crater)
   state.events.push({ type: 'explosion', x, y, radius: Math.max(crater, Math.round(blast / 2)) })
@@ -1092,29 +1104,49 @@ function explode(
     const dy = critter.y - y
     const distance = Math.sqrt(dx * dx + dy * dy)
     if (distance >= reach) continue
-    const strength = 1 - distance / reach
+    // Damage is full touching the body; the throw still falls off from the
+    // middle, so a shot that just misses throws no harder than it used to.
+    const strength = 1 - Math.max(0, distance - BLAST_TOUCH) / (reach - BLAST_TOUCH)
+    const force = 1 - distance / reach
     if (throwing > 0) {
+      const before = Math.hypot(critter.vx, critter.vy)
       let ux = 0
       let uy = -1
       if (distance > 0.01) {
         ux = dx / distance
         uy = dy / distance
       }
-      const push = throwing * (0.3 + 0.7 * strength)
+      const push = throwing * (0.3 + 0.7 * force)
       critter.vx += ux * push
       // A little extra lift: a blast beside a standing critter should throw
       // it, not grind it along the floor.
-      critter.vy += uy * push - 1.4 * strength * (state.rules.knockback / 100)
+      critter.vy += uy * push - 1.4 * force * (state.rules.knockback / 100)
       critter.grounded = false
+      const limit = Math.max(before, (THROW_SPEED_MAX * state.rules.knockback) / 100)
+      const speed = Math.hypot(critter.vx, critter.vy)
+      if (speed > limit) {
+        critter.vx *= limit / speed
+        critter.vy *= limit / speed
+      }
     }
-    if (damage > 0) hurt(state, critter, shielded(state, critter, Math.max(1, Math.round(damage * strength))))
+    const share = critter === direct ? state.rules.directHit / 100 : 1
+    if (damage > 0) hurt(state, critter, shielded(state, critter, Math.max(1, Math.round(damage * strength * share))))
   }
 }
 
-/** A weapon's own burst, as the rules have sized it. */
-function burst(state: State, weaponId: number, x: number, y: number, baseBlast: number, baseDamage: number, knock: number): void {
+/** A weapon's own burst, as the rules have sized it. `direct`: the critter it burst against, if any. */
+function burst(
+  state: State,
+  weaponId: number,
+  x: number,
+  y: number,
+  baseBlast: number,
+  baseDamage: number,
+  knock: number,
+  direct: Critter | null = null,
+): void {
   const rules = state.rules
-  explode(state, x, y, craterOf(rules, weaponId, baseBlast), baseBlast, damageOf(rules, weaponId, baseDamage), knock)
+  explode(state, x, y, craterOf(rules, weaponId, baseBlast), baseBlast, damageOf(rules, weaponId, baseDamage), knock, direct)
 }
 
 // -- weapons -----------------------------------------------------------------
@@ -1857,8 +1889,9 @@ function flyProjectile(state: State, p: Projectile): boolean {
     const nx = p.x + sx
     const ny = p.y + sy
     // The first few ticks are free, so a shot can leave its own thrower.
-    if (contact && p.age > 4 && critterAt(state, nx, ny, CRITTER_R + PROJECTILE_R, -1)) {
-      detonate(state, p, nx, ny)
+    const struck = contact && p.age > 4 ? critterAt(state, nx, ny, CRITTER_R + PROJECTILE_R, -1) : null
+    if (struck) {
+      detonate(state, p, nx, ny, struck)
       return false
     }
     const rx = Math.round(nx)
@@ -1905,10 +1938,11 @@ function flyProjectile(state: State, p: Projectile): boolean {
   return true
 }
 
-function detonate(state: State, p: Projectile, x: number, y: number): void {
+/** A projectile goes off at (x, y); `direct` is the critter it struck, if it struck one. */
+function detonate(state: State, p: Projectile, x: number, y: number, direct: Critter | null = null): void {
   if (p.kind === PROJ_BOMBLET) {
     // The settings of the weapon that scattered a bomblet size it.
-    burst(state, p.budget === WEAPON_DIGGER ? WEAPON_DIGGER : WEAPON_CLUSTER, x, y, BOMBLET_BLAST, BOMBLET_DAMAGE, BOMBLET_KNOCK)
+    burst(state, p.budget === WEAPON_DIGGER ? WEAPON_DIGGER : WEAPON_CLUSTER, x, y, BOMBLET_BLAST, BOMBLET_DAMAGE, BOMBLET_KNOCK, direct)
     return
   }
   if (p.kind === PROJ_MOLOTOV) {
@@ -1929,7 +1963,7 @@ function detonate(state: State, p: Projectile, x: number, y: number): void {
       : p.kind === PROJ_CLUSTER
         ? WEAPONS[WEAPON_CLUSTER]!
         : WEAPONS[WEAPON_ROCKET]!
-  burst(state, weapon.id, x, y, weapon.blast, weapon.damage, weapon.knock)
+  burst(state, weapon.id, x, y, weapon.blast, weapon.damage, weapon.knock, direct)
   if (p.kind === PROJ_CLUSTER) scatterBomblets(state, x, y, state.rules.bomblets, p.team, WEAPON_CLUSTER)
 }
 

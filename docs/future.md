@@ -183,6 +183,17 @@ Moved out of the list above when they were done.
   for distance from the enemy, a little from its own, cover overhead and the
   water, and places after a short look. Kin stay scattered.
   `RULES_VERSION` 8.
+- **Direct hits and stacked blasts** (2026-12-18). A blast's damage now
+  falls off from the mole's body, not its middle, so a burst touching a mole
+  is full damage (a direct rocket hit did 39 to 42 of 46). A shot that
+  bursts against a mole (`detonate`'s `direct`) does the Direct hit share
+  to it (`Rules.directHit`, 125%): 58 for a rocket. The throw still falls
+  off from the middle, so near misses throw no harder. Blasts no longer
+  add up past `THROW_SPEED_MAX` (7.5 px a tick at 100% knockback, never
+  slowing a faster mole): a cluster's bomblets bursting together on a mole
+  used to reach 22 px a tick and fling it 650 px off the map. Not changed:
+  a mole knocked off high ground keeps its sideways speed all the way down,
+  so a fall from a peak can carry it 400 px. `RULES_VERSION` 9.
 - **Teams window** (2026-12-18). The teams (names, colours, the moles'
   names, who plays each) left Settings for a window of their own, opened by
   the **Edit teams** button under the menu's teams count. It
