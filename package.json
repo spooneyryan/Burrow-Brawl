@@ -15,11 +15,13 @@
   },
   "dependencies": {
     "@ccllc/arcade": "file:../GameBase/GameBase/packages/arcade",
-    "@ccllc/coop": "file:../GameBase/GameBase/packages/coop"
+    "@ccllc/coop": "file:../GameBase/GameBase/packages/coop",
+    "three": "^0.170.0"
   },
   "devDependencies": {
     "@ccllc/coop-testkit": "file:../GameBase/GameBase/packages/coop-testkit",
     "@types/node": "^22.9.0",
+    "@types/three": "^0.170.0",
     "typescript": "^5.6.3",
     "vite": "^5.4.10"
   }

@@ -24,11 +24,21 @@ export interface ViewInfo {
   teamNames: readonly string[]
 }
 
+/**
+ * How the match is shown: side on, as a flat picture; or in three dimensions,
+ * from behind the mole in control or out of its eyes. The same state either
+ * way, so the view can change at any moment.
+ */
+export const VIEW_MODES = ['2d', 'third', 'first'] as const
+export type ViewMode = (typeof VIEW_MODES)[number]
+
 export interface RendererOptions {
   /** The game canvas. The renderer sizes it: the whole world fitted in, and the window filled around it. */
   canvas: HTMLCanvasElement
   /** An element laid exactly over the canvas, for the HUD. */
   hud: HTMLElement
+  /** Something the player should be told: a 3D view that could not be shown. */
+  notice?: (text: string) => void
 }
 
 /**
@@ -78,7 +88,13 @@ export interface Renderer {
   placeHover(point: { x: number; y: number } | null): void
   /** A new match is starting: drop every effect in flight, and show the whole world again at once. */
   reset(): void
-  /** Zoom and pan. */
+  /**
+   * Which view is shown. A 3D view is loaded when first asked for and is
+   * shown from the frame it is ready; if this browser cannot draw it, the
+   * view goes back to '2d' and `notice` says so.
+   */
+  view: ViewMode
+  /** Zoom and pan. In a 3D view the zoom is the camera's distance. */
   readonly camera: CameraControl
   /** Call from a user gesture, so the browser lets sound start. */
   resumeAudio(): void

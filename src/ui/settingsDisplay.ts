@@ -2,7 +2,14 @@
 // reaches the simulation or the other player, so it changes at once, even
 // mid-match.
 
+import { VIEW_MODES, type ViewMode } from '../render/api.js'
 import { DIRECT_LINKS, FRAME_CAPS, type DirectLink, type SettingsStore } from './store.js'
+
+export const VIEW_LABELS: Record<ViewMode, string> = {
+  '2d': 'Side on (2D)',
+  third: 'Third person (3D)',
+  first: 'First person (3D)',
+}
 
 const DIRECT_LABELS: Record<DirectLink, string> = {
   private: 'Games joined by code',
@@ -43,6 +50,7 @@ export function createDisplayPanel(root: HTMLElement, store: SettingsStore, stat
   group.setAttribute('role', 'radiogroup')
   group.setAttribute('aria-labelledby', label.id)
   const radios: HTMLInputElement[] = []
+  const viewRadios: HTMLInputElement[] = []
   for (const cap of FRAME_CAPS) {
     const option = doc.createElement('label')
     const radio = doc.createElement('input')
@@ -68,11 +76,54 @@ export function createDisplayPanel(root: HTMLElement, store: SettingsStore, stat
     'The most frames a second the game draws. Your screen’s refresh rate is the most it can show: a 60 Hz screen shows 60 whatever this says. ' +
     'Moles and shots move smoothly between the game’s 60 steps a second at any rate. F2 shows the frame rate.'
   row.append(label, control, help)
-  set.append(row)
+  set.append(viewRow(), row)
   let volumeRange: HTMLInputElement | null = null
   let volumeNumber: HTMLInputElement | null = null
   const directRadios: HTMLInputElement[] = []
   root.append(set, soundGroup(), onlineGroup())
+
+  // -- the view ----------------------------------------------------------------
+
+  function viewRow(): HTMLElement {
+    const line = doc.createElement('div')
+    line.className = 'rule-row'
+    const name = doc.createElement('span')
+    name.className = 'rule-label'
+    name.id = 'display-view-label'
+    name.textContent = 'View'
+    const box = doc.createElement('div')
+    box.className = 'rule-control'
+    const choices = doc.createElement('div')
+    choices.className = 'seg-options'
+    choices.setAttribute('role', 'radiogroup')
+    choices.setAttribute('aria-labelledby', name.id)
+    for (const mode of VIEW_MODES) {
+      const option = doc.createElement('label')
+      const radio = doc.createElement('input')
+      radio.type = 'radio'
+      radio.name = 'display-view'
+      radio.value = mode
+      radio.addEventListener('change', () => {
+        if (!radio.checked) return
+        store.setView(mode)
+        status(`View: ${VIEW_LABELS[mode]}.`)
+      })
+      const pill = doc.createElement('span')
+      pill.className = 'seg-pill'
+      pill.textContent = VIEW_LABELS[mode]
+      option.append(radio, pill)
+      choices.append(option)
+      viewRadios.push(radio)
+    }
+    box.append(choices)
+    const note = doc.createElement('p')
+    note.className = 'rule-help'
+    note.textContent =
+      'The same match either way, so it can change at any moment: V goes round the three while you play. ' +
+      'In third person the wheel moves the camera in and out and a drag swings it round.'
+    line.append(name, box, note)
+    return line
+  }
 
   // -- online -----------------------------------------------------------------
 
@@ -184,6 +235,7 @@ export function createDisplayPanel(root: HTMLElement, store: SettingsStore, stat
 
   function refresh(): void {
     for (const radio of radios) radio.checked = Number(radio.value) === store.frameCap
+    for (const radio of viewRadios) radio.checked = radio.value === store.view
     for (const radio of directRadios) radio.checked = radio.value === store.directLink
     if (volumeRange) volumeRange.value = String(store.volume)
     if (volumeNumber && (doc.activeElement !== volumeNumber || volumeNumber.value === '')) volumeNumber.value = String(store.volume)

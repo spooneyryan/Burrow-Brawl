@@ -13,6 +13,14 @@
 //   hud               the screen-anchored readouts, as a HUD document
 //   camera            zoom and pan, eased, following the action
 //                     (the wheel, pinch and drags are GameBase's attachCameraGestures)
+//   three/            the 3D views: the same state as a slab of land in a sea,
+//                     drawn with three.js on a canvas of its own under this
+//                     one. Loaded when first asked for (`view`).
+//
+// In a 3D view everything above still runs — the sounds, the HUD, the banner,
+// the ground's picture (the slab's faces wear it) — and only the painting of
+// the world is the 3D canvas's; this canvas is left clear over it for what
+// belongs to the screen.
 //
 // One frame, back to front: sky, ground, rocket smoke, moles, projectiles,
 // water, bursts and tracers, labels and aim, damage numbers — all of that
@@ -37,7 +45,8 @@ import {
   type State,
 } from '../sim/index.js'
 import { critterName, teamTheme } from '../theme.js'
-import type { Renderer, RendererOptions, ViewInfo } from './api.js'
+import type { Renderer, RendererOptions, ViewInfo, ViewMode } from './api.js'
+import type { World3d } from './three/world3d.js'
 import { createCamera, diggerResting, type DesignPoint } from './camera.js'
 import { createCritterPainter, drawPlacing } from './critters.js'
 import { createEffects } from './effects.js'
@@ -92,7 +101,32 @@ export function createRenderer(options: RendererOptions): Renderer {
   // so does this, in case a stylesheet ever does not.
   options.hud.style.pointerEvents = 'none'
   const inputHost = options.canvas.parentElement ?? options.canvas
-  const detachInput = attachCameraGestures(inputHost, camera, {
+  // The wheel, a pinch and a drag move whichever camera is showing: in a 3D
+  // view a pinch is its distance (the wheel and the drag are its own), and the
+  // flat camera is left as it was, to come back to.
+  const in3d = (): boolean => world3d !== null && view3d !== '2d'
+  const gestured = {
+    get viewWidth() {
+      return camera.viewWidth
+    },
+    get viewHeight() {
+      return camera.viewHeight
+    },
+    zoomBy(factor: number, x?: number, y?: number): void {
+      if (!in3d()) camera.zoomBy(factor, x, y)
+    },
+    pinch(ax: number, ay: number, bx: number, by: number, ratio: number): void {
+      if (in3d()) world3d?.zoomBy(ratio)
+      else camera.pinch(ax, ay, bx, by, ratio)
+    },
+    panBy(dx: number, dy: number): void {
+      if (!in3d()) camera.panBy(dx, dy)
+    },
+    hold(on: boolean): void {
+      if (!in3d() || !on) camera.hold(on)
+    },
+  }
+  const detachInput = attachCameraGestures(inputHost, gestured, {
     toView: toDesign,
     unitsPerPixel: () => 1 / (display.viewport.scale || 1),
   })
@@ -109,7 +143,7 @@ export function createRenderer(options: RendererOptions): Renderer {
     const dt = Number.isFinite(lastNow) ? Math.min(MAX_DT, Math.max(0, (nowMs - lastNow) / 1000)) : 0
     lastNow = nowMs
 
-    terrain.sync(state.terrain, state.terrainHash)
+    const groundChanged = terrain.sync(state.terrain, state.terrainHash)
     effects.advance(dt)
     scene.advance(dt, state.wind)
     camera.update(dt, state, view)
@@ -138,6 +172,38 @@ export function createRenderer(options: RendererOptions): Renderer {
     // too: more sky, more sea, more of the world when zoomed in. The window
     // is filled whatever its shape, and nothing of the world is cut off.
     display.clear()
+    if (state.phase === PHASE_PLACE && (state.cursorX !== cursorSeenX || state.cursorY !== cursorSeenY)) {
+      // The pointer shows where the mole would land until the keys move the cursor; then the cursor does.
+      cursorSeenX = state.cursorX
+      cursorSeenY = state.cursorY
+      hover = null
+    }
+    if (world3d && view3d !== '2d') {
+      // The world is the 3D canvas's. This one, clear, is for the screen's own.
+      ctx.save()
+      const dpr = display.viewport.dpr || 1
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      focus.has = camera.hasFocus
+      focus.x = camera.focusX
+      focus.y = camera.focusY
+      world3d.draw({
+        state,
+        view,
+        mode: view3d,
+        dt,
+        clock,
+        focus,
+        ground: terrain.canvas,
+        groundChanged,
+        shake: effects.shake,
+        overlay: ctx,
+        hover: state.phase === PHASE_PLACE ? hover : null,
+      })
+      ctx.restore()
+      effects.drawBanner(ctx)
+      hud.update(state, view)
+      return
+    }
     ctx.save()
     // The shake is in screen terms, so a blast rattles the view the same at any zoom.
     const shake = effects.shake
@@ -167,12 +233,6 @@ export function createRenderer(options: RendererOptions): Renderer {
     drawProjectiles(ctx, state, clock)
     scene.drawWater(ctx, clock, seen)
     if (state.phase === PHASE_PLACE) {
-      // The pointer, until the keys move the cursor; then the cursor.
-      if (state.cursorX !== cursorSeenX || state.cursorY !== cursorSeenY) {
-        cursorSeenX = state.cursorX
-        cursorSeenY = state.cursorY
-        hover = null
-      }
       if (hover) drawPlacing(ctx, state, clock, hover.x, hover.y)
       else drawPlacing(ctx, state, clock, state.cursorX, state.cursorY)
     }
@@ -187,6 +247,8 @@ export function createRenderer(options: RendererOptions): Renderer {
 
   function handleEvents(events: readonly GameEvent[], state: State, view: ViewInfo): void {
     if (disposed) return
+    // The 3D view's own bursts, while it is the one showing.
+    if (world3d && view3d !== '2d') world3d.handleEvents(events, state)
     // A turn or a match beginning has its own sound; a selection that comes
     // with it stays quiet.
     let announced = false
@@ -313,10 +375,54 @@ export function createRenderer(options: RendererOptions): Renderer {
   let cursorSeenY = Number.NaN
   const designPoint: DesignPoint = { x: 0, y: 0 }
 
+  // The 3D views. `wanted` is what was asked for; `view3d` is what is shown,
+  // which is '2d' until the 3D world has loaded (and for good if it cannot).
+  let wanted: ViewMode = '2d'
+  let view3d: ViewMode = '2d'
+  let world3d: World3d | null = null
+  let loading = false
+  let broken = false
+  const focus = { has: false, x: 0, y: 0 }
+
+  function showView(): void {
+    view3d = world3d && !broken ? wanted : '2d'
+    world3d?.setActive(view3d !== '2d')
+  }
+
+  function setView(mode: ViewMode): void {
+    wanted = mode
+    if (mode !== '2d' && !world3d && !loading && !broken) {
+      loading = true
+      import('./three/world3d.js')
+        .then((module) => {
+          if (disposed) return
+          world3d = module.createWorld3d(inputHost as HTMLElement, options.canvas)
+        })
+        .catch((error: unknown) => {
+          // No WebGL, or the 3D code did not arrive: the flat view carries on.
+          broken = true
+          console.warn('3D view unavailable', error)
+          options.notice?.('This browser could not start the 3D view, so the match stays in 2D.')
+        })
+        .finally(() => {
+          loading = false
+          showView()
+        })
+    }
+    showView()
+  }
+
   return {
     draw,
     handleEvents,
+    get view() {
+      return broken ? '2d' : wanted
+    },
+    set view(mode: ViewMode) {
+      setView(mode)
+    },
     worldAt(clientX, clientY) {
+      if (world3d && view3d !== '2d') return world3d.worldAt(clientX, clientY)
       toDesign(clientX, clientY, designPoint)
       const perDesign = (camera.right - camera.left) / WORLD_W
       return { x: camera.left + designPoint.x * perDesign, y: camera.top + designPoint.y * perDesign }
@@ -334,13 +440,17 @@ export function createRenderer(options: RendererOptions): Renderer {
       dugGrewAt.fill(-Infinity)
       terrain.invalidate()
       camera.snapHome()
+      world3d?.reset()
     },
     camera: {
       zoomBy(factor: number, clientX?: number, clientY?: number) {
-        if (!disposed) camera.zoomBy(factor, clientX, clientY)
+        if (disposed) return
+        if (world3d && view3d !== '2d') world3d.zoomBy(factor)
+        else camera.zoomBy(factor, clientX, clientY)
       },
       reset() {
-        camera.reset()
+        if (world3d && view3d !== '2d') world3d.resetView()
+        else camera.reset()
       },
       get zoom() {
         return camera.zoom
@@ -369,6 +479,7 @@ export function createRenderer(options: RendererOptions): Renderer {
       if (disposed) return
       disposed = true
       detachInput()
+      world3d?.dispose()
       hud.dispose()
       sounds.dispose()
       display.destroy()

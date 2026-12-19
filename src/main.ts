@@ -30,7 +30,7 @@ import { mintSeed } from '@ccllc/coop/determinism'
 import { createControls, keyLabel, weaponAction, type WeaponSelection } from './controls.js'
 import { CPU_PERSON, createPilot } from './cpu/index.js'
 import { createSession } from './net/session.js'
-import type { ViewInfo } from './render/api.js'
+import { VIEW_MODES, type ViewInfo } from './render/api.js'
 import { createRenderer } from './render/renderer.js'
 import { buildMatch, defaultSetup, teamsInPlay, type MatchSetup, type TeamSetup } from './setup.js'
 import { MODE_FREE, PHASE_PLACE, TPS, WINNER_DRAW, drainEvents, isFinished, seatOf, step, type State } from './sim/index.js'
@@ -42,6 +42,7 @@ import { createOverlays } from './ui/overlays.js'
 import { createTitle } from './ui/title.js'
 import { createScreen } from './ui/screen.js'
 import { createSettings } from './ui/settings.js'
+import { VIEW_LABELS } from './ui/settingsDisplay.js'
 import { createSettingsStore } from './ui/store.js'
 import { createWeaponBar } from './ui/weaponBar.js'
 import { createBrowserThinker } from './ui/cpuThinker.js'
@@ -118,6 +119,7 @@ function startGame(doc: Document): void {
   const renderer = createRenderer({
     canvas: part(arena, '#arena-canvas', HTMLCanvasElement),
     hud: part(arena, '#hud', HTMLElement),
+    notice: (text) => overlays.toast(text),
   })
 
   let mode: Mode = 'menu'
@@ -200,6 +202,11 @@ function startGame(doc: Document): void {
     onZoom: (direction) => {
       if (direction === 0) renderer.camera.reset()
       else renderer.camera.zoomBy(direction > 0 ? ZOOM_STEP : 1 / ZOOM_STEP)
+    },
+    onView: () => {
+      const next = VIEW_MODES[(VIEW_MODES.indexOf(store.view) + 1) % VIEW_MODES.length]!
+      store.setView(next)
+      overlays.toast(VIEW_LABELS[next])
     },
   })
 
@@ -390,7 +397,9 @@ function startGame(doc: Document): void {
   })
 
   renderer.volume = store.volume / 100
+  renderer.view = store.view
   store.subscribe((what) => {
+    if (what === 'display' && renderer.view !== store.view) renderer.view = store.view
     if (what === 'keys') controls.bindings = store.bindings
     if (what === 'display' && renderer.volume !== store.volume / 100) {
       renderer.volume = store.volume / 100

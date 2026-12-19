@@ -24,6 +24,8 @@
   // the shell. (The CPU's worker, src/cpu-worker.ts, is the browser's and
   // stays out.) And the key bindings, src/controls.ts, whose defaults and
   // saved-keys migration are tested: it builds without a DOM, and only its
-  // listener ever touches one.
-  "include": ["src/sim", "src/cpu", "src/setup.ts", "src/controls.ts"]
+  // listener ever touches one. And the 3D view's rim mesher, which is typed
+  // arrays in and out and imports nothing (the rest of src/render/three is
+  // three.js and the browser's).
+  "include": ["src/sim", "src/cpu", "src/setup.ts", "src/controls.ts", "src/render/three/rim.ts"]
 }

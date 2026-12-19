@@ -201,3 +201,17 @@ Moved out of the list above when they were done.
   it is modal like Settings and nothing else changed; Settings keeps
   Controls, Advanced rules and Display. Not reachable from the pause menu:
   teams only matter for the next match.
+- **3D views** (2026-12-19). The same match in three dimensions, from
+  behind the mole in control (third person) or out of its eyes (first
+  person), beside the flat view: **V** or Settings, Display goes between
+  them at any moment. It is presentation only: one simulation, one
+  renderer with a second way to paint the world (`src/render/three/`,
+  three.js, fetched when first asked for), so nothing in `src/sim` changed
+  and `RULES_VERSION` did not move. The land is a slab: the 2D painter's
+  picture on its two faces, and a rim meshed from the terrain mask between
+  them, rebuilt (about 6 ms) whenever the ground changes. Played at one
+  keyboard, against the CPU, in a free-for-all and online (two tabs, a
+  different view each, about 60 frames a second in both). Left for later,
+  if wanted: moles are built from spheres rather than modelled, there are
+  no cast shadows (a blob under each mole), and the 3D views have no
+  parallax hills behind the land.

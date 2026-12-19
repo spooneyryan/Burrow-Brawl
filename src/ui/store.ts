@@ -14,7 +14,7 @@
 //   burrow-brawl.land.settings   land (encodeLand text, ~100 KB), use ('seed' or 'painted'),
 //                                and the saved land it came from: name, source (src/ui/landLibrary.ts)
 //   burrow-brawl.keys.settings   one field per action (src/controls.ts)
-//   burrow-brawl.display.settings  frameCap, volume, direct
+//   burrow-brawl.display.settings  frameCap, volume, direct, view
 //   burrow-brawl.players.settings  team0…team3: who plays it here, a person or a CPU level
 //
 // The land has its envelope to itself so that saving a rule never rewrites
@@ -30,6 +30,7 @@
 import { defineSettings, type SettingsField, type SettingsStore as ArcadeSettings } from '@ccllc/arcade/core'
 import { bindingsFrom, bindingsPatch, defineBindingsSettings, type KeyBindings } from '../controls.js'
 import { CPU_PERSON, PLAYER_NAMES } from '../cpu/index.js'
+import { VIEW_MODES, type ViewMode } from '../render/api.js'
 import { DEFAULT_TEAMS, normalizeTeams, type MatchSetup, type TeamSetup } from '../setup.js'
 import {
   MAX_CRITTERS_PER_TEAM,
@@ -92,6 +93,8 @@ export interface SettingsStore {
   readonly frameCap: FrameCap
   /** How loud, percent: 0 to 100. */
   readonly volume: number
+  /** How the match is shown: side on, or in 3D from behind the mole or out of its eyes. */
+  readonly view: ViewMode
   /** When a direct connection to the other player is allowed. */
   readonly directLink: DirectLink
   /** Per team, who plays it at this keyboard: CPU_PERSON or a CPU level (src/cpu/levels.ts). */
@@ -108,6 +111,7 @@ export interface SettingsStore {
   setUsePainted(use: boolean): void
   setBindings(bindings: KeyBindings): void
   setFrameCap(cap: number): void
+  setView(view: ViewMode): void
   setDirectLink(when: DirectLink): void
   setVolume(percent: number): void
   /** A person or the CPU plays `team`, at this keyboard. */
@@ -221,6 +225,7 @@ interface DisplayValues extends Record<string, unknown> {
   frameCap: string
   volume: number
   direct: string
+  view: string
 }
 
 function defineDisplay(): ArcadeSettings<DisplayValues> {
@@ -230,6 +235,7 @@ function defineDisplay(): ArcadeSettings<DisplayValues> {
       frameCap: { type: 'enum', default: String(DEFAULT_FRAME_CAP), values: FRAME_CAPS.map(String) },
       volume: { type: 'integer', default: DEFAULT_VOLUME, min: 0, max: 100 },
       direct: { type: 'enum', default: DEFAULT_DIRECT_LINK, values: [...DIRECT_LINKS] },
+      view: { type: 'enum', default: VIEW_MODES[0], values: [...VIEW_MODES] },
     },
   })
 }
@@ -250,6 +256,8 @@ const playersFrom = (values: Readonly<Record<string, string>>): number[] =>
 
 const asDirectLink = (value: unknown): DirectLink =>
   DIRECT_LINKS.find((when) => when === value) ?? DEFAULT_DIRECT_LINK
+
+const asView = (value: unknown): ViewMode => VIEW_MODES.find((mode) => mode === value) ?? VIEW_MODES[0]
 
 const asFrameCap = (value: unknown): FrameCap =>
   FRAME_CAPS.find((cap) => String(cap) === String(value)) ?? DEFAULT_FRAME_CAP
@@ -296,6 +304,7 @@ export function createSettingsStore(onError: (message: string) => void): Setting
   let bindings = bindingsFrom(savedKeys.all())
   let frameCap = asFrameCap(savedDisplay.get('frameCap'))
   let volume = savedDisplay.get('volume') ?? DEFAULT_VOLUME
+  let view = asView(savedDisplay.get('view'))
   let directLink = asDirectLink(savedDisplay.get('direct'))
   let players = playersFrom(savedPlayers.all())
 
@@ -347,6 +356,9 @@ export function createSettingsStore(onError: (message: string) => void): Setting
     },
     get volume() {
       return volume
+    },
+    get view() {
+      return view
     },
     get directLink() {
       return directLink
@@ -426,6 +438,13 @@ export function createSettingsStore(onError: (message: string) => void): Setting
     setDirectLink(when) {
       directLink = asDirectLink(when)
       savedDisplay.patch({ direct: directLink })
+      check(savedDisplay, 'display settings')
+      notify('display')
+    },
+
+    setView(mode) {
+      view = asView(mode)
+      savedDisplay.patch({ view })
       check(savedDisplay, 'display settings')
       notify('display')
     },

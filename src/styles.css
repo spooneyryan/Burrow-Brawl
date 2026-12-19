@@ -102,6 +102,11 @@ body.game {
   touch-action: none;
 }
 
+/* The 3D view's canvas lies under the 2D one, and is hidden while the view is flat. */
+.game .arena-canvas[hidden] {
+  display: none;
+}
+
 .game .hud-layer {
   position: absolute;
   inset: 0;

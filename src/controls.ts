@@ -58,7 +58,7 @@ type Held = (typeof HELD)[number]
 
 /** The actions of one player's set, in the order a settings table lists them. */
 export type PlayerAction = Held | 'switchMole' | 'prevWeapon' | 'nextWeapon' | `weapon${number}` | `fuse${number}`
-export type CommonAction = 'pause' | 'mute' | 'netStats' | 'zoomIn' | 'zoomOut' | 'zoomReset'
+export type CommonAction = 'pause' | 'mute' | 'netStats' | 'zoomIn' | 'zoomOut' | 'zoomReset' | 'view'
 
 /** One player's keys: KeyboardEvent.code strings per action. */
 export type PlayerKeys = Record<string, string[]>
@@ -108,6 +108,7 @@ export const COMMON_ACTIONS: readonly ActionInfo[] = [
   { id: 'zoomIn', label: 'Zoom in' },
   { id: 'zoomOut', label: 'Zoom out' },
   { id: 'zoomReset', label: 'Whole hill' },
+  { id: 'view', label: 'Change view (2D, 3D)' },
 ]
 
 /** The settings menu shows this many keys per action, and keeps no more. */
@@ -197,6 +198,8 @@ const COMMON: CommonKeys = {
   zoomOut: ['Minus', 'NumpadSubtract'],
   // Digit0 stays here, beside the fuses on 1 to 5.
   zoomReset: ['Digit0', 'Numpad0'],
+  // Side on, third person, first person, and round again.
+  view: ['KeyV'],
 }
 
 const copySet = <T extends Record<string, string[]>>(set: T): T =>
@@ -478,6 +481,8 @@ export interface ControlsOptions {
   onNetStats(): void
   /** +1 zooms in, -1 out, 0 back to the whole hill. */
   onZoom(direction: 1 | -1 | 0): void
+  /** On to the next view: side on, third person, first person. */
+  onView(): void
 }
 
 export interface GameControls {
@@ -582,6 +587,7 @@ export function createControls(options: ControlsOptions): GameControls {
     input.onPress('zoomIn', () => options.onZoom(1))
     input.onPress('zoomOut', () => options.onZoom(-1))
     input.onPress('zoomReset', () => options.onZoom(0))
+    input.onPress('view', () => options.onView())
     return input
   }
 

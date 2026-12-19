@@ -20,6 +20,10 @@ export default defineConfig({
     target: "es2022",
     outDir: resolve(__dirname, "host/wwwroot"),
     emptyOutDir: true,
+    // The 3D view (three.js, about 510 kB) is a chunk of its own, fetched only
+    // when a 3D view is first chosen; that is the splitting the default
+    // 500 kB warning asks for, so the limit sits just above it.
+    chunkSizeWarningLimit: 600,
 
     // Vite only discovers one HTML entry by default. Listing every page is what
     // makes the production build contain the same pages as dev: the game at the

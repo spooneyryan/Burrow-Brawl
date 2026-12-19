@@ -93,10 +93,11 @@ rest), and **Controls** shows the keys:
   them; **Download** and **Import** move one between browsers as a file.
   **Saved…** beside the Land choice picks one for the next match.
 
-**Settings** has four pages. **Controls**: click any key to change it.
-**Teams**: names, colours, moles, and who plays each. **Advanced rules**: nearly every number the
+**Settings** has three pages. **Controls**: click any key to change it.
+**Advanced rules**: nearly every number the
 game plays by, from the pause between turns, walking speed and jump height
-to each weapon's rounds, damage and crater size. **Display**: a frame rate
+to each weapon's rounds, damage and crater size. **Display**: the view
+(side on, or 3D in third or first person; see below), a frame rate
 cap of 60, 90 or 120 a second (120 by default; a screen shows no more than
 its own refresh rate). Moles and shots move smoothly between the game's 60
 steps a second at any rate. And the volume, 20% to start with while the
@@ -145,12 +146,45 @@ For everyone, in any mode:
 | drag (any button), two fingers | pan |
 | + − | zoom in and out |
 | 0 | back to the whole hill |
+| V | change the view: side on, third person, first person |
 | F11, or the corner button | fullscreen |
 | F2 | frame rate counter (remembered) |
 | F3 | network stats, online |
 
 Zoomed in, the camera follows the shot in the air or your mole, until you pan
 it yourself; it picks up again a few seconds later.
+
+### The 3D views
+
+**V** goes round three views of the same match, and so does Settings →
+Display, which remembers the one you leave it on. Nothing about the match
+changes with the view (online, each player picks their own), so you can
+switch in the middle of a shot.
+
+- **Side on (2D)**: the flat picture, as above.
+- **Third person (3D)**: the hill stands up as a slab of land in the sea, and
+  the camera sits behind and to one side of the mole in control, looking the
+  way it faces. It follows a shot in flight and stays on the blast. The wheel
+  (or + and −, or a pinch) moves it in and out, a drag swings it round, and 0
+  puts it back. A ring shows where the mole is aiming, and dots along the aim
+  show the power as it builds.
+- **First person (3D)**: out of the eyes of the mole in control, whoever's
+  turn it is. The crosshair is the aim and the bar under it the power. Once
+  the shot is away and the scramble is over, the camera steps back out to
+  watch what happens, and goes into the next mole's eyes when its turn starts. The
+  match is still played on a flat plane, so every other mole is straight
+  ahead or straight behind: turn round with left and right. A mole hidden
+  behind a hill keeps its name, faintly.
+
+In a free-for-all the camera keeps to the mole you are playing rather than
+following shots, since nothing stops while you look away. At one keyboard,
+where two people play at once, both 3D views stand back and square to the
+land to keep both players' moles on screen, each with its own marker and aim.
+
+Placing moles in a 3D view, the camera stands back to show the whole land
+so that any spot can be clicked. The 3D views need WebGL; where a browser
+has none the game says so and stays side on. Their code (three.js) is only
+downloaded the first time a 3D view is chosen.
 
 Taking turns, once a shot is away you have three seconds to scramble clear;
 then everything has to lie still before the next turn. Getting hurt ends your
@@ -248,6 +282,7 @@ game on the relay.
 |---|---|
 | `src/sim/` | the simulation: terrain, moles, weapons, turns and free-for-all. Deterministic — no clock, no `Math.random`, no `Math.sin` — so both machines compute the same match from the same seed and inputs |
 | `src/render/` | everything you see and hear. Reads the simulation, never changes it |
+| `src/render/three/` | the 3D views, in three.js: the same state drawn as a slab of land, with a camera behind the mole or in its eyes. Loaded on demand |
 | `src/net/session.ts` | GameBase's co-op session with rollback: your own keys act at once, the other player's are predicted, and a wrong guess is rewound and replayed invisibly |
 | `src/sim/rules.ts` | every setting, with its range and default; the Advanced rules page is built from it |
 | `src/cpu/` | the CPU player: it rehearses shots in a copy of the match (the simulation being deterministic, a rehearsal is exactly what will happen), scores each, and plays the best. It thinks in a worker (`src/cpu-worker.ts`) |

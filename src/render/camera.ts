@@ -67,6 +67,14 @@ export interface Camera extends CameraControl {
   /** Ease, follow and clamp. Once a frame, before drawing. */
   update(dt: number, state: State, view: ViewInfo): void
   /**
+   * What is worth looking at as of the last `update`, whatever the zoom: the
+   * shot in flight, the blast it made, the mole in control. The 3D view's
+   * camera follows this. `hasFocus` is false when there is nothing.
+   */
+  readonly hasFocus: boolean
+  readonly focusX: number
+  readonly focusY: number
+  /**
    * Apply the camera to `ctx`, which must be in design space (the display's
    * own transform). The left and top edges are snapped to whole device pixels
    * so the crisp terrain does not shimmer as the view moves.
@@ -121,6 +129,8 @@ export function createCamera(toDesign: (clientX: number, clientY: number, out: D
   let deadZone = 0
   // How long the view has been watching a tunnelling digger without a break.
   let diggerWatched = 0
+  // The last `update`'s answer, for the 3D view.
+  let hasFocus = false
 
   /**
    * The projectile worth following, newest first, or -1. A digger lying still
@@ -247,6 +257,15 @@ export function createCamera(toDesign: (clientX: number, clientY: number, out: D
     get viewHeight() {
       return view.viewHeight
     },
+    get hasFocus() {
+      return hasFocus
+    },
+    get focusX() {
+      return fx
+    },
+    get focusY() {
+      return fy
+    },
 
     zoomBy(factor, clientX, clientY) {
       if (clientX === undefined || clientY === undefined || !Number.isFinite(clientX) || !Number.isFinite(clientY)) {
@@ -276,8 +295,9 @@ export function createCamera(toDesign: (clientX: number, clientY: number, out: D
 
     update(dt, state, info) {
       clock += dt
+      hasFocus = followTarget(state, info, dt)
       // At the whole world there is nothing to follow: the view is pinned.
-      if (view.following && view.zoomTarget > MIN_ZOOM && followTarget(state, info, dt)) {
+      if (view.following && view.zoomTarget > MIN_ZOOM && hasFocus) {
         target.x = fx
         target.y = fy
         target.rate = rate
