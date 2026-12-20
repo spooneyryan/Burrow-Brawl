@@ -10,7 +10,7 @@
 // quietly play different games.
 
 /** Bump whenever the simulation's behaviour changes in any way. */
-export const RULES_VERSION = 10
+export const RULES_VERSION = 11
 
 export const TPS = 60
 
@@ -417,6 +417,10 @@ export type Phase = 0 | 1 | 2 | 3 | 4 | 5
 export const PLACING_RANDOM = 0
 /** `Rules.placing`: the teams take turns placing their moles before the first turn. */
 export const PLACING_TURNS = 1
+/** `Rules.mirrored`: grown land as it grows. */
+export const MIRROR_OFF = 0
+/** `Rules.mirrored`: grown land mirrored about the middle, and moles scattered in mirrored pairs. */
+export const MIRROR_ON = 1
 /** Ticks a team has to place a mole; then it goes where it would have been scattered. */
 export const PLACE_TICKS = 20 * TPS
 /**

@@ -31,6 +31,12 @@ export interface Rules {
   crittersPerTeam: number
   /** PLACING_RANDOM, or PLACING_TURNS: the teams place their playing moles before the first turn. */
   placing: number
+  /**
+   * MIRROR_OFF, or MIRROR_ON: grown land is mirrored about the middle, and
+   * moles scattered at random stand in mirrored pairs, so the teams start
+   * with the same layout. Painted land is left as painted.
+   */
+  mirrored: number
   /** Health each playing mole starts with. */
   health: number
   /**

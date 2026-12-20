@@ -16,6 +16,7 @@ import {
   MAX_TEAMS,
   MODE_FREE,
   PLACING_TURNS,
+  MIRROR_ON,
   createSim,
   decodeLand,
   normalizeRules,
@@ -95,7 +96,7 @@ export function describeSetup(setup: MatchSetup): string {
     rules.mode === MODE_FREE ? 'Free-for-all' : 'Taking turns',
     rules.teams > 2 ? `${rules.teams} teams` : '',
     rules.placing === PLACING_TURNS ? 'moles placed in turn' : '',
-    setup.land ? 'painted land' : '',
+    setup.land ? 'painted land' : rules.mirrored === MIRROR_ON ? 'mirrored land' : '',
   ]
   return parts.filter(Boolean).join(', ')
 }

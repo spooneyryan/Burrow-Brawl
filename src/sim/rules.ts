@@ -18,6 +18,8 @@ import {
   MODE_TURNS,
   PLACING_RANDOM,
   PLACING_TURNS,
+  MIRROR_OFF,
+  MIRROR_ON,
   WEAPONS,
 } from './constants.js'
 import type { Rules } from './types.js'
@@ -68,6 +70,7 @@ export const RULE_FIELDS: readonly RuleField[] = [
   field({ key: 'teams', label: 'Teams', group: 'Match', unit: 'count', min: MIN_TEAMS, max: MAX_TEAMS, step: 1, default: 2, help: 'Free-for-all is always two teams. Online, the host plays teams 1 and 3, the joiner 2 and 4.' }),
   field({ key: 'crittersPerTeam', label: 'Moles per team', group: 'Match', unit: 'count', min: 1, max: MAX_CRITTERS_PER_TEAM, step: 1, default: 4 }),
   field({ key: 'placing', label: 'Placing moles', group: 'Match', unit: 'choice', min: PLACING_RANDOM, max: PLACING_TURNS, step: 1, default: PLACING_RANDOM, choices: ['Scattered at random', 'Teams take turns'], help: 'Teams take turns: before the first turn each team places its moles, one at a time in turn, with the arrows and fire or a click. Kin are still scattered.' }),
+  field({ key: 'mirrored', label: 'Grown land', group: 'Match', unit: 'choice', min: MIRROR_OFF, max: MIRROR_ON, step: 1, default: MIRROR_OFF, choices: ['As it grows', 'Mirrored'], help: 'Mirrored: the right half is the left half turned round, and moles scattered at random stand in mirrored pairs, so every team starts with the same layout. With three teams the third stands in pairs of its own. Painted land is left as painted.' }),
   field({ key: 'health', label: 'Health', group: 'Match', unit: 'count', min: 10, max: 500, step: 10, default: 100, help: 'Of the moles that take turns.' }),
   field({ key: 'kin', label: 'Kin per team', group: 'Match', unit: 'count', min: 0, max: MAX_CRITTERS_PER_TEAM, step: 1, default: 0, help: 'Moles of the team scattered over the land that never take a turn. Lose them all and the team is out, as it is when its playing moles are gone. 0: no kin.' }),
   field({ key: 'kinHealth', label: 'Kin health', group: 'Match', unit: 'count', min: 10, max: 500, step: 10, default: 100 }),

@@ -88,6 +88,7 @@ import {
   PLACE_SPACING,
   PLACE_TICKS,
   PLACING_TURNS,
+  MIRROR_ON,
   PROJECTILE_R,
   POISON_BURST_DAMAGE,
   POISON_FREE_EVERY,
@@ -157,6 +158,7 @@ import {
   carve,
   circleRing,
   generateTerrain,
+  isMirrored,
   ringHits,
   solidAt,
   surfaceNormal,
@@ -270,11 +272,16 @@ export function createSim(seed: number, rules?: Partial<Rules>, land?: Uint8Arra
     state.nextSlot.push(0)
   }
   for (let seat = 0; seat < SEATS; seat += 1) state.prevInput.push(0)
-  state.terrain = land && land.length === WORLD_W * WORLD_H ? land.slice() : generateTerrain(state)
+  const painted = land !== null && land !== undefined && land.length === WORLD_W * WORLD_H
+  // Grown land is grown mirrored. Painted land is played as it was painted,
+  // and its moles stand in mirrored pairs only if it was painted mirrored.
+  const mirrorWanted = state.rules.mirrored === MIRROR_ON
+  state.terrain = painted ? land.slice() : generateTerrain(state, mirrorWanted)
+  const mirrored = mirrorWanted && (!painted || isMirrored(state.terrain))
   // Seeded from what was actually grown, so two machines whose generators
   // disagreed would say so at the first fingerprint rather than much later.
   state.terrainHash = terrainChecksum(state.terrain, FINGERPRINT_SEED)
-  placeCritters(state)
+  placeCritters(state, mirrored)
   if (state.rules.placing === PLACING_TURNS) {
     beginPlacing(state)
   } else if (state.rules.mode === MODE_FREE) {
@@ -290,23 +297,73 @@ export function createSim(seed: number, rules?: Partial<Rules>, land?: Uint8Arra
  * Stand the moles on the land: spread out, teams interleaved from left to
  * right so no side starts with the high ground to itself. Kin take every
  * other of their team's places (evenly, whatever the numbers), so they are
- * scattered among everybody else's.
+ * scattered among everybody else's. On mirrored land the places come in
+ * mirrored pairs instead (`mirroredPlaces`).
  *
  * Ids: the playing moles first, `team * per + slot`, then the kin,
  * `teams * per + team * kin + k` with slot KIN_SLOT + k.
  */
-function placeCritters(state: State): void {
-  const terrain = state.terrain
+function placeCritters(state: State, mirrored: boolean): void {
   const teams = state.rules.teams
   const per = state.rules.crittersPerTeam
   const kin = state.rules.kin
-  const total = (per + kin) * teams
+  const places = per + kin
+  const total = places * teams
+  const half = Math.floor(places / 2)
+  // Every team's places, in the order its moles take them; null: none found.
+  const placesOf = mirrored ? mirroredPlaces(state) : scatteredPlaces(state)
+  const critters: Critter[] = new Array<Critter>(total)
+  for (let team = 0; team < teams; team += 1) {
+    let filled = 0
+    for (let j = 0; j < places; j += 1) {
+      // The team's j-th place is a kin's when it carries the running share
+      // of kin over a whole number. Starting the share at a half centres the
+      // spread: one kin goes in the middle, not at an end.
+      const isKin = Math.floor(((j + 1) * kin + half) / places) > Math.floor((j * kin + half) / places)
+      const k = j - filled
+      const slot = isKin ? KIN_SLOT + k : filled
+      if (!isKin) filled = slot + 1
+      const place = placesOf[team]![j]!
+      const id = isKin ? teams * per + team * kin + k : team * per + slot
+      critters[id] = {
+        id,
+        team,
+        slot,
+        x: place.x,
+        y: place.y,
+        vx: 0,
+        vy: 0,
+        hp: isKin ? state.rules.kinHealth : state.rules.health,
+        alive: true,
+        grounded: place.grounded,
+        facing: place.x < WORLD_W / 2 ? 1 : -1,
+        aim: 30,
+        shield: 0,
+        zombie: 0,
+        zombieWay: 0,
+        zombieX: 0,
+        zombieStill: 0,
+      }
+    }
+  }
+  state.critters = critters
+}
 
-  // Every place a critter could stand: its circle resting on earth, clear of
-  // the water, with headroom to aim.
+/** Where a mole starts. Not grounded: dropped from the sky, there being nowhere to stand. */
+interface Place {
+  x: number
+  y: number
+  grounded: boolean
+}
+
+/**
+ * Every place a critter could stand, left of `maxX`: its circle resting on
+ * earth, clear of the water, with headroom to aim.
+ */
+function standingSpots(terrain: Uint8Array, maxX: number): { x: number[]; y: number[] } {
   const spotX: number[] = []
   const spotY: number[] = []
-  for (let x = 70; x <= WORLD_W - 70; x += 6) {
+  for (let x = 70; x <= maxX; x += 6) {
     for (let y = 60; y < WATER_Y - 40; y += 1) {
       if (solidAt(terrain, x, y + CRITTER_R) || !solidAt(terrain, x, y + CRITTER_R + 1)) continue
       let standY = y
@@ -321,11 +378,24 @@ function placeCritters(state: State): void {
       spotY.push(standY)
     }
   }
+  return { x: spotX, y: spotY }
+}
 
-  // Shuffle with the match's own generator, then take spots greedily, easing
-  // the spacing until everybody fits.
+/**
+ * Up to `want` spots, shuffled with the match's own generator and taken
+ * greedily, easing the spacing until enough fit. `far(a, b, gap)` says
+ * whether two spots are far enough apart; `alone(a, gap)` whether a spot may
+ * be taken at all at that spacing.
+ */
+function spreadSpots(
+  state: State,
+  count: number,
+  want: number,
+  far: (a: number, b: number, gap: number) => boolean,
+  alone: (a: number, gap: number) => boolean,
+): number[] {
   const order: number[] = []
-  for (let i = 0; i < spotX.length; i += 1) order.push(i)
+  for (let i = 0; i < count; i += 1) order.push(i)
   for (let i = order.length - 1; i > 0; i -= 1) {
     const j = nextInt(state, i + 1)
     const swap = order[i]!
@@ -334,74 +404,135 @@ function placeCritters(state: State): void {
   }
   const chosen: number[] = []
   let spacing = 160
-  while (chosen.length < total && spacing > 22) {
+  while (chosen.length < want && spacing > 22) {
     chosen.length = 0
     for (const index of order) {
-      let clear = true
+      let clear = alone(index, spacing)
       for (const other of chosen) {
-        const dx = spotX[index]! - spotX[other]!
-        const dy = spotY[index]! - spotY[other]!
-        if (dx * dx + dy * dy < spacing * spacing) {
-          clear = false
-          break
-        }
+        if (!clear) break
+        clear = far(index, other, spacing)
       }
       if (clear) chosen.push(index)
-      if (chosen.length === total) break
+      if (chosen.length === want) break
     }
     spacing *= 0.8
   }
-  // Left to right. (x, y) pairs are unique, so the comparator never ties.
-  chosen.sort((a, b) => spotX[a]! - spotX[b]! || spotY[a]! - spotY[b]!)
+  return chosen
+}
 
-  const first = nextInt(state, teams)
-  const filled: number[] = []
-  const placed: number[] = []
-  for (let team = 0; team < teams; team += 1) {
-    filled.push(0)
-    placed.push(0)
+/** Places at random, the teams taking them in turn from left to right. */
+function scatteredPlaces(state: State): Place[][] {
+  const teams = state.rules.teams
+  const places = state.rules.crittersPerTeam + state.rules.kin
+  const total = places * teams
+  const spots = standingSpots(state.terrain, WORLD_W - 70)
+  const dist2 = (a: number, b: number): number => {
+    const dx = spots.x[a]! - spots.x[b]!
+    const dy = spots.y[a]! - spots.y[b]!
+    return dx * dx + dy * dy
   }
-  const places = per + kin
-  const half = Math.floor(places / 2)
-  const critters: Critter[] = new Array<Critter>(total)
+  const chosen = spreadSpots(state, spots.x.length, total, (a, b, gap) => dist2(a, b) >= gap * gap, () => true)
+  // Left to right. (x, y) pairs are unique, so the comparator never ties.
+  chosen.sort((a, b) => spots.x[a]! - spots.x[b]! || spots.y[a]! - spots.y[b]!)
+  const first = nextInt(state, teams)
+  const out: Place[][] = []
+  for (let team = 0; team < teams; team += 1) out.push([])
   for (let i = 0; i < total; i += 1) {
-    const team = (i + first) % teams
-    // The team's j-th place from the left is a kin's when it carries the
-    // running share of kin over a whole number. Starting the share at a half
-    // centres the spread: one kin goes in the middle, not at an end.
-    const j = placed[team]!
-    placed[team] = j + 1
-    const isKin = Math.floor(((j + 1) * kin + half) / places) > Math.floor((j * kin + half) / places)
-    const k = j - filled[team]!
-    const slot = isKin ? KIN_SLOT + k : filled[team]!
-    if (!isKin) filled[team] = slot + 1
     const spot = chosen[i]
     // A map with nowhere to stand (a painted one can be) still needs its
     // moles: drop them from the sky and let them land, or drown.
-    const x = spot === undefined ? Math.round(100 + ((i + 0.5) * (WORLD_W - 200)) / total) : spotX[spot]!
-    const y = spot === undefined ? 50 : spotY[spot]!
-    const id = isKin ? teams * per + team * kin + k : team * per + slot
-    critters[id] = {
-      id,
-      team,
-      slot,
-      x,
-      y,
-      vx: 0,
-      vy: 0,
-      hp: isKin ? state.rules.kinHealth : state.rules.health,
-      alive: true,
-      grounded: spot !== undefined,
-      facing: x < WORLD_W / 2 ? 1 : -1,
-      aim: 30,
-      shield: 0,
-      zombie: 0,
-      zombieWay: 0,
-      zombieX: 0,
-      zombieStill: 0,
-    }
+    out[(i + first) % teams]!.push(
+      spot === undefined
+        ? { x: Math.round(100 + ((i + 0.5) * (WORLD_W - 200)) / total), y: 50, grounded: false }
+        : { x: spots.x[spot]!, y: spots.y[spot]!, grounded: true },
+    )
   }
-  state.critters = critters
+  return out
+}
+
+/**
+ * Places on mirrored land, in pairs: a spot on the left half and the same
+ * spot turned round on the right (pixel x and `WORLD_W - 1 - x`, which the
+ * land agrees on). Teams pair off, the first with the second and the third
+ * with the fourth, and a pair of teams shares each pair of places, one each,
+ * the sides alternating from one place to the next: so each team's moles are
+ * the other's turned round, spread over both halves. A third team without a
+ * partner takes both places of its pairs, so it is its own mirror (an odd
+ * last place is a left one). The pairs are dealt left to right round the
+ * groups, so no group has one stretch of land to itself.
+ */
+function mirroredPlaces(state: State): Place[][] {
+  const teams = state.rules.teams
+  const places = state.rules.crittersPerTeam + state.rules.kin
+  const mirror = (x: number): number => WORLD_W - 1 - x
+  // Groups of teams that share pairs, and how many pairs each needs.
+  const groups: number[][] = []
+  const need: number[] = []
+  for (let team = 0; team < teams; team += 2) {
+    const paired = team + 1 < teams
+    groups.push(paired ? [team, team + 1] : [team])
+    need.push(paired ? places : Math.ceil(places / 2))
+  }
+  const wanted = need.reduce((sum, n) => sum + n, 0)
+  const spots = standingSpots(state.terrain, WORLD_W / 2 - 1)
+  const near = (ax: number, ay: number, bx: number, by: number, gap: number): boolean =>
+    (ax - bx) * (ax - bx) + (ay - by) * (ay - by) < gap * gap
+  const chosen = spreadSpots(
+    state,
+    spots.x.length,
+    wanted,
+    (a, b, gap) => {
+      const ax = spots.x[a]!
+      const ay = spots.y[a]!
+      const bx = spots.x[b]!
+      const by = spots.y[b]!
+      // Clear of the other spot, and of the other spot's mirror.
+      return !near(ax, ay, bx, by, gap) && !near(ax, ay, mirror(bx), by, gap)
+    },
+    // Clear of its own mirror: not too near the middle.
+    (a, gap) => mirror(spots.x[a]!) - spots.x[a]! >= gap,
+  )
+  chosen.sort((a, b) => spots.x[a]! - spots.x[b]! || spots.y[a]! - spots.y[b]!)
+  // Deal the pairs left to right round the groups, from a group at random,
+  // skipping a group once it has all it needs.
+  const pairsOf: number[][] = groups.map(() => [])
+  let g = nextInt(state, groups.length)
+  for (let i = 0; i < wanted; i += 1) {
+    while (pairsOf[g]!.length >= need[g]!) g = (g + 1) % groups.length
+    pairsOf[g]!.push(i)
+    g = (g + 1) % groups.length
+  }
+  const left = (i: number): Place => {
+    const spot = chosen[i]
+    // Nowhere left to stand: dropped from the sky, still in mirrored pairs.
+    return spot === undefined
+      ? { x: Math.round(100 + ((i + 0.5) * (WORLD_W / 2 - 160)) / wanted), y: 50, grounded: false }
+      : { x: spots.x[spot]!, y: spots.y[spot]!, grounded: true }
+  }
+  const right = (i: number): Place => {
+    const place = left(i)
+    return { ...place, x: mirror(place.x) }
+  }
+  const out: Place[][] = []
+  for (let team = 0; team < teams; team += 1) out.push([])
+  groups.forEach((group, gi) => {
+    const pairs = pairsOf[gi]!
+    if (group.length === 2) {
+      // Which of the two takes the left place first, at random.
+      const flip = nextInt(state, 2)
+      pairs.forEach((pair, j) => {
+        const leftFirst = (j + flip) % 2 === 0
+        out[group[0]!]!.push(leftFirst ? left(pair) : right(pair))
+        out[group[1]!]!.push(leftFirst ? right(pair) : left(pair))
+      })
+    } else {
+      for (let j = 0; j < places; j += 1) {
+        const pair = pairs[j >> 1]!
+        out[group[0]!]!.push(j % 2 === 0 ? left(pair) : right(pair))
+      }
+    }
+  })
+  return out
 }
 
 // -- placing -------------------------------------------------------------------

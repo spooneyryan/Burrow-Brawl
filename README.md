@@ -92,6 +92,14 @@ rest), and **Controls** shows the keys:
   (up to 40), and the painter's list opens, renames, copies and deletes
   them; **Download** and **Import** move one between browsers as a file.
   **Saved…** beside the Land choice picks one for the next match.
+  **Mirrored** (under Land, or **Grown land** in **Settings, Advanced
+  rules**) grows the land with its right half the left half turned round,
+  and scatters the moles in mirrored pairs: each team's moles are the
+  other's turned round, kin and all, so both sides start with exactly the
+  same layout. Four teams pair off (first with second, third with fourth);
+  with three, the third team's moles are their own mirror. Painted land is
+  played as painted, but a land painted with the painter's mirror gets
+  mirrored places too. Moles placed by hand go where they are put.
 
 **Settings** has three pages. **Controls**: click any key to change it.
 **Advanced rules**: nearly every number the

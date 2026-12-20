@@ -228,6 +228,8 @@
 .game .menu-choice .clay-pick + .clay-pick { margin-top: 8px; }
 /* The placing switch is a choice of its own, set a little apart from the mode. */
 .game .menu-choice .clay-pick.menu-placing { margin-top: 14px; }
+/* Mirroring is a switch on top of the land, set apart from the choice of land like placing. */
+.game .menu-choice .clay-pick.menu-mirrored { margin-top: 14px; }
 
 .game .menu-counts {
   grid-area: counts;

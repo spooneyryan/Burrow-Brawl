@@ -174,8 +174,9 @@ const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v)
  *   - a few floating ISLANDS in the sky above it.
  *
  * Roughly a hundred milliseconds for 1.4 million pixels, once per match.
+ * `mirrored`: the right half is the left half turned round (`mirrorTerrain`).
  */
-export function generateTerrain(rng: RandomState): Uint8Array {
+export function generateTerrain(rng: RandomState, mirrored = false): Uint8Array {
   const terrain = new Uint8Array(WORLD_W * WORLD_H)
   const hillSeed = nextInt(rng, 0x7fffffff)
   const caveSeed = nextInt(rng, 0x7fffffff)
@@ -221,12 +222,35 @@ export function generateTerrain(rng: RandomState): Uint8Array {
       }
     }
   }
+  if (mirrored) mirrorTerrain(terrain)
   return terrain
 }
 
+/**
+ * Make the right half the left half turned round, in place: pixel x and
+ * pixel `WORLD_W - 1 - x` agree on every row. The world is an even number of
+ * pixels wide, so the halves meet between two columns and neither side has
+ * a column the other lacks.
+ */
+export function mirrorTerrain(terrain: Uint8Array): void {
+  for (let y = 0; y < WORLD_H; y += 1) {
+    const row = y * WORLD_W
+    for (let x = 0; x < WORLD_W / 2; x += 1) terrain[row + WORLD_W - 1 - x] = terrain[row + x]!
+  }
+}
+
+/** Is the land its own mirror (`mirrorTerrain` would change nothing)? */
+export function isMirrored(terrain: Uint8Array): boolean {
+  for (let y = 0; y < WORLD_H; y += 1) {
+    const row = y * WORLD_W
+    for (let x = 0; x < WORLD_W / 2; x += 1) if (terrain[row + x] !== terrain[row + WORLD_W - 1 - x]) return false
+  }
+  return true
+}
+
 /** A generated landscape on its own, for the land painter to start from. */
-export function generateLand(seed: number): Uint8Array {
-  return generateTerrain({ rngState: seed | 0 })
+export function generateLand(seed: number, mirrored = false): Uint8Array {
+  return generateTerrain({ rngState: seed | 0 }, mirrored)
 }
 
 // -- painted land --------------------------------------------------------------

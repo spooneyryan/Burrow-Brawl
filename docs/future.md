@@ -215,3 +215,15 @@ Moved out of the list above when they were done.
   if wanted: moles are built from spheres rather than modelled, there are
   no cast shadows (a blob under each mole), and the 3D views have no
   parallax hills behind the land.
+- **Mirrored land** (2026-12-19). `Rules.mirrored` (Mirrored under Land in
+  the menu, Grown land in Advanced rules): grown land is grown as usual and
+  then its left half copied, turned round, over the right (`mirrorTerrain`;
+  pixel x and `WORLD_W - 1 - x` agree), so the left half is the land the
+  seed would have grown anyway. Scattered moles stand in mirrored pairs
+  (`mirroredPlaces`): spots on the left half kept clear of each other, of
+  each other's mirrors and of their own, dealt left to right round the team
+  pairs; a pair of teams shares each pair of places, sides alternating, so
+  slot for slot each team is the other turned round. A third team without a
+  partner is its own mirror. Painted land is never mirrored, but one that
+  is its own mirror already (`isMirrored`) gets mirrored places; placing by
+  hand is not constrained. `RULES_VERSION` 11.
