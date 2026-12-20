@@ -61,6 +61,9 @@ import {
   FLAME_HOP_VX,
   FLAME_HOP_VY,
   FLAME_REACH,
+  FLAME_RISE_MAX,
+  FLAME_RISE_MIN,
+  FLAME_SPREAD_VX,
   FLIP_VX,
   FLIP_VY,
   GRAVITY,
@@ -1473,14 +1476,22 @@ function drop(state: State, p: Projectile): void {
 /** Is this something that stays put and is not waited for: a poison cloud, or a flame on the ground? */
 const lingering = (p: Projectile): boolean => p.kind === PROJ_CLOUD || (p.kind === PROJ_FLAME && p.dug > 0)
 
-/** A molotov breaks: its flames, thrown up and out a little, from the match's own generator. */
+/**
+ * A molotov breaks: its flames, thrown up and out from the match's own
+ * generator, each in its own slice of the sideways range so they spread
+ * evenly rather than in clumps.
+ */
 function ignite(state: State, x: number, y: number, team: number): void {
   const rules = state.rules
   const life = rules.mode === MODE_FREE ? rules.fireSeconds * TPS : rules.fireTurns
   state.events.push({ type: 'ignite', x, y })
-  for (let i = 0; i < rules.fireFlames; i += 1) {
-    const vx = (nextRandom(state) - 0.5) * 4.4
-    const vy = -(1.2 + nextRandom(state) * 2.2)
+  const count = rules.fireFlames
+  for (let i = 0; i < count; i += 1) {
+    const slice = ((i + nextRandom(state)) / count - 0.5) * 2
+    const rise = FLAME_RISE_MIN + nextRandom(state) * (FLAME_RISE_MAX - FLAME_RISE_MIN)
+    // A higher flame flies sideways slower, so it lands as far as its slice says.
+    const vx = (slice * FLAME_SPREAD_VX * (FLAME_RISE_MIN + FLAME_RISE_MAX)) / 2 / rise
+    const vy = -rise
     state.projectiles.push(newProjectile(PROJ_FLAME, x, y - 2, vx, vy, life, team))
   }
 }

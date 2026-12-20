@@ -10,7 +10,7 @@
 // quietly play different games.
 
 /** Bump whenever the simulation's behaviour changes in any way. */
-export const RULES_VERSION = 9
+export const RULES_VERSION = 10
 
 export const TPS = 60
 
@@ -304,6 +304,16 @@ export const FLAME_HOP_VY = -2.4
 export const FLAME_HOP_VX = 1.1
 /** Free-for-all: a flame scorches a mole at most once in this many ticks. */
 export const FLAME_FREE_BITE = TPS
+/**
+ * A molotov's flames fly up at between FLAME_RISE_MIN and FLAME_RISE_MAX
+ * pixels a tick, and sideways at up to FLAME_SPREAD_VX for one rising at the
+ * middle of that (slower for a higher one, faster for a lower), each flame in
+ * its own slice of the range so they land evenly. On flat ground that lays
+ * them about 230 px wide.
+ */
+export const FLAME_SPREAD_VX = 3.6
+export const FLAME_RISE_MIN = 1.6
+export const FLAME_RISE_MAX = 3.6
 /** A poison cloud drifts this many pixels a tick for each point of wind. */
 export const CLOUD_DRIFT = 0.006
 /** Free-for-all: a poison cloud takes its toll this often, in ticks. */

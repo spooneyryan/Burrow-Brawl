@@ -285,8 +285,8 @@ function burstOf(state: State, weaponId: number): { damage: number; reach: numbe
   let damage = (weapon.damage * rules.damage[weaponId]!) / 100
   let extra = 0
   if (weaponId === WEAPON_MOLOTOV) {
-    // Flames spread a little and burn a few turns.
-    blast = 28
+    // Flames spread wide and burn a few turns.
+    blast = 50
     damage = damage * Math.max(1, rules.fireTurns) * 2
   } else if (weaponId === WEAPON_POISON) {
     blast = rules.poisonRadius / 1.5

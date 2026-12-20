@@ -268,7 +268,10 @@ const asFrameCap = (value: unknown): FrameCap =>
  * is read as "the default", and the player gets the new one: nobody chose a
  * 15 px/s digger, it was simply what the game came with.
  */
-const RETIRED_DEFAULTS: ReadonlyArray<readonly [string, number]> = [['diggerSpeed', 15]]
+const RETIRED_DEFAULTS: ReadonlyArray<readonly [string, number]> = [
+  ['diggerSpeed', 15],
+  ['fireFlames', 8],
+]
 
 function withoutRetiredDefaults(values: Readonly<Record<string, number>>): Record<string, number> {
   const out = { ...values }

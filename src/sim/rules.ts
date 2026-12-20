@@ -120,7 +120,7 @@ export const RULE_FIELDS: readonly RuleField[] = [
   field({ key: 'rollerFuse', label: 'Roller goes off by itself after', group: 'Shield, digger and roller', unit: 'ticks', min: 60, max: 1800, step: 60, default: 600, help: 'Unless fire is pressed again first.' }),
   // -- Fire and poison
   field({ key: 'fireTurns', label: 'Fire burns for', group: 'Fire and poison', unit: 'turns', min: 1, max: 10, step: 1, default: 3, help: 'The turn it is thrown in included. Each flame scorches a mole at most once a turn.' }),
-  field({ key: 'fireFlames', label: 'Flames from a molotov', group: 'Fire and poison', unit: 'count', min: 1, max: 16, step: 1, default: 8 }),
+  field({ key: 'fireFlames', label: 'Flames from a molotov', group: 'Fire and poison', unit: 'count', min: 1, max: 24, step: 1, default: 14 }),
   field({ key: 'poisonTurns', label: 'Poison cloud lasts', group: 'Fire and poison', unit: 'turns', min: 1, max: 10, step: 1, default: 3, help: 'The turn it is thrown in included. Every mole in it loses health at the end of each turn.' }),
   field({ key: 'poisonRadius', label: 'Poison cloud size', group: 'Fire and poison', unit: 'px', min: 20, max: 300, step: 5, default: 70, help: 'Its radius. It drifts with the wind.' }),
   field({ key: 'fireSeconds', label: 'Fire burns for (free-for-all)', group: 'Fire and poison', unit: 'seconds', min: 5, max: 120, step: 5, default: 20, help: 'A flame scorches a mole at most once a second.' }),

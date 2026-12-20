@@ -397,6 +397,16 @@ test('a molotov breaks into its flames, which come to rest on the ground', () =>
   for (const f of flames) assert.ok(solidAt(state.terrain, Math.round(f.x), 602))
 })
 
+test('a molotov spreads its flames wide and evenly over flat ground', () => {
+  const { state } = throwSoftly(WEAPON_MOLOTOV)
+  const xs = state.projectiles.filter((p) => p.kind === PROJ_FLAME).map((p) => p.x).sort((a, b) => a - b)
+  assert.equal(xs.length, 14)
+  const width = xs[xs.length - 1] - xs[0]
+  assert.ok(width > 150 && width < 340, `flames ${Math.round(width)} px wide`)
+  // No wide gap a mole could stand in unburnt.
+  for (let i = 1; i < xs.length; i += 1) assert.ok(xs[i] - xs[i - 1] < 60, `a ${Math.round(xs[i] - xs[i - 1])} px gap`)
+})
+
 test('fire burns for three turns, the one it was thrown in included, then goes out', () => {
   const { state } = throwSoftly(WEAPON_MOLOTOV)
   const flames = () => state.projectiles.filter((p) => p.kind === PROJ_FLAME).length
