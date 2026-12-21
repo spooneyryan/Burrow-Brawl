@@ -22,6 +22,7 @@ import {
   PHASE_FREE,
   PHASE_PLACE,
   PROJ_CLOUD,
+  PROJ_CRATE,
   PROJ_DIGGER,
   PROJ_FLAME,
   WORLD_H,
@@ -142,7 +143,8 @@ export function createCamera(toDesign: (clientX: number, clientY: number, out: D
     for (let i = list.length - 1; i >= 0; i -= 1) {
       const p = list[i]!
       // Fire on the ground and poison clouds stay for turns: not worth following.
-      if (p.kind === PROJ_CLOUD || (p.kind === PROJ_FLAME && p.dug > 0)) continue
+      // Nor is a supply crate.
+      if (p.kind === PROJ_CLOUD || p.kind === PROJ_CRATE || (p.kind === PROJ_FLAME && p.dug > 0)) continue
       if (p.kind !== PROJ_DIGGER || p.dug <= 0) return i
       if (diggerResting(state, p)) continue
       if (!skipDigging) return i

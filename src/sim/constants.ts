@@ -10,7 +10,7 @@
 // quietly play different games.
 
 /** Bump whenever the simulation's behaviour changes in any way. */
-export const RULES_VERSION = 11
+export const RULES_VERSION = 12
 
 export const TPS = 60
 
@@ -392,6 +392,27 @@ export const PROJ_POISON = 9
 export const PROJ_CLOUD = 10
 /** A zombie bomb in flight: bursts on whatever it touches and turns the nearest mole. */
 export const PROJ_ZOMBIE = 11
+/**
+ * A supply crate (`Rules.crates`): drifts down under its parachute, then
+ * sits on the ground until a mole touches it. `budget` is what is in it: 0
+ * health, or a weapon id + 1 (CRATE_ROUNDS of it). `dug` is 1 while it rests
+ * on the ground. Nobody's: `team` is -1. Never waited for.
+ */
+export const PROJ_CRATE = 12
+/** A crate falls this many pixels a tick under its parachute. */
+export const CRATE_FALL = 2
+/** A crate's half width and half height: it rests with its bottom this far below its middle. */
+export const CRATE_HALF = 8
+/** A mole whose middle comes this near a crate's takes it. */
+export const CRATE_REACH = CRITTER_R + CRATE_HALF + 2
+/** No more crates than this lie about at once. */
+export const CRATE_MAX = 4
+/** A falling crate drifts this many pixels a tick for each point of wind. */
+export const CRATE_DRIFT = 0.04
+/** Rounds of a weapon in a weapon crate. */
+export const CRATE_ROUNDS = 1
+/** Percent of crates that hold health rather than a weapon. */
+export const CRATE_HEALTH_SHARE = 40
 export const PROJECTILE_R = 3
 
 // -- phases ------------------------------------------------------------------
@@ -421,6 +442,14 @@ export const PLACING_TURNS = 1
 export const MIRROR_OFF = 0
 /** `Rules.mirrored`: grown land mirrored about the middle, and moles scattered in mirrored pairs. */
 export const MIRROR_ON = 1
+/** `Rules.forts`: grown land is hills and caves. */
+export const FORTS_OFF = 0
+/** `Rules.forts`: grown land is a tower for each team, with the sea between them. */
+export const FORTS_ON = 1
+/** Sudden death never raises the sea above this. */
+export const SEA_TOP = 160
+/** Free-for-all sudden death: ticks between steps of the sea. */
+export const SEA_FREE_EVERY = 10 * TPS
 /** Ticks a team has to place a mole; then it goes where it would have been scattered. */
 export const PLACE_TICKS = 20 * TPS
 /**

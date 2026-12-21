@@ -26,6 +26,7 @@
   // saved-keys migration are tested: it builds without a DOM, and only its
   // listener ever touches one. And the 3D view's rim mesher, which is typed
   // arrays in and out and imports nothing (the rest of src/render/three is
-  // three.js and the browser's).
-  "include": ["src/sim", "src/cpu", "src/setup.ts", "src/controls.ts", "src/render/three/rim.ts"]
+  // three.js and the browser's). And the rule presets, which are rules and
+  // nothing else.
+  "include": ["src/sim", "src/cpu", "src/setup.ts", "src/controls.ts", "src/render/three/rim.ts", "src/ui/presets.ts"]
 }

@@ -44,6 +44,7 @@ export interface Snap {
   turnTicks: number
   settleTicks: number
   wind: number
+  sea: number
   cursorX: number
   cursorY: number
   winner: number
@@ -106,6 +107,7 @@ export function snapshot(state: State, reuse?: Snap): Snap {
   snap.turnTicks = state.turnTicks
   snap.settleTicks = state.settleTicks
   snap.wind = state.wind
+  snap.sea = state.sea
   snap.cursorX = state.cursorX
   snap.cursorY = state.cursorY
   snap.winner = state.winner
@@ -185,6 +187,7 @@ export function restore(state: State, snap: Snap): void {
   state.turnTicks = snap.turnTicks
   state.settleTicks = snap.settleTicks
   state.wind = snap.wind
+  state.sea = snap.sea
   state.cursorX = snap.cursorX
   state.cursorY = snap.cursorY
   state.winner = snap.winner
@@ -263,6 +266,7 @@ export function fingerprint(state: State): number {
   h = mixInt(h, state.turnTicks)
   h = mixInt(h, state.settleTicks)
   h = mixInt(h, state.wind)
+  h = mixInt(h, state.sea)
   h = mixFloat(h, state.cursorX)
   h = mixFloat(h, state.cursorY)
   h = mixInt(h, state.winner)

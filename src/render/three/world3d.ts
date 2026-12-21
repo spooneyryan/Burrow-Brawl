@@ -37,6 +37,7 @@ import {
   PROJ_BOMBLET,
   PROJ_CLOUD,
   PROJ_CLUSTER,
+  PROJ_CRATE,
   PROJ_DIGBOMB,
   PROJ_DIGGER,
   PROJ_FLAME,
@@ -47,6 +48,7 @@ import {
   PROJ_ROLLER,
   PROJ_ZOMBIE,
   WATER_Y,
+  WEAPONS,
   WEAPON_ROCKET,
   WEAPON_SHOTGUN,
   WORLD_H,
@@ -112,6 +114,8 @@ export interface Frame3d {
   shake: number
   /** The 2D canvas over this one: cleared, and in CSS pixels. */
   overlay: CanvasRenderingContext2D
+  /** The sea's surface as drawn, in world pixels: WATER_Y until sudden death raises it. */
+  sea: number
   /** Placing moles: this screen's pointer over the world, or null. */
   hover: { x: number; y: number } | null
 }
@@ -410,6 +414,33 @@ export function createWorld3d(host: HTMLElement, before: HTMLCanvasElement): Wor
     return material
   }
 
+  // -- supply crates: a box marked with what is in it, under a parachute while it falls
+  const crateBox = new THREE.BoxGeometry(16, 16, 16)
+  const crateMark = new THREE.BoxGeometry(1, 1, 16.6)
+  const crateChute = new THREE.SphereGeometry(22, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2.6)
+  const crateWood = new THREE.MeshLambertMaterial({ color: 0xb9824a })
+  const crateWhite = new THREE.MeshLambertMaterial({ color: 0xf1ede4 })
+  const crateRed = new THREE.MeshBasicMaterial({ color: 0xd8332a })
+  const crateGold = new THREE.MeshBasicMaterial({ color: 0xffc94a })
+  const crateCloth = new THREE.MeshLambertMaterial({ color: 0xf4efe2, side: THREE.DoubleSide })
+  const crates: { group: THREE.Group; box: THREE.Mesh; across: THREE.Mesh; down: THREE.Mesh; chute: THREE.Mesh }[] = []
+  function crateLook(i: number): (typeof crates)[number] {
+    let look = crates[i]
+    if (!look) {
+      const group = new THREE.Group()
+      const box = new THREE.Mesh(crateBox, crateWood)
+      const across = new THREE.Mesh(crateMark, crateRed)
+      const down = new THREE.Mesh(crateMark, crateRed)
+      const chute = new THREE.Mesh(crateChute, crateCloth)
+      chute.position.y = 22
+      group.add(box, across, down, chute)
+      scene.add(group)
+      look = { group, box, across, down, chute }
+      crates[i] = look
+    }
+    return look
+  }
+
   // -- bursts: a flash that swells and fades, shotgun tracers, and the particles
   const particles = createParticles()
   scene.add(particles.object)
@@ -490,6 +521,8 @@ export function createWorld3d(host: HTMLElement, before: HTMLCanvasElement): Wor
   let raise = RAISE
   const focusPoint = new THREE.Vector3(WORLD_W / 2, -WORLD_H / 2, 0)
   let placed = false
+  /** The sea as drawn this frame. */
+  let seaLevel = WATER_Y
   const wantPosition = new THREE.Vector3()
   const wantLook = new THREE.Vector3()
   const look = new THREE.Vector3()
@@ -783,8 +816,26 @@ export function createWorld3d(host: HTMLElement, before: HTMLCanvasElement): Wor
     }
 
     // -- shots
+    let crateCount = 0
     for (let i = 0; i < state.projectiles.length; i += 1) {
       const p = state.projectiles[i]!
+      if (p.kind === PROJ_CRATE) {
+        if (shots[i]) shots[i]!.mesh.visible = false
+        const look = crateLook(crateCount)
+        crateCount += 1
+        const health = p.budget === 0
+        look.group.visible = true
+        look.group.position.set(p.x, -p.y, 0)
+        look.group.rotation.z = p.dug > 0 ? 0 : Math.sin(clock * 2.2 + p.x * 0.05) * 0.12
+        look.group.rotation.y = 0.5
+        look.box.material = health ? crateWhite : crateWood
+        // A red cross for health; a gold band for a weapon.
+        look.across.material = look.down.material = health ? crateRed : crateGold
+        look.across.scale.set(health ? 10 : 16.4, 3, 1)
+        look.down.scale.set(3, health ? 10 : 0.01, 1)
+        look.chute.visible = p.dug === 0
+        continue
+      }
       const look3 = SHOT[p.kind] ?? SHOT[PROJ_GRENADE]!
       let slot = shots[i]
       if (!slot || slot.kind !== p.kind) {
@@ -830,6 +881,7 @@ export function createWorld3d(host: HTMLElement, before: HTMLCanvasElement): Wor
       }
     }
     for (let i = state.projectiles.length; i < shots.length; i += 1) shots[i]!.mesh.visible = false
+    for (let i = crateCount; i < crates.length; i += 1) crates[i]!.group.visible = false
 
     // -- bursts
     for (const flash of flashes) {
@@ -864,7 +916,8 @@ export function createWorld3d(host: HTMLElement, before: HTMLCanvasElement): Wor
       if (cloud.position.x > WORLD_W / 2 + 5200) cloud.position.x -= 10400
       else if (cloud.position.x < WORLD_W / 2 - 5200) cloud.position.x += 10400
     }
-    sea.position.y = -WATER_Y + Math.sin(clock * 1.3) * 1.2
+    seaLevel = frame.sea
+    sea.position.y = -seaLevel + Math.sin(clock * 1.3) * 1.2
 
     // -- the camera
     // Taking turns the camera follows the shot and stays on the blast, as the
@@ -941,7 +994,7 @@ export function createWorld3d(host: HTMLElement, before: HTMLCanvasElement): Wor
       }
       wantPosition.set(
         wantLook.x - side * Math.sin(a) * Math.cos(e) * d,
-        Math.max(-WATER_Y + 14, wantLook.y + Math.sin(e) * d),
+        Math.max(-seaLevel + 14, wantLook.y + Math.sin(e) * d),
         Math.cos(a) * Math.cos(e) * d,
       )
       camera.fov += (FOV_THIRD - camera.fov) * Math.min(1, dt * 8)
@@ -1089,7 +1142,7 @@ export function createWorld3d(host: HTMLElement, before: HTMLCanvasElement): Wor
           break
         case 'splash':
           for (let i = 0; i < 22; i += 1) {
-            particles.emit({ x: event.x + rand(8), y: -WATER_Y, z: rand(10), vx: rand(60), vy: 110 + Math.random() * 150, vz: rand(60), life: 0.9, size: 4.5, weight: 1, r: 0.85, g: 0.94, b: 1, alpha: 0.9 })
+            particles.emit({ x: event.x + rand(8), y: -event.y, z: rand(10), vx: rand(60), vy: 110 + Math.random() * 150, vz: rand(60), life: 0.9, size: 4.5, weight: 1, r: 0.85, g: 0.94, b: 1, alpha: 0.9 })
           }
           break
         case 'shield':
@@ -1098,6 +1151,13 @@ export function createWorld3d(host: HTMLElement, before: HTMLCanvasElement): Wor
             if (critter) puffAt(critter.x, critter.y, 12, 0.8, 0.9, 1, 70, 3.2, 0, 0.5)
           }
           break
+        case 'collect': {
+          const name = WEAPONS[event.weapon]?.name ?? ''
+          const text = event.weapon < 0 ? `+${event.health}` : event.rounds > 0 ? `+${event.rounds} ${name}` : name
+          floaters.push({ x: event.x, y: event.y - 28, text, color: event.weapon < 0 ? '#7ee081' : '#ffd166', age: 0 })
+          if (floaters.length > 24) floaters.shift()
+          break
+        }
         case 'damage': {
           const critter = state.critters[event.critter]
           floaters.push({ x: event.x, y: event.y - 44, text: String(event.amount), color: teamTheme(critter ? critter.team : 0).color, age: 0 })

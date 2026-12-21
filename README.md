@@ -85,26 +85,48 @@ rest), and **Controls** shows the keys:
   Formidable thinks longest and fires exactly what it tried; the lower
   levels think less and their aim wanders. With nothing to hit it digs
   toward buried enemies or sends a digger.
-- **Land.** Grown from the seed, or **Painted**: **Paint…** opens a painter
+- **Land.** Grown from the seed, **Forts**, or **Painted**. **Forts** is a
+  tower for each team standing out of the sea, with open water between
+  them, so nobody can walk over and it is all aiming. Each tower has a low
+  wall at both edges of its roof to duck behind, and a room inside with a
+  window toward the enemy; the moles start spread over their own tower.
+  **Painted**: **Paint…** opens a painter
   with a brush, an eraser, lines, rectangles, ellipses and a fill, a mirror
   for fair maps, and undo. Start from a grown hill, a blank sky, flat
   ground or a saved land. **Save** keeps a land by name in this browser
   (up to 40), and the painter's list opens, renames, copies and deletes
   them; **Download** and **Import** move one between browsers as a file.
   **Saved…** beside the Land choice picks one for the next match.
-  **Mirrored** (under Land, or **Grown land** in **Settings, Advanced
-  rules**) grows the land with its right half the left half turned round,
+  **Mirrored** (under Land, or **Mirrored land** in **Settings, Advanced
+  rules**) grows the land (hills or forts) with its right half the left half turned round,
   and scatters the moles in mirrored pairs: each team's moles are the
   other's turned round, kin and all, so both sides start with exactly the
   same layout. Four teams pair off (first with second, third with fourth);
   with three, the third team's moles are their own mirror. Painted land is
   played as painted, but a land painted with the painter's mirror gets
   mirrored places too. Moles placed by hand go where they are put.
+- **Sudden death.** **Sudden death after** (in **Settings, Advanced
+  rules**; off unless set) a number of turns, the sea rises a step (30 px
+  to start with) at the end of every turn, and whoever it reaches drowns,
+  so a match cannot drag on. In free-for-all it starts after a number of
+  seconds and rises every ten. A banner says when it begins.
+- **Supply drops.** With **Supply drops** set (a chance per turn, off
+  unless set), a crate may parachute in over the land as a turn begins
+  (in free-for-all, as the wind changes). The first mole to touch it, of
+  any team, takes it: 25 health (a red cross on the box), or one more
+  round of a weapon the match rations (its icon on the box). The sea sinks
+  a crate; a blast that takes the ground from under one lets it drift down
+  again.
 
 **Settings** has three pages. **Controls**: click any key to change it.
 **Advanced rules**: nearly every number the
 game plays by, from the pause between turns, walking speed and jump height
-to each weapon's rounds, damage and crater size. **Display**: the view
+to each weapon's rounds, damage and crater size. At its top are
+**presets**, a whole set of rules in one click: Standard, Quick match,
+Forts, Fair fight, Sudden death, Supply drops, Low gravity, Gale, Shotguns
+only and One mole each. A preset is every rule at its default but its own
+few, and keeps the mode, the number of teams and placing; the one the
+rules match now is marked. **Display**: the view
 (side on, or 3D in third or first person; see below), a frame rate
 cap of 60, 90 or 120 a second (120 by default; a screen shows no more than
 its own refresh rate). Moles and shots move smoothly between the game's 60

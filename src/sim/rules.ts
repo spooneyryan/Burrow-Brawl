@@ -20,6 +20,8 @@ import {
   PLACING_TURNS,
   MIRROR_OFF,
   MIRROR_ON,
+  FORTS_OFF,
+  FORTS_ON,
   WEAPONS,
 } from './constants.js'
 import type { Rules } from './types.js'
@@ -43,7 +45,7 @@ export type RuleKey = Exclude<keyof Rules, WeaponRuleKey>
  */
 export type RuleUnit = 'count' | 'seconds' | 'ticks' | 'percent' | 'px' | 'pxps' | 'turns' | 'toggle' | 'choice'
 
-export const RULE_GROUPS = ['Match', 'Turns', 'Moving', 'Weapons', 'Shield, digger and roller', 'Fire and poison', 'Free-for-all'] as const
+export const RULE_GROUPS = ['Match', 'Turns', 'Moving', 'Weapons', 'Shield, digger and roller', 'Fire and poison', 'Sudden death and supply drops', 'Free-for-all'] as const
 export type RuleGroup = (typeof RULE_GROUPS)[number]
 
 export interface RuleField {
@@ -70,7 +72,8 @@ export const RULE_FIELDS: readonly RuleField[] = [
   field({ key: 'teams', label: 'Teams', group: 'Match', unit: 'count', min: MIN_TEAMS, max: MAX_TEAMS, step: 1, default: 2, help: 'Free-for-all is always two teams. Online, the host plays teams 1 and 3, the joiner 2 and 4.' }),
   field({ key: 'crittersPerTeam', label: 'Moles per team', group: 'Match', unit: 'count', min: 1, max: MAX_CRITTERS_PER_TEAM, step: 1, default: 4 }),
   field({ key: 'placing', label: 'Placing moles', group: 'Match', unit: 'choice', min: PLACING_RANDOM, max: PLACING_TURNS, step: 1, default: PLACING_RANDOM, choices: ['Scattered at random', 'Teams take turns'], help: 'Teams take turns: before the first turn each team places its moles, one at a time in turn, with the arrows and fire or a click. Kin are still scattered.' }),
-  field({ key: 'mirrored', label: 'Grown land', group: 'Match', unit: 'choice', min: MIRROR_OFF, max: MIRROR_ON, step: 1, default: MIRROR_OFF, choices: ['As it grows', 'Mirrored'], help: 'Mirrored: the right half is the left half turned round, and moles scattered at random stand in mirrored pairs, so every team starts with the same layout. With three teams the third stands in pairs of its own. Painted land is left as painted.' }),
+  field({ key: 'forts', label: 'Grown land', group: 'Match', unit: 'choice', min: FORTS_OFF, max: FORTS_ON, step: 1, default: FORTS_OFF, choices: ['Hills and caves', 'Forts'], help: 'Forts: every team starts on a tower of its own with the sea between them, so nobody can walk over. Painted land is left as painted.' }),
+  field({ key: 'mirrored', label: 'Mirrored land', group: 'Match', unit: 'choice', min: MIRROR_OFF, max: MIRROR_ON, step: 1, default: MIRROR_OFF, choices: ['No', 'Yes'], help: 'Mirrored: the right half is the left half turned round, and moles scattered at random stand in mirrored pairs, so every team starts with the same layout. With three teams the third stands in pairs of its own. Painted land is left as painted.' }),
   field({ key: 'health', label: 'Health', group: 'Match', unit: 'count', min: 10, max: 500, step: 10, default: 100, help: 'Of the moles that take turns.' }),
   field({ key: 'kin', label: 'Kin per team', group: 'Match', unit: 'count', min: 0, max: MAX_CRITTERS_PER_TEAM, step: 1, default: 0, help: 'Moles of the team scattered over the land that never take a turn. Lose them all and the team is out, as it is when its playing moles are gone. 0: no kin.' }),
   field({ key: 'kinHealth', label: 'Kin health', group: 'Match', unit: 'count', min: 10, max: 500, step: 10, default: 100 }),
@@ -128,6 +131,12 @@ export const RULE_FIELDS: readonly RuleField[] = [
   field({ key: 'poisonRadius', label: 'Poison cloud size', group: 'Fire and poison', unit: 'px', min: 20, max: 300, step: 5, default: 70, help: 'Its radius. It drifts with the wind.' }),
   field({ key: 'fireSeconds', label: 'Fire burns for (free-for-all)', group: 'Fire and poison', unit: 'seconds', min: 5, max: 120, step: 5, default: 20, help: 'A flame scorches a mole at most once a second.' }),
   field({ key: 'poisonSeconds', label: 'Poison cloud lasts (free-for-all)', group: 'Fire and poison', unit: 'seconds', min: 10, max: 180, step: 5, default: 30, help: 'Every mole in it loses health every ten seconds.' }),
+  // -- Sudden death and supply drops
+  field({ key: 'suddenDeath', label: 'Sudden death after', group: 'Sudden death and supply drops', unit: 'turns', min: 0, max: 60, step: 1, default: 0, help: 'From then on the sea rises a step at the end of every turn. 0: never.' }),
+  field({ key: 'suddenDeathSeconds', label: 'Sudden death after (free-for-all)', group: 'Sudden death and supply drops', unit: 'seconds', min: 0, max: 600, step: 15, default: 0, help: 'From then on the sea rises a step every ten seconds. 0: never.' }),
+  field({ key: 'seaRise', label: 'The sea rises by', group: 'Sudden death and supply drops', unit: 'px', min: 5, max: 120, step: 5, default: 30, help: 'Each step of sudden death.' }),
+  field({ key: 'crates', label: 'Supply drops', group: 'Sudden death and supply drops', unit: 'percent', min: 0, max: 100, step: 5, default: 0, help: 'The chance of a crate parachuting in as each turn begins (free-for-all: each time the wind changes). A mole that touches one takes it: health, or rounds of a weapon. 0: none.' }),
+  field({ key: 'crateHealth', label: 'Health in a crate', group: 'Sudden death and supply drops', unit: 'count', min: 5, max: 100, step: 5, default: 25 }),
 
   // -- Free-for-all
   field({ key: 'freeReload', label: 'Reload', group: 'Free-for-all', unit: 'ticks', min: 0, max: 600, step: 15, default: 90 }),

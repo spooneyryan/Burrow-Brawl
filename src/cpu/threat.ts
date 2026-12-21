@@ -18,7 +18,6 @@ import {
   CRITTER_R,
   PHASE_TURN,
   SHOTGUN_RANGE,
-  WATER_Y,
   WEAPONS,
   WEAPON_MOLOTOV,
   WEAPON_POISON,
@@ -99,7 +98,7 @@ function clearLine(state: State, x0: number, y0: number, x1: number, y1: number,
   for (let s = CRITTER_R + 2; s < d - CRITTER_R; s += 2) {
     const x = x0 + ux * s
     const y = y0 + uy * s
-    if (x < 0 || x >= WORLD_W || y >= WATER_Y) return false
+    if (x < 0 || x >= WORLD_W || y >= state.sea) return false
     if (solidAt(state.terrain, Math.round(x), Math.round(y))) return false
   }
   for (const c of state.critters) {

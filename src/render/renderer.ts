@@ -39,6 +39,8 @@ import {
   WEAPON_SHIELD,
   WEAPON_SHOTGUN,
   WORLD_H,
+  WATER_Y,
+  WEAPONS,
   WORLD_W,
   seatOf,
   type GameEvent,
@@ -58,12 +60,21 @@ import { createTerrainLayer } from './terrain-painter.js'
 
 /** The longest step any effect takes in one frame: a hidden tab should not fast-forward a burst. */
 const MAX_DT = 0.1
+/** How fast the drawn sea climbs to where sudden death has put it, in pixels a second. */
+const SEA_CLIMB = 45
 /** Terrain drawn this far past the camera's view, so a screen shake never shows its edge. */
 const TERRAIN_MARGIN = 16
 /** The banner and sound for the start of a free-for-all. */
 const BEGIN_TEXT = 'Free-for-all — go!'
 const BEGIN_COLOR = '#ffd166'
 const BEGIN_DARK = '#6b4a12'
+/** Sudden death's first rise of the sea. */
+const SEA_TEXT = 'Sudden death — the sea is rising!'
+const SEA_COLOR = '#7fd3f5'
+const SEA_DARK = '#123a5c'
+/** The floating word over a crate taken: health, or a weapon. */
+const COLLECT_HEALTH = '#7ee081'
+const COLLECT_WEAPON = '#ffd166'
 /** Projectile slots remembered for the digger's grit (the list is short; more are drawn, not remembered). */
 const DIG_SLOTS = 8
 /** A digger whose tunnel has not grown for this long (seconds) is not grinding. */
@@ -132,6 +143,8 @@ export function createRenderer(options: RendererOptions): Renderer {
   })
 
   let lastNow = Number.NaN
+  /** The sea as drawn: climbs to `state.sea`, and drops back at once (a new match, a rollback). */
+  let shownSea = WATER_Y
   let disposed = false
   // Per projectile slot: how far its digger had tunnelled, and when that last grew.
   const dugSeen = new Float64Array(DIG_SLOTS).fill(-1)
@@ -143,6 +156,7 @@ export function createRenderer(options: RendererOptions): Renderer {
     const dt = Number.isFinite(lastNow) ? Math.min(MAX_DT, Math.max(0, (nowMs - lastNow) / 1000)) : 0
     lastNow = nowMs
 
+    shownSea = state.sea >= shownSea ? state.sea : Math.max(state.sea, shownSea - SEA_CLIMB * dt)
     const groundChanged = terrain.sync(state.terrain, state.terrainHash)
     effects.advance(dt)
     scene.advance(dt, state.wind)
@@ -198,6 +212,7 @@ export function createRenderer(options: RendererOptions): Renderer {
         shake: effects.shake,
         overlay: ctx,
         hover: state.phase === PHASE_PLACE ? hover : null,
+        sea: shownSea,
       })
       ctx.restore()
       effects.drawBanner(ctx)
@@ -231,7 +246,7 @@ export function createRenderer(options: RendererOptions): Renderer {
     effects.drawBehind(ctx)
     critters.drawBodies(ctx, state, clock)
     drawProjectiles(ctx, state, clock)
-    scene.drawWater(ctx, clock, seen)
+    scene.drawWater(ctx, clock, seen, shownSea)
     if (state.phase === PHASE_PLACE) {
       if (hover) drawPlacing(ctx, state, clock, hover.x, hover.y)
       else drawPlacing(ctx, state, clock, state.cursorX, state.cursorY)
@@ -309,7 +324,21 @@ export function createRenderer(options: RendererOptions): Renderer {
           break
         case 'splash':
           sounds.splash()
-          effects.splash(event.x)
+          effects.splash(event.x, event.y)
+          break
+        case 'crate':
+          sounds.select(0.6)
+          break
+        case 'collect': {
+          const text = event.weapon < 0 ? `+${event.health}` : event.rounds > 0 ? `+${event.rounds} ${WEAPONS[event.weapon]?.name ?? ''}` : (WEAPONS[event.weapon]?.name ?? '')
+          effects.floater(event.x, event.y - 28, text, event.weapon < 0 ? COLLECT_HEALTH : COLLECT_WEAPON)
+          sounds.chime()
+          break
+        }
+        case 'sea':
+          // Sudden death: the first rise is announced; every rise is heard.
+          if (event.first) effects.banner(SEA_TEXT, SEA_COLOR, SEA_DARK)
+          sounds.splash()
           break
         case 'jump': {
           sounds.jump()

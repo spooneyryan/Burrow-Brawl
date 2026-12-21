@@ -19,6 +19,8 @@ import {
   PROJ_BOMBLET,
   PROJ_CLOUD,
   PROJ_CLUSTER,
+  PROJ_CRATE,
+  CRATE_HALF,
   PROJ_DIGBOMB,
   PROJ_DIGGER,
   PROJ_FLAME,
@@ -74,6 +76,7 @@ export function drawProjectiles(ctx: CanvasRenderingContext2D, state: State, clo
     else if (p.kind === PROJ_GRENADE) drawGrenade(ctx, p, '#4a7a3a', false)
     else if (p.kind === PROJ_CLUSTER) drawGrenade(ctx, p, '#c2452f', true)
     else if (p.kind === PROJ_BOMBLET) drawBomblet(ctx, p)
+    else if (p.kind === PROJ_CRATE) drawCrate(ctx, p, clock)
   }
   // Fuse countdowns last, on top of every body, in one batch of text state.
   ctx.font = FUSE_FONT
@@ -95,6 +98,73 @@ export function drawProjectiles(ctx: CanvasRenderingContext2D, state: State, clo
     const text = free ? `${left}s` : left === 1 ? 'last turn' : `${left} turns`
     outlinedText(ctx, text, p.x, p.y - state.rules.poisonRadius * 0.55, '#d8f7b8')
   }
+}
+
+/**
+ * A supply crate: a wooden box with a red cross (health) or the weapon in it
+ * on its face, under a striped parachute while it is coming down.
+ */
+function drawCrate(ctx: CanvasRenderingContext2D, p: Projectile, clock: number): void {
+  const h = CRATE_HALF
+  const sway = p.dug > 0 ? 0 : Math.sin(clock * 2.2 + p.x * 0.05) * 0.12
+  ctx.save()
+  ctx.translate(p.x, p.y)
+  ctx.rotate(sway)
+  if (p.dug === 0) {
+    // The canopy, and its four lines down to the box's corners.
+    const top = -h - 30
+    ctx.strokeStyle = 'rgba(70, 50, 30, 0.8)'
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    for (const [from, to] of [[-20, -h], [-7, -h + 1], [7, -h + 1], [20, -h]] as const) {
+      ctx.moveTo(from, top + 6)
+      ctx.lineTo(from < 0 ? -h + 1 : h - 1, to)
+    }
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.moveTo(-21, top + 7)
+    ctx.quadraticCurveTo(0, top - 16, 21, top + 7)
+    ctx.quadraticCurveTo(10.5, top + 3, 0, top + 7)
+    ctx.quadraticCurveTo(-10.5, top + 3, -21, top + 7)
+    ctx.fillStyle = '#f4efe2'
+    ctx.fill()
+    ctx.beginPath()
+    ctx.moveTo(-7, top + 5)
+    ctx.quadraticCurveTo(0, top - 10, 7, top + 5)
+    ctx.quadraticCurveTo(0, top + 3, -7, top + 5)
+    ctx.fillStyle = '#e0503a'
+    ctx.fill()
+  }
+  // The box: planks, a darker rim, and what is in it on the front.
+  roundRectPath(ctx, -h, -h, h * 2, h * 2, 2)
+  ctx.fillStyle = '#b9824a'
+  ctx.fill()
+  ctx.lineWidth = 1.5
+  ctx.strokeStyle = '#6e4521'
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.moveTo(-h, -h * 0.33)
+  ctx.lineTo(h, -h * 0.33)
+  ctx.moveTo(-h, h * 0.33)
+  ctx.lineTo(h, h * 0.33)
+  ctx.lineWidth = 0.8
+  ctx.stroke()
+  if (p.budget === 0) {
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(-5.5, -5.5, 11, 11)
+    ctx.fillStyle = '#d8332a'
+    ctx.fillRect(-1.6, -4.5, 3.2, 9)
+    ctx.fillRect(-4.5, -1.6, 9, 3.2)
+  } else {
+    ctx.fillStyle = 'rgba(255, 244, 220, 0.9)'
+    ctx.beginPath()
+    ctx.arc(0, 0, 6.5, 0, TAU)
+    ctx.fill()
+    ctx.restore()
+    drawWeaponIcon(ctx, p.budget - 1, p.x, p.y, 11, sway)
+    return
+  }
+  ctx.restore()
 }
 
 /** A flame: three tongues of fire that flicker, with a glow on the ground. */

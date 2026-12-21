@@ -16,7 +16,8 @@ export interface Scene {
   advance(dt: number, wind: number): void
   /** `seen` is the world rectangle in view, which may reach past the world's edges. */
   drawSky(ctx: CanvasRenderingContext2D, seen: Seen): void
-  drawWater(ctx: CanvasRenderingContext2D, seconds: number, seen: Seen): void
+  /** `level`: the sea's surface, WATER_Y until sudden death raises it. */
+  drawWater(ctx: CanvasRenderingContext2D, seconds: number, seen: Seen, level: number): void
 }
 
 /** The sky is drawn this far past the world's edges, so a screen shake never shows a seam. */
@@ -106,9 +107,9 @@ export function createScene(ctx: CanvasRenderingContext2D): Scene {
     ctx.fill()
   }
 
-  /** The sea's top edge at `x`, moving with time. */
-  const surface = (x: number, t: number): number =>
-    WATER_Y - 5 + Math.sin(x * 0.018 + t * 1.4) * 2.4 + Math.sin(x * 0.047 - t * 2.1) * 1.3
+  /** The sea's top edge at `x`, moving with time, for a sea at `level`. */
+  const surface = (x: number, t: number, level: number): number =>
+    level - 5 + Math.sin(x * 0.018 + t * 1.4) * 2.4 + Math.sin(x * 0.047 - t * 2.1) * 1.3
 
   return {
     advance(dt, wind) {
@@ -137,7 +138,7 @@ export function createScene(ctx: CanvasRenderingContext2D): Scene {
       ctx.fill(nearHills)
     },
 
-    drawWater(ctx, t, seen) {
+    drawWater(ctx, t, seen, level) {
       // From the left edge in view to the right, and down to the bottom: the
       // sea goes on past the world's edges.
       const x0 = Math.floor(Math.min(-BLEED, seen.left - BLEED) / 16) * 16
@@ -147,14 +148,14 @@ export function createScene(ctx: CanvasRenderingContext2D): Scene {
       ctx.fillStyle = 'rgba(40, 104, 150, 0.55)'
       ctx.beginPath()
       ctx.moveTo(x0, floor)
-      for (let x = x0; x <= x1 + 16; x += 16) ctx.lineTo(x, surface(x + 37, t + 1.7) - 3)
+      for (let x = x0; x <= x1 + 16; x += 16) ctx.lineTo(x, surface(x + 37, t + 1.7, level) - 3)
       ctx.lineTo(x1 + 16, floor)
       ctx.closePath()
       ctx.fill()
 
       ctx.beginPath()
       ctx.moveTo(x0, floor)
-      for (let x = x0; x <= x1 + 16; x += 16) ctx.lineTo(x, surface(x, t))
+      for (let x = x0; x <= x1 + 16; x += 16) ctx.lineTo(x, surface(x, t, level))
       ctx.lineTo(x1 + 16, floor)
       ctx.closePath()
       ctx.fillStyle = water

@@ -37,6 +37,18 @@ export interface Rules {
    * with the same layout. Painted land is left as painted.
    */
   mirrored: number
+  /** FORTS_OFF, or FORTS_ON: grown land is a tower for each team, with the sea between them. */
+  forts: number
+  /** Taking turns: after this many turns the sea rises `seaRise` at the end of every turn. 0: never. */
+  suddenDeath: number
+  /** Free-for-all: after this many seconds the sea rises `seaRise` every SEA_FREE_EVERY ticks. 0: never. */
+  suddenDeathSeconds: number
+  /** Pixels the sea rises each step of sudden death. */
+  seaRise: number
+  /** Percent chance of a supply crate as each turn begins (free-for-all: each wind change). */
+  crates: number
+  /** Health in a health crate. */
+  crateHealth: number
   /** Health each playing mole starts with. */
   health: number
   /**
@@ -244,6 +256,12 @@ export type GameEvent =
   | { type: 'placed'; critter: number; x: number; y: number }
   /** A place was asked for where a mole cannot go. */
   | { type: 'refused'; x: number; y: number }
+  /** Sudden death raised the sea to `y`. `first`: the first time this match. */
+  | { type: 'sea'; y: number; first: boolean }
+  /** A supply crate is on its way down, from (x, y). */
+  | { type: 'crate'; x: number; y: number }
+  /** A mole took a crate: `health` it gained, or `rounds` of `weapon` for its team. */
+  | { type: 'collect'; critter: number; x: number; y: number; health: number; weapon: number; rounds: number }
   /** A flame or a poison cloud went out (burnt out, drowned, or its time was up). */
   | { type: 'fizzle'; x: number; y: number; cloud: boolean }
   | { type: 'over'; winner: number }
@@ -293,6 +311,11 @@ export interface State extends RandomState {
   settleTicks: number
   /** -WIND_MAX to WIND_MAX; positive blows to the right. */
   wind: number
+  /**
+   * The sea's surface: WATER_Y, less every step sudden death has raised it.
+   * Below it everything drowns.
+   */
+  sea: number
   /**
    * Placing (PHASE_PLACE): the cursor the placing team moves with its keys.
    * Unused otherwise. While placing, `turnNumber` counts the moles placed,

@@ -989,6 +989,22 @@ body.game {
   margin-bottom: 10px;
 }
 
+.game .rule-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 12px;
+}
+.game .rule-presets-label {
+  margin-right: 4px;
+  font-weight: 700;
+}
+/* The preset the rules are set to now, if any. */
+.game .rule-preset.is-current {
+  box-shadow: inset 0 0 0 2px var(--accent, #ffd166);
+}
+
 .game .rules-group {
   margin: 0 0 12px;
   min-width: 0;

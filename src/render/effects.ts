@@ -20,7 +20,7 @@ import {
   type BurstDefinition,
   type BurstRuntime,
 } from '@ccllc/arcade/burst'
-import { WATER_Y, WORLD_W } from '../sim/index.js'
+import { WORLD_W } from '../sim/index.js'
 import { FONT_STACK, TEXT_OUTLINE, clamp, outlinedText, roundRectPath, withAlpha } from './canvas-util.js'
 
 const TAU = Math.PI * 2
@@ -180,8 +180,8 @@ interface Banner {
 }
 
 const MAX_BURSTS = 40
-/** Where the drawn sea's surface sits, give or take its waves (see scene.ts). */
-const SURFACE_Y = WATER_Y - 5
+/** How far above the sea's level its drawn surface sits, give or take its waves (see scene.ts). */
+const SURFACE_DROP = 5
 const TRACER_LIFE = 0.28
 const FLOATER_LIFE = 1.5
 const FLOATER_RISE = 42
@@ -214,7 +214,8 @@ export interface Effects {
   /** A mole turned into a zombie. */
   turn(x: number, y: number): void
   /** Something went into the sea at `x`. Drawn on the surface, wherever the event put it. */
-  splash(x: number): void
+  /** At (x, y), y the sea's surface. */
+  splash(x: number, y: number): void
   dust(x: number, y: number, size: number): void
   muzzle(x: number, y: number, shotgun: boolean): void
   tracer(x0: number, y0: number, x1: number, y1: number): void
@@ -320,9 +321,9 @@ export function createEffects(options: { calm: boolean }): Effects {
       addBurst(TURN, x, y, 1)
     },
 
-    splash(x) {
-      addBurst(RIPPLE, x, SURFACE_Y, 1, 0.28)
-      addBurst(SPRAY, x, SURFACE_Y, 1)
+    splash(x, y) {
+      addBurst(RIPPLE, x, y - SURFACE_DROP, 1, 0.28)
+      addBurst(SPRAY, x, y - SURFACE_DROP, 1)
     },
 
     dust(x, y, size) {

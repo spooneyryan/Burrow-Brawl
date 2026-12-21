@@ -23,7 +23,7 @@ import type { CoopLobby } from '@ccllc/coop'
 import { CPU_PERSON, levelOf } from '../cpu/index.js'
 import type { StatusKind } from '../net/session.js'
 import { describeSetup, type MatchSetup } from '../setup.js'
-import { DEFAULT_RULES, MIRROR_OFF, MIRROR_ON, MODE_FREE, PLACING_RANDOM, PLACING_TURNS, decodeLand, encodeLand, type Rules } from '../sim/index.js'
+import { DEFAULT_RULES, FORTS_OFF, FORTS_ON, MIRROR_OFF, MIRROR_ON, MODE_FREE, PLACING_RANDOM, PLACING_TURNS, decodeLand, encodeLand, type Rules } from '../sim/index.js'
 import { part } from './dom.js'
 import { drawLandThumbnail, openLandEditor } from './landEditor.js'
 import { openLandPicker } from './landPicker.js'
@@ -324,6 +324,7 @@ export function createMenu(root: HTMLElement, store: SettingsStore, actions: Men
     for (const radio of radios('mode')) radio.checked = Number(radio.value) === rules.mode
     placing.checked = rules.placing === PLACING_TURNS
     mirrored.checked = rules.mirrored === MIRROR_ON
+    syncLandChoice()
     for (const { count, row, output, fewer, more } of steppers) {
       const value = rules[count.key] as number
       // Free-for-all is always two teams, and has no turns to time.
@@ -344,7 +345,7 @@ export function createMenu(root: HTMLElement, store: SettingsStore, actions: Men
 
   function syncLand(): void {
     const painted = store.usePainted
-    for (const radio of radios('land')) radio.checked = radio.value === (painted ? 'painted' : 'seed')
+    syncLandChoice()
     terrainGrown.classList.toggle('is-current', !painted)
     terrainPainted.classList.toggle('is-current', painted)
     const land = store.land
@@ -411,11 +412,23 @@ export function createMenu(root: HTMLElement, store: SettingsStore, actions: Men
   }
   landSaved.addEventListener('click', pickSaved)
 
+  /** The land radios: painted land, else forts or hills by the rules. */
+  function syncLandChoice(): void {
+    const choice = store.usePainted ? 'painted' : store.rules.forts === FORTS_ON ? 'forts' : 'seed'
+    for (const radio of radios('land')) radio.checked = radio.value === choice
+  }
+
   for (const radio of radios('land')) {
     radio.addEventListener('change', () => {
       if (!radio.checked) return
-      if (radio.value === 'painted' && store.land === null) paint()
-      else store.setUsePainted(radio.value === 'painted')
+      if (radio.value === 'painted') {
+        if (store.land === null) paint()
+        else store.setUsePainted(true)
+        return
+      }
+      // Grown land: hills and caves, or forts.
+      store.patchRules({ forts: radio.value === 'forts' ? FORTS_ON : FORTS_OFF })
+      store.setUsePainted(false)
     })
   }
   landPaint.addEventListener('click', paint)

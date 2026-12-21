@@ -31,7 +31,6 @@ import {
   WEAPONS,
   WEAPON_MOLOTOV,
   WEAPON_POISON,
-  WATER_Y,
   WINNER_DRAW,
   WORLD_W,
   isKin,
@@ -122,7 +121,7 @@ function standing(state: State, team: number, id: number): number {
     if (c.alive && c.hp > 0 && c.team !== team && teamStands(state, c.team)) nearest = Math.min(nearest, Math.hypot(c.x - mole.x, c.y - mole.y))
   }
   let worth = nearest === Infinity ? 0 : 8 * (1 - Math.min(1, Math.max(0, (nearest - 150) / 900)))
-  if (mole.y > WATER_Y - 40) worth -= 6
+  if (mole.y > state.sea - 40) worth -= 6
   return worth
 }
 

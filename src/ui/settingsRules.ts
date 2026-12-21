@@ -21,6 +21,7 @@ import {
   type Rules,
   type WeaponRuleColumn,
 } from '../sim/index.js'
+import { RULE_PRESETS, isPreset, presetRules } from './presets.js'
 import type { SettingsStore } from './store.js'
 
 export interface RulesPanel {
@@ -56,8 +57,8 @@ export function describeRule(field: RuleField, stored: number): string {
 }
 
 /** Rules that only one mode reads: dimmed, not disabled, in the other. */
-const TURNS_ONLY = new Set<RuleKey>(['turnSeconds', 'retreatSeconds', 'turnPause', 'hurtEndsTurn', 'shieldTurns', 'diggerPerTurn', 'fireTurns', 'poisonTurns'])
-const FREE_ONLY = new Set<RuleKey>(['shieldSeconds', 'freeReload', 'windChange', 'fireSeconds', 'poisonSeconds'])
+const TURNS_ONLY = new Set<RuleKey>(['suddenDeath', 'turnSeconds', 'retreatSeconds', 'turnPause', 'hurtEndsTurn', 'shieldTurns', 'diggerPerTurn', 'fireTurns', 'poisonTurns'])
+const FREE_ONLY = new Set<RuleKey>(['suddenDeathSeconds', 'shieldSeconds', 'freeReload', 'windChange', 'fireSeconds', 'poisonSeconds'])
 
 interface Row {
   update(rules: Rules): void
@@ -84,6 +85,30 @@ export function createRulesPanel(root: HTMLElement, store: SettingsStore, status
   })
   head.append(summary, resetAll)
   root.append(head)
+
+  // -- presets: a whole set of rules in one click ---------------------------------
+  const presets = doc.createElement('div')
+  presets.className = 'rule-presets'
+  presets.setAttribute('role', 'group')
+  presets.setAttribute('aria-label', 'Presets')
+  const presetsLabel = doc.createElement('span')
+  presetsLabel.className = 'rule-presets-label'
+  presetsLabel.textContent = 'Presets'
+  presets.append(presetsLabel)
+  const presetButtons = RULE_PRESETS.map((preset) => {
+    const button = doc.createElement('button')
+    button.type = 'button'
+    button.className = 'btn btn-small rule-preset'
+    button.textContent = preset.name
+    button.title = `${preset.blurb} Keeps the mode, the teams and placing.`
+    button.addEventListener('click', () => {
+      store.patchRules(presetRules(preset, store.rules))
+      status(`${preset.name}: ${preset.blurb}`)
+    })
+    presets.append(button)
+    return { preset, button }
+  })
+  root.append(presets)
 
   const patch = (key: string, value: number): void => {
     store.patchRules({ [key]: value } as Partial<Rules>)
@@ -377,6 +402,11 @@ export function createRulesPanel(root: HTMLElement, store: SettingsStore, status
         ? 'Every rule is at its default. Changes are saved in this browser and used by Play here and Host.'
         : `${changed} rule${changed === 1 ? ' differs' : 's differ'} from the default (marked). Saved in this browser; used by Play here and Host.`
     resetAll.disabled = changed === 0
+    for (const { preset, button } of presetButtons) {
+      const on = isPreset(preset, rules)
+      button.classList.toggle('is-current', on)
+      button.setAttribute('aria-pressed', String(on))
+    }
   }
 
   refresh()

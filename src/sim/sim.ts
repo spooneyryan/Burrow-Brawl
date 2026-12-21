@@ -89,11 +89,20 @@ import {
   PLACE_TICKS,
   PLACING_TURNS,
   MIRROR_ON,
+  FORTS_ON,
   PROJECTILE_R,
   POISON_BURST_DAMAGE,
   POISON_FREE_EVERY,
   PROJ_BOMBLET,
   PROJ_CLOUD,
+  PROJ_CRATE,
+  CRATE_FALL,
+  CRATE_HALF,
+  CRATE_REACH,
+  CRATE_MAX,
+  CRATE_ROUNDS,
+  CRATE_HEALTH_SHARE,
+  CRATE_DRIFT,
   PROJ_CLUSTER,
   PROJ_DIGBOMB,
   PROJ_DIGGER,
@@ -113,6 +122,8 @@ import {
   SHOTGUN_RANGE,
   TPS,
   WATER_Y,
+  SEA_FREE_EVERY,
+  SEA_TOP,
   WEAPONS,
   WEAPON_CLUSTER,
   WEAPON_DIGGER,
@@ -157,7 +168,10 @@ import { normalizeRules } from './rules.js'
 import {
   carve,
   circleRing,
+  generateForts,
   generateTerrain,
+  towerOf,
+  towerSpan,
   isMirrored,
   ringHits,
   solidAt,
@@ -243,6 +257,7 @@ export function createSim(seed: number, rules?: Partial<Rules>, land?: Uint8Arra
     turnTicks: 0,
     settleTicks: 0,
     wind: 0,
+    sea: WATER_Y,
     cursorX: 0,
     cursorY: 0,
     selected: [],
@@ -276,12 +291,13 @@ export function createSim(seed: number, rules?: Partial<Rules>, land?: Uint8Arra
   // Grown land is grown mirrored. Painted land is played as it was painted,
   // and its moles stand in mirrored pairs only if it was painted mirrored.
   const mirrorWanted = state.rules.mirrored === MIRROR_ON
-  state.terrain = painted ? land.slice() : generateTerrain(state, mirrorWanted)
+  const forts = !painted && state.rules.forts === FORTS_ON
+  state.terrain = painted ? land.slice() : forts ? generateForts(state, teams, mirrorWanted) : generateTerrain(state, mirrorWanted)
   const mirrored = mirrorWanted && (!painted || isMirrored(state.terrain))
   // Seeded from what was actually grown, so two machines whose generators
   // disagreed would say so at the first fingerprint rather than much later.
   state.terrainHash = terrainChecksum(state.terrain, FINGERPRINT_SEED)
-  placeCritters(state, mirrored)
+  placeCritters(state, mirrored, forts)
   if (state.rules.placing === PLACING_TURNS) {
     beginPlacing(state)
   } else if (state.rules.mode === MODE_FREE) {
@@ -303,7 +319,7 @@ export function createSim(seed: number, rules?: Partial<Rules>, land?: Uint8Arra
  * Ids: the playing moles first, `team * per + slot`, then the kin,
  * `teams * per + team * kin + k` with slot KIN_SLOT + k.
  */
-function placeCritters(state: State, mirrored: boolean): void {
+function placeCritters(state: State, mirrored: boolean, forts: boolean): void {
   const teams = state.rules.teams
   const per = state.rules.crittersPerTeam
   const kin = state.rules.kin
@@ -311,7 +327,7 @@ function placeCritters(state: State, mirrored: boolean): void {
   const total = places * teams
   const half = Math.floor(places / 2)
   // Every team's places, in the order its moles take them; null: none found.
-  const placesOf = mirrored ? mirroredPlaces(state) : scatteredPlaces(state)
+  const placesOf = forts ? fortPlaces(state, mirrored) : mirrored ? mirroredPlaces(state) : scatteredPlaces(state)
   const critters: Critter[] = new Array<Critter>(total)
   for (let team = 0; team < teams; team += 1) {
     let filled = 0
@@ -418,6 +434,64 @@ function spreadSpots(
     spacing *= 0.8
   }
   return chosen
+}
+
+/**
+ * Forts: every team's places on its own tower (`towerOf`), spread out over
+ * it. Mirrored, a team's partner stands as the team does, turned round, on
+ * the tower that mirrors its own; a team alone in the middle stands in
+ * mirrored pairs about the middle.
+ */
+function fortPlaces(state: State, mirrored: boolean): Place[][] {
+  const teams = state.rules.teams
+  const places = state.rules.crittersPerTeam + state.rules.kin
+  const spots = standingSpots(state.terrain, WORLD_W - 70)
+  const turned = (place: Place): Place => ({ ...place, x: WORLD_W - 1 - place.x })
+  /** `want` places spread over `x0` to `x1`, left to right. */
+  const pick = (x0: number, x1: number, want: number): Place[] => {
+    const here: number[] = []
+    for (let i = 0; i < spots.x.length; i += 1) if (spots.x[i]! >= x0 && spots.x[i]! <= x1) here.push(i)
+    const chosen = spreadSpots(
+      state,
+      here.length,
+      want,
+      (a, b, gap) => Math.hypot(spots.x[here[a]!]! - spots.x[here[b]!]!, spots.y[here[a]!]! - spots.y[here[b]!]!) >= gap,
+      () => true,
+    ).map((k) => here[k]!)
+    chosen.sort((a, b) => spots.x[a]! - spots.x[b]! || spots.y[a]! - spots.y[b]!)
+    const out: Place[] = []
+    for (let j = 0; j < want; j += 1) {
+      const spot = chosen[j]
+      // Nowhere to stand on it: dropped over it from the sky.
+      out.push(spot === undefined ? { x: Math.round(x0 + ((j + 0.5) * (x1 - x0)) / want), y: 50, grounded: false } : { x: spots.x[spot]!, y: spots.y[spot]!, grounded: true })
+    }
+    return out
+  }
+  const out: Place[][] = []
+  for (let team = 0; team < teams; team += 1) {
+    const { middle, half } = towerSpan(towerOf(team, teams), teams)
+    const partner = team % 2 === 1 ? team - 1 : -1
+    if (mirrored && partner >= 0) {
+      out.push(out[partner]!.map(turned))
+    } else if (mirrored && Math.abs(middle - WORLD_W / 2) < 1) {
+      // Alone in the middle: pairs about it, the left of each first.
+      const lefts = pick(middle - half, middle - 12, Math.ceil(places / 2))
+      const mine: Place[] = []
+      for (let j = 0; j < places; j += 1) mine.push(j % 2 === 0 ? lefts[j >> 1]! : turned(lefts[j >> 1]!))
+      out.push(mine)
+    } else {
+      // Shuffled, so a team's first mole is not always its leftmost.
+      const mine = pick(middle - half, middle + half, places)
+      for (let j = mine.length - 1; j > 0; j -= 1) {
+        const k = nextInt(state, j + 1)
+        const swap = mine[j]!
+        mine[j] = mine[k]!
+        mine[k] = swap
+      }
+      out.push(mine)
+    }
+  }
+  return out
 }
 
 /** Places at random, the teams taking them in turn from left to right. */
@@ -601,7 +675,7 @@ function placedOne(state: State): void {
 export function placeSpot(state: State, px: number, py: number): { x: number; y: number } | null {
   const x = Math.round(px)
   let y = Math.max(CRITTER_R, Math.round(py))
-  if (x < CRITTER_R + 1 || x > WORLD_W - CRITTER_R - 1 || y >= WATER_Y) return null
+  if (x < CRITTER_R + 1 || x > WORLD_W - CRITTER_R - 1 || y >= state.sea) return null
   const terrain = state.terrain
   for (let lift = 0; ringHits(terrain, x, y, CRITTER_RING); lift += 1) {
     if (lift >= PLACE_LIFT || y <= CRITTER_R) return null
@@ -609,7 +683,7 @@ export function placeSpot(state: State, px: number, py: number): { x: number; y:
   }
   while (!ringHits(terrain, x, y + 1, CRITTER_RING)) {
     y += 1
-    if (y > WATER_Y - CRITTER_R) return null
+    if (y > state.sea - CRITTER_R) return null
   }
   for (const critter of state.critters) {
     if (!critter.alive) continue
@@ -658,7 +732,7 @@ function placeControl(state: State, team: number, input: Input, prev: Input): vo
     const speed = state.aimHold[team]! < CURSOR_SLOW_TICKS ? CURSOR_SLOW : CURSOR_FAST
     state.aimHold[team] = state.aimHold[team]! + 1
     state.cursorX = Math.min(WORLD_W - CRITTER_R - 1, Math.max(CRITTER_R + 1, state.cursorX + dx * speed))
-    state.cursorY = Math.min(WATER_Y - 1, Math.max(CRITTER_R, state.cursorY + dy * speed))
+    state.cursorY = Math.min(state.sea - 1, Math.max(CRITTER_R, state.cursorY + dy * speed))
   } else {
     state.aimHold[team] = 0
   }
@@ -748,6 +822,7 @@ function beginTurn(state: State): void {
   state.shotsLeft[team] = shotsOf(state.rules, WEAPONS[state.weapon[team]!]!)
   state.wind = newWind(state)
   state.events.push({ type: 'turn', team, critter: chosen })
+  maybeDropCrate(state)
 }
 
 /** Take control away. The world then has to lie still before the next turn. */
@@ -819,6 +894,13 @@ function advancePhase(state: State): void {
     }
   }
 
+  // Sudden death: the sea comes up a step, and the world settles again
+  // (whoever it reaches drowns on the next tick).
+  if (raiseSea(state)) {
+    state.settleTicks = 0
+    return
+  }
+
   const teams = state.rules.teams
   let standing = 0
   let last = WINNER_NONE
@@ -838,6 +920,37 @@ function advancePhase(state: State): void {
   } while (!teamStands(state, team))
   state.activeTeam = team
   beginTurn(state)
+}
+
+// -- sudden death -------------------------------------------------------------
+//
+// After `Rules.suddenDeath` turns (free-for-all: `suddenDeathSeconds`) the
+// sea rises `seaRise` at the end of every turn (every SEA_FREE_EVERY ticks),
+// up to SEA_TOP. Where it should be is worked out from the turn count or the
+// tick, so the state needs only the level itself.
+
+/** Where the sea should stand now. Taking turns, asked as the world settles after turn `turnNumber`. */
+export function seaLevel(state: State): number {
+  const rules = state.rules
+  let steps = 0
+  if (rules.mode === MODE_FREE) {
+    const over = state.tick - rules.suddenDeathSeconds * TPS
+    if (rules.suddenDeathSeconds > 0 && over >= 0) steps = Math.floor(over / SEA_FREE_EVERY) + 1
+  } else if (rules.suddenDeath > 0) {
+    // Turns played, this one included, past the last one before sudden death.
+    steps = Math.max(0, state.turnNumber + 2 - rules.suddenDeath)
+  }
+  return Math.max(SEA_TOP, WATER_Y - steps * rules.seaRise)
+}
+
+/** Raise the sea if it is due. True if it rose. */
+function raiseSea(state: State): boolean {
+  const level = seaLevel(state)
+  if (level >= state.sea) return false
+  const first = state.sea === WATER_Y
+  state.sea = level
+  state.events.push({ type: 'sea', y: level, first })
+  return true
 }
 
 /** The match is decided: nobody controls anything from here on. */
@@ -916,10 +1029,12 @@ function beginFree(state: State): void {
 }
 
 function advanceFree(state: State): void {
+  raiseSea(state)
   state.turnTicks -= 1
   if (state.turnTicks <= 0) {
     state.turnTicks = state.rules.windChange
     state.wind = newWind(state)
+    maybeDropCrate(state)
   }
 
   for (const critter of state.critters) {
@@ -1094,7 +1209,7 @@ function updateCritters(state: State): void {
       critter.vy = 0
     }
     if (!critter.grounded) fly(state, critter)
-    if (critter.y > WATER_Y || critter.x < -60 || critter.x > WORLD_W + 60) drown(state, critter)
+    if (critter.y > state.sea || critter.x < -60 || critter.x > WORLD_W + 60) drown(state, critter)
     else if (critter.zombie > 0) shamble(state, critter)
   }
 }
@@ -1195,8 +1310,8 @@ function drown(state: State, critter: Critter): void {
   critter.vx = 0
   critter.vy = 0
   critter.shield = 0
-  state.events.push({ type: 'splash', x: critter.x, y: WATER_Y })
-  state.events.push({ type: 'death', critter: critter.id, x: critter.x, y: WATER_Y })
+  state.events.push({ type: 'splash', x: critter.x, y: state.sea })
+  state.events.push({ type: 'death', critter: critter.id, x: critter.x, y: state.sea })
   if (critter.id === state.activeCritter) endTurn(state)
 }
 
@@ -1350,7 +1465,7 @@ function shoot(state: State, team: number, critter: Critter, weapon: WeaponDef):
   for (let d = 0; d <= SHOTGUN_RANGE; d += 1) {
     x1 = x0 + aim.x * d
     y1 = y0 + aim.y * d
-    if (x1 < 0 || x1 >= WORLD_W || y1 >= WATER_Y || y1 < -400) break
+    if (x1 < 0 || x1 >= WORLD_W || y1 >= state.sea || y1 < -400) break
     if (solidAt(state.terrain, Math.round(x1), Math.round(y1))) {
       ground = true
       break
@@ -1454,8 +1569,8 @@ function flyDigger(state: State, p: Projectile): boolean {
       p.x = nx
       p.y = ny
     }
-    if (p.y > WATER_Y) {
-      state.events.push({ type: 'splash', x: p.x, y: WATER_Y })
+    if (p.y > state.sea) {
+      state.events.push({ type: 'splash', x: p.x, y: state.sea })
       return false
     }
     return p.x > -300 && p.x < WORLD_W + 300
@@ -1478,8 +1593,8 @@ function flyDigger(state: State, p: Projectile): boolean {
     diggerBurst(state, p.x, p.y, p.team)
     return false
   }
-  if (p.y >= WATER_Y) {
-    state.events.push({ type: 'splash', x: p.x, y: WATER_Y })
+  if (p.y >= state.sea) {
+    state.events.push({ type: 'splash', x: p.x, y: state.sea })
     return false
   }
   if (p.x < 0 || p.x >= WORLD_W || p.y >= WORLD_H) return false
@@ -1545,8 +1660,8 @@ function flyDigBomb(state: State, p: Projectile): boolean {
       p.x = nx
       p.y = ny
     }
-    if (p.y > WATER_Y) {
-      state.events.push({ type: 'splash', x: p.x, y: WATER_Y })
+    if (p.y > state.sea) {
+      state.events.push({ type: 'splash', x: p.x, y: state.sea })
       return false
     }
     return p.x > -300 && p.x < WORLD_W + 300
@@ -1563,8 +1678,8 @@ function flyDigBomb(state: State, p: Projectile): boolean {
   p.y += p.dy * move
   p.dug += move
   if (Math.floor(p.dug / 4) !== Math.floor(before / 4)) carve(state, p.x, p.y, DIGGER_TUNNEL_R)
-  if (p.y >= WATER_Y) {
-    state.events.push({ type: 'splash', x: p.x, y: WATER_Y })
+  if (p.y >= state.sea) {
+    state.events.push({ type: 'splash', x: p.x, y: state.sea })
     return false
   }
   if (p.x < 0 || p.x >= WORLD_W || p.y >= WORLD_H) return false
@@ -1605,7 +1720,7 @@ function drop(state: State, p: Projectile): void {
 // came in counts); in free-for-all, ticks.
 
 /** Is this something that stays put and is not waited for: a poison cloud, or a flame on the ground? */
-const lingering = (p: Projectile): boolean => p.kind === PROJ_CLOUD || (p.kind === PROJ_FLAME && p.dug > 0)
+const lingering = (p: Projectile): boolean => p.kind === PROJ_CLOUD || p.kind === PROJ_CRATE || (p.kind === PROJ_FLAME && p.dug > 0)
 
 /**
  * A molotov breaks: its flames, thrown up and out from the match's own
@@ -1645,6 +1760,11 @@ function flyFlame(state: State, p: Projectile): boolean {
     state.events.push({ type: 'fizzle', x: p.x, y: p.y, cloud: false })
     return false
   }
+  // The sea rose over it.
+  if (p.y > state.sea) {
+    state.events.push({ type: 'fizzle', x: p.x, y: state.sea, cloud: false })
+    return false
+  }
   if (p.dug > 0 && !ringHits(state.terrain, Math.round(p.x), Math.round(p.y) + 2, PROJECTILE_RING)) p.dug = 0
   if (p.dug === 0) {
     // Falling: the earth under it gone, or not yet reached.
@@ -1663,8 +1783,8 @@ function flyFlame(state: State, p: Projectile): boolean {
       p.x = nx
       p.y = ny
     }
-    if (p.y > WATER_Y) {
-      state.events.push({ type: 'fizzle', x: p.x, y: WATER_Y, cloud: false })
+    if (p.y > state.sea) {
+      state.events.push({ type: 'fizzle', x: p.x, y: state.sea, cloud: false })
       return false
     }
     if (p.x < -300 || p.x > WORLD_W + 300) return false
@@ -1733,6 +1853,108 @@ function hazardsAtTurnEnd(state: State): void {
       p.fuse -= 1
     }
   }
+}
+
+// -- supply crates -----------------------------------------------------------------
+//
+// With `Rules.crates` above 0, each turn begins (each wind change in
+// free-for-all) with that chance of a crate parachuting in over a stretch of
+// land. It lands and waits; the first mole to touch it, of any team, takes
+// it, kin and all (a zombie does not). Water sinks it, and a blast that takes
+// the ground from under it lets it drift down again.
+
+/** Perhaps drop a crate, by the rules' chance. */
+function maybeDropCrate(state: State): void {
+  const rules = state.rules
+  if (rules.crates <= 0) return
+  if (nextInt(state, 100) >= rules.crates) return
+  let crates = 0
+  for (const p of state.projectiles) if (p.kind === PROJ_CRATE) crates += 1
+  if (crates >= CRATE_MAX) return
+  // Over land: a column with earth in it above the sea.
+  let x = -1
+  for (let tries = 0; tries < 30 && x < 0; tries += 1) {
+    const cx = 80 + nextInt(state, WORLD_W - 160)
+    for (let y = 0; y < state.sea - CRATE_HALF; y += 4) {
+      if (solidAt(state.terrain, cx, y)) {
+        if (y > CRATE_HALF * 3) x = cx
+        break
+      }
+    }
+  }
+  if (x < 0) return
+  // What is in it: health, or a weapon the match rations (never one it has
+  // without limit, or none of).
+  let contents = 0
+  if (nextInt(state, 100) >= CRATE_HEALTH_SHARE) {
+    const rationed: number[] = []
+    for (let id = 0; id < WEAPONS.length; id += 1) if (rules.ammo[id]! > 0) rationed.push(id)
+    if (rationed.length > 0) contents = rationed[nextInt(state, rationed.length)]! + 1
+  }
+  const crate = newProjectile(PROJ_CRATE, x, -CRATE_HALF * 3, 0, CRATE_FALL, 0, -1)
+  crate.budget = contents
+  state.projectiles.push(crate)
+  state.events.push({ type: 'crate', x, y: crate.y })
+}
+
+/** One tick of a crate. False once it is gone: taken, or sunk. */
+function flyCrate(state: State, p: Projectile): boolean {
+  p.age += 1
+  const terrain = state.terrain
+  const x = Math.round(p.x)
+  // On the ground: still there under it?
+  if (p.dug > 0 && !solidAt(terrain, x, Math.round(p.y) + CRATE_HALF + 1)) p.dug = 0
+  if (p.dug === 0) {
+    // Down under the parachute, a pixel at a time, drifting with the wind.
+    p.x = Math.max(CRATE_HALF, Math.min(WORLD_W - CRATE_HALF, p.x + state.wind * CRATE_DRIFT))
+    const cx = Math.round(p.x)
+    for (let i = 0; i < CRATE_FALL; i += 1) {
+      if (solidAt(terrain, cx, Math.round(p.y) + CRATE_HALF + 1)) {
+        p.dug = 1
+        state.events.push({ type: 'land', critter: -1, x: p.x, y: p.y + CRATE_HALF - CRITTER_R })
+        break
+      }
+      p.y += 1
+    }
+    // Into the ground already (a crater refilled it?): up out of it.
+    let lift = 0
+    while (lift < CRATE_HALF && solidAt(terrain, cx, Math.round(p.y) + CRATE_HALF)) {
+      p.y -= 1
+      lift += 1
+    }
+  }
+  if (p.y > state.sea) {
+    state.events.push({ type: 'splash', x: p.x, y: state.sea })
+    return false
+  }
+  for (const critter of state.critters) {
+    if (!critter.alive || critter.zombie > 0 || critter.hp <= 0) continue
+    const dx = critter.x - p.x
+    const dy = critter.y - p.y
+    if (dx * dx + dy * dy > CRATE_REACH * CRATE_REACH) continue
+    collect(state, critter, p)
+    return false
+  }
+  return true
+}
+
+/** A mole takes a crate. */
+function collect(state: State, critter: Critter, crate: Projectile): void {
+  let health = 0
+  let weapon = -1
+  let rounds = 0
+  if (crate.budget === 0) {
+    health = state.rules.crateHealth
+    critter.hp += health
+  } else {
+    weapon = crate.budget - 1
+    const ammo = state.ammo[critter.team]!
+    if (ammo[weapon]! >= 0) {
+      rounds = CRATE_ROUNDS
+      ammo[weapon] = ammo[weapon]! + rounds
+    }
+  }
+  state.events.push({ type: 'collect', critter: critter.id, x: crate.x, y: crate.y, health, weapon, rounds })
 }
 
 // -- the roller ------------------------------------------------------------------
@@ -1821,8 +2043,8 @@ function flyRoller(state: State, p: Projectile): boolean {
     const rolls = Math.floor((p.age * speed) / TPS) - Math.floor(((p.age - 1) * speed) / TPS)
     for (let r = 0; r < rolls && p.dug === 1; r += 1) roll(state, p)
   }
-  if (p.y > WATER_Y) {
-    state.events.push({ type: 'splash', x: p.x, y: WATER_Y })
+  if (p.y > state.sea) {
+    state.events.push({ type: 'splash', x: p.x, y: state.sea })
     return false
   }
   return p.x > -300 && p.x < WORLD_W + 300
@@ -1972,7 +2194,7 @@ function walkDistance(state: State, z: Critter, dir: number, reach: number): num
     y -= up
     while (!ringHits(terrain, x, y + 1, CRITTER_RING)) {
       y += 1
-      if (y > WATER_Y) return Infinity
+      if (y > state.sea) return Infinity
     }
     if (critterAt(state, x, y, CRITTER_R * 2 + 1, z.id)) return d
   }
@@ -2001,7 +2223,9 @@ function updateProjectiles(state: State): void {
               ? flyFlame(state, projectile)
               : kind === PROJ_CLOUD
                 ? flyCloud(state, projectile)
-                : flyProjectile(state, projectile)
+                : kind === PROJ_CRATE
+                  ? flyCrate(state, projectile)
+                  : flyProjectile(state, projectile)
     if (alive) {
       list[kept] = projectile
       kept += 1
@@ -2065,8 +2289,8 @@ function flyProjectile(state: State, p: Projectile): boolean {
     p.x = nx
     p.y = ny
   }
-  if (p.y > WATER_Y) {
-    state.events.push({ type: 'splash', x: p.x, y: WATER_Y })
+  if (p.y > state.sea) {
+    state.events.push({ type: 'splash', x: p.x, y: state.sea })
     return false
   }
   if (p.x < -300 || p.x > WORLD_W + 300) return false

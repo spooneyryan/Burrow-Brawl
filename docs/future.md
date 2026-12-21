@@ -23,20 +23,11 @@ needs no bump.
 9. **Hold the Hill.** A glowing patch is marked on the land. At the end of
    each turn a team alone in it scores a point; the first to 5 wins. The
    patch stays put even when the ground under it is blown away.
-10. **Sudden death.** After a set number of turns the sea rises a step every
-    turn, so a match cannot drag on.
 11. **Truffle hunt.** Truffles are buried in the land. Blast or dig one free
     and walk a mole onto it to claim it; the team with the most wins. Makes
     the digger worth having, and a match can be won without killing anyone.
 12. **Guard the Queen.** Each team has one Queen mole, with a crown on its
     hard hat and extra health. Lose her and the team loses.
-13. **Forts.** Each team starts on its own tower with water between them.
-    Nobody can walk across, so it is all aiming. Mostly a new kind of land
-    and one rule.
-15. **Supply drops.** Crates parachute in between turns holding ammo, a
-    health pack or a rare weapon. A rule, so it works in every mode.
-16. **Rule presets.** One-click setups in Settings: "Quick match", "Low
-    gravity", "Gale", "Shotguns only", "One mole each".
 
 ## Weapons
 
@@ -216,7 +207,7 @@ Moved out of the list above when they were done.
   no cast shadows (a blob under each mole), and the 3D views have no
   parallax hills behind the land.
 - **Mirrored land** (2026-12-19). `Rules.mirrored` (Mirrored under Land in
-  the menu, Grown land in Advanced rules): grown land is grown as usual and
+  the menu, Mirrored land in Advanced rules): grown land is grown as usual and
   then its left half copied, turned round, over the right (`mirrorTerrain`;
   pixel x and `WORLD_W - 1 - x` agree), so the left half is the land the
   seed would have grown anyway. Scattered moles stand in mirrored pairs
@@ -227,3 +218,38 @@ Moved out of the list above when they were done.
   partner is its own mirror. Painted land is never mirrored, but one that
   is its own mirror already (`isMirrored`) gets mirrored places; placing by
   hand is not constrained. `RULES_VERSION` 11.
+- **10. Sudden death** (2026-12-20). `Rules.suddenDeath` (turns; 0 off, the
+  default), `suddenDeathSeconds` (free-for-all) and `seaRise` (30 px).
+  The sea is `State.sea` now, not the WATER_Y constant: in the snapshot and
+  the fingerprint, and read wherever the sim, the CPU and the renderers
+  meant the waterline. `seaLevel` works out where it should be from the
+  turn count (taking turns: a step for every turn played from the set one
+  on) or the tick (a step every SEA_FREE_EVERY), never above SEA_TOP; the
+  sea is raised as the world settles after a turn, which then settles
+  again while the drowned go. A `sea` event; the first raises a banner.
+  The drawn sea climbs to it at 45 px/s. Flames it covers go out.
+- **13. Forts** (2026-12-20). `Rules.forts` (Forts under Land; Grown land
+  in Advanced rules): `generateForts` stands a tower for each team out of
+  the sea, flared at the foot, with a parapet at each edge of the roof and
+  a room with a window toward the middle. `towerOf` puts partners (first
+  and second, third and fourth) on towers that mirror each other, so with
+  Mirrored land each partner stands as the other turned round
+  (`fortPlaces`); alone in the middle, a team stands in pairs about it.
+  Painted land overrides it.
+- **15. Supply drops** (2026-12-20). `Rules.crates` (a percent; 0 off, the
+  default) and `crateHealth` (25). A crate is a projectile, PROJ_CRATE, so
+  the snapshot and fingerprint needed nothing: `budget` holds what is in
+  it (0 health, else weapon id + 1), `dug` whether it rests on the ground,
+  `team` -1. Dropped as a turn begins (free-for-all: each wind change),
+  over a column with land above the sea, at most CRATE_MAX at once; falls
+  CRATE_FALL a tick, drifting with the wind; any living, unzombied mole
+  within CRATE_REACH takes it (`collect` event). Weapon crates hold only
+  weapons the match rations (rounds above 0). Lingering: never waited for,
+  never followed by the camera, ignored by the CPU. A box with a
+  parachute in 2D and 3D.
+- **16. Rule presets** (2026-12-20). `src/ui/presets.ts` (in the test
+  build): ten presets, each the defaults plus a few rules, keeping mode,
+  teams and placing; a row of buttons at the top of Advanced rules, the
+  matching one marked. Also checked this day: pinch zoom in the 3D views,
+  with synthetic two-finger touch (not on a real device): fingers apart
+  zoom in, together zoom out. `RULES_VERSION` 12 for all four.

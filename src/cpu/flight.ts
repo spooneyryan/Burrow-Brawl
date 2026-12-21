@@ -15,7 +15,6 @@ import {
   LAUNCH_MIN_SPEED,
   MAX_FALL_SPEED,
   PROJECTILE_R,
-  WATER_Y,
   WEAPONS,
   WEAPON_CLUSTER,
   WEAPON_GRENADE,
@@ -157,7 +156,7 @@ export function guessFlight(
     if (clearBox(grid, x0, y0, x1, y1) && (!contact || age <= 4 || !moleNear(state, x0 - reach, y0 - reach, x1 + reach, y1 + reach))) {
       x += vx
       y += vy
-      if (y > WATER_Y || x < -300 || x > WORLD_W + 300) break
+      if (y > state.sea || x < -300 || x > WORLD_W + 300) break
       while (mi < marks && markTicks[mi]! <= age) note(mi++, x, y, false)
       if (!contact && --fuse <= 0) {
         landing.x = x
@@ -215,7 +214,7 @@ export function guessFlight(
       x = nx
       y = ny
     }
-    if (y > WATER_Y || x < -300 || x > WORLD_W + 300) break
+    if (y > state.sea || x < -300 || x > WORLD_W + 300) break
     while (mi < marks && markTicks[mi]! <= age) note(mi++, x, y, false)
     if (!contact) {
       fuse -= 1

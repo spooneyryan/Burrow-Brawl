@@ -226,6 +226,73 @@ export function generateTerrain(rng: RandomState, mirrored = false): Uint8Array 
   return terrain
 }
 
+// -- forts --------------------------------------------------------------------
+
+/** Which tower, left to right, a team's is: partners (first and second, third and fourth) on towers that mirror each other. */
+export function towerOf(team: number, towers: number): number {
+  return team % 2 === 0 ? team / 2 : towers - 1 - (team - 1) / 2
+}
+
+/** The stretch of the world a tower stands in: its middle, and how far either side of it is its own. */
+export function towerSpan(tower: number, towers: number): { middle: number; half: number } {
+  const span = WORLD_W / towers
+  return { middle: span * (tower + 0.5), half: span / 2 }
+}
+
+/**
+ * Forts (`Rules.forts`): a tower for each team, standing out of the sea with
+ * open water between them, so nobody can walk to anybody. Each flares out
+ * at its foot, has a parapet at both edges of its roof to duck behind, and a
+ * room inside with a window toward the middle of the world. All the towers
+ * are about one height; their walls are rough, each its own way.
+ */
+export function generateForts(rng: RandomState, towers: number, mirrored = false): Uint8Array {
+  const terrain = new Uint8Array(WORLD_W * WORLD_H)
+  const seed = nextInt(rng, 0x7fffffff)
+  const height = 380 + nextRandom(rng) * 70
+  const bottom = WATER_Y + 40
+  const span = WORLD_W / towers
+  const baseHalf = Math.min(165, span * 0.34)
+  const topHalf = baseHalf * 0.7
+  const wobble = (s: number, v: number): number => (noise1(s, v) - 0.5) * 2
+  for (let tower = 0; tower < towers; tower += 1) {
+    const s = seed + tower * 97
+    const { middle } = towerSpan(tower, towers)
+    const roof = height + (nextRandom(rng) - 0.5) * 16
+    const roomTop = roof + 62 + nextRandom(rng) * 26
+    const roomBottom = roomTop + 48 + nextRandom(rng) * 12
+    const roomHalf = topHalf - 32
+    // The window looks toward the middle; a tower in the middle looks both ways.
+    const toward = Math.abs(middle - WORLD_W / 2) < 1 ? 0 : middle < WORLD_W / 2 ? 1 : -1
+    const x0 = Math.max(0, Math.floor(middle - baseHalf - 14))
+    const x1 = Math.min(WORLD_W - 1, Math.ceil(middle + baseHalf + 14))
+    for (let y = Math.floor(roof - 24); y < WORLD_H; y += 1) {
+      const f = clamp01((y - roof) / (bottom - roof))
+      // Straight most of the way down, flaring out at the foot.
+      const half = topHalf + (baseHalf - topHalf) * f * f * f
+      const left = middle - half + wobble(s, y / 38) * 5
+      const right = middle + half + wobble(s + 1, y / 38) * 5
+      const row = y * WORLD_W
+      for (let x = x0; x <= x1; x += 1) {
+        if (x < left || x > right) continue
+        const top = roof + wobble(s + 2, x / 45) * 2.5
+        const dx = x - middle
+        let solid = y >= top
+        // The parapets: a low wall at each edge of the roof.
+        if (!solid && y >= top - 18 && (x < left + 11 || x > right - 11)) solid = true
+        // The room, and its window out.
+        if (solid && y >= roomTop && y < roomBottom) {
+          if (Math.abs(dx) < roomHalf) solid = false
+          else if (y >= roomTop + 10 && (toward === 0 || dx * toward > 0)) solid = false
+        }
+        if (solid) terrain[row + x] = 1
+      }
+    }
+  }
+  if (mirrored) mirrorTerrain(terrain)
+  return terrain
+}
+
 /**
  * Make the right half the left half turned round, in place: pixel x and
  * pixel `WORLD_W - 1 - x` agree on every row. The world is an even number of
