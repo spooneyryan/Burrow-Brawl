@@ -23,7 +23,7 @@ import type { CoopLobby } from '@ccllc/coop'
 import { CPU_PERSON, levelOf } from '../cpu/index.js'
 import type { StatusKind } from '../net/session.js'
 import { describeSetup, type MatchSetup } from '../setup.js'
-import { DEFAULT_RULES, FORTS_OFF, FORTS_ON, MIRROR_OFF, MIRROR_ON, MODE_FREE, PLACING_RANDOM, PLACING_TURNS, decodeLand, encodeLand, type Rules } from '../sim/index.js'
+import { DEFAULT_RULES, FORTS_OFF, FORTS_ON, MIRROR_OFF, MIRROR_ON, MODE_FREE, PLACING_RANDOM, PLACING_TURNS, decodeLand, encodeLand, growLand, type Rules } from '../sim/index.js'
 import { part } from './dom.js'
 import { drawLandThumbnail, openLandEditor } from './landEditor.js'
 import { openLandPicker } from './landPicker.js'
@@ -96,7 +96,19 @@ interface Count {
   hint?: string
 }
 
+/** What each goal is called on the home screen's stepper (`Rules.goal`). */
+const GOAL_NAMES: readonly string[] = ['Last standing', 'Hold the Hill', 'Truffle hunt', 'Guard the Queen']
+
 const COUNTS: readonly Count[] = [
+  {
+    key: 'goal',
+    label: 'To win',
+    values: [0, 1, 2, 3],
+    show: (v) => GOAL_NAMES[v] ?? String(v),
+    fewer: 'The goal before',
+    more: 'The next goal',
+    hint: 'Last standing: the last team with moles left wins. Hold the Hill: be alone on the glowing patch as turns end. Truffle hunt: dig out the most truffles. Guard the Queen: lose her and your team is out.',
+  },
   { key: 'teams', label: 'Teams', values: [2, 3, 4], show: String, fewer: 'Fewer teams', more: 'More teams' },
   {
     key: 'crittersPerTeam',
@@ -191,12 +203,18 @@ export function createMenu(root: HTMLElement, store: SettingsStore, actions: Men
   landSaved.id = 'land-saved'
   landSaved.textContent = 'Saved…'
   landSaved.title = 'Pick one of your saved lands for the next match'
+  const landRegrow = doc.createElement('button')
+  landRegrow.type = 'button'
+  landRegrow.className = 'clay clay-mint menu-small'
+  landRegrow.id = 'land-regrow'
+  landRegrow.textContent = 'Regenerate'
+  landRegrow.title = 'Grow a different land for the next match (mirrored, if Mirrored is on)'
   const landSide = doc.createElement('div')
   landSide.className = 'land-side'
   const landButtons = doc.createElement('div')
   landButtons.className = 'land-buttons'
   landThumb.after(landSide)
-  landButtons.append(landPaint, landSaved)
+  landButtons.append(landRegrow, landPaint, landSaved)
   landSide.append(landName, landButtons)
 
   const hostForm = part(root, '#host-form', HTMLFormElement)
@@ -264,7 +282,7 @@ export function createMenu(root: HTMLElement, store: SettingsStore, actions: Men
 
   const steppers: Stepper[] = COUNTS.map((count) => {
     const row = doc.createElement('div')
-    row.className = 'menu-count'
+    row.className = `menu-count menu-count-${count.key}`
     const label = doc.createElement('span')
     label.id = `count-${count.key}`
     label.textContent = count.label
@@ -325,6 +343,7 @@ export function createMenu(root: HTMLElement, store: SettingsStore, actions: Men
     placing.checked = rules.placing === PLACING_TURNS
     mirrored.checked = rules.mirrored === MIRROR_ON
     syncLandChoice()
+    syncThumb()
     for (const { count, row, output, fewer, more } of steppers) {
       const value = rules[count.key] as number
       // Free-for-all is always two teams, and has no turns to time.
@@ -341,6 +360,7 @@ export function createMenu(root: HTMLElement, store: SettingsStore, actions: Men
 
   // -- the land -------------------------------------------------------------------
 
+  /** What the thumbnail shows now: the painted text, or the grown land's seed and shape. */
   let thumbOf: string | null = null
 
   function syncLand(): void {
@@ -349,19 +369,42 @@ export function createMenu(root: HTMLElement, store: SettingsStore, actions: Men
     terrainGrown.classList.toggle('is-current', !painted)
     terrainPainted.classList.toggle('is-current', painted)
     const land = store.land
-    landThumb.hidden = land === null
     landPaint.textContent = land === null ? 'Paint…' : 'Repaint…'
-    const name = land === null ? '' : store.landFrom.name
+    const name = painted ? store.landFrom.name : ''
     landName.hidden = name === ''
     landName.textContent = name
     landName.title = name
-    landThumb.setAttribute('aria-label', name ? `The painted land: ${name}` : 'The painted land')
-    if (land !== null && land !== thumbOf) {
+    landRegrow.hidden = painted
+    syncThumb()
+  }
+
+  /**
+   * The thumbnail is the land the next match is on: the painted land, or the
+   * grown land as the rules grow it (hills or forts, mirrored or not, a fort
+   * per team), from the store's land seed. Regrown only when one of those
+   * changes.
+   */
+  function syncThumb(): void {
+    const land = store.land
+    if (store.usePainted && land !== null) {
+      landThumb.setAttribute('aria-label', store.landFrom.name ? `The painted land: ${store.landFrom.name}` : 'The painted land')
+      if (land === thumbOf) return
       const bitmap = decodeLand(land)
       if (bitmap) drawLandThumbnail(landThumb, bitmap)
       thumbOf = land
+      return
     }
+    const rules = store.rules
+    const forts = rules.forts === FORTS_ON
+    const mirror = rules.mirrored === MIRROR_ON
+    landThumb.setAttribute('aria-label', `The grown land for the next match${forts ? ', forts' : ''}${mirror ? ', mirrored' : ''}`)
+    const key = `grown:${store.landSeed}:${forts ? rules.teams : 0}:${mirror}`
+    if (key === thumbOf) return
+    drawLandThumbnail(landThumb, growLand(store.landSeed, rules.teams, forts, mirror))
+    thumbOf = key
   }
+
+  landRegrow.addEventListener('click', () => store.regenerateLand())
 
   let painter: { close(): void } | null = null
 

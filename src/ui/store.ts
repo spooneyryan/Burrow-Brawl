@@ -28,6 +28,7 @@
 // `onError` says so, rather than anything claiming it was saved.
 
 import { defineSettings, type SettingsField, type SettingsStore as ArcadeSettings } from '@ccllc/arcade/core'
+import { mintSeed } from '@ccllc/coop/determinism'
 import { bindingsFrom, bindingsPatch, defineBindingsSettings, type KeyBindings } from '../controls.js'
 import { CPU_PERSON, PLAYER_NAMES } from '../cpu/index.js'
 import { VIEW_MODES, type ViewMode } from '../render/api.js'
@@ -88,6 +89,11 @@ export interface SettingsStore {
   readonly usePainted: boolean
   /** The saved land the painted land is, by name and shelf id; empty name and null id when it is not one. */
   readonly landFrom: LandFrom
+  /**
+   * The seed grown land grows from (`growLand`): what the menu's preview shows
+   * and the next match plays on, until Regenerate. New each visit, not saved.
+   */
+  readonly landSeed: number
   readonly bindings: KeyBindings
   /** The most frames a second to draw. */
   readonly frameCap: FrameCap
@@ -109,6 +115,8 @@ export interface SettingsStore {
   /** Keep a painted land, and which saved land it is, if any. False when it could not be saved (it is still used this visit). */
   setLand(text: string | null, from?: LandFrom | null): boolean
   setUsePainted(use: boolean): void
+  /** A new land seed: a different grown land for the next match. */
+  regenerateLand(): void
   setBindings(bindings: KeyBindings): void
   setFrameCap(cap: number): void
   setView(view: ViewMode): void
@@ -302,6 +310,7 @@ export function createSettingsStore(onError: (message: string) => void): Setting
   let land: string | null = savedLand.get('land') || null
   if (land !== null && !decodeLand(land)) land = null
   let usePainted = land !== null && savedLand.get('use') === 'painted'
+  let landSeed = mintSeed()
   let landFrom: LandFrom =
     land !== null && savedLand.get('name') ? { name: savedLand.get('name') ?? '', id: savedLand.get('source') || null } : NO_SOURCE
   let bindings = bindingsFrom(savedKeys.all())
@@ -347,6 +356,9 @@ export function createSettingsStore(onError: (message: string) => void): Setting
     },
     get usePainted() {
       return usePainted && land !== null
+    },
+    get landSeed() {
+      return landSeed
     },
     get landFrom() {
       return landFrom
@@ -431,6 +443,13 @@ export function createSettingsStore(onError: (message: string) => void): Setting
       notify('land')
     },
 
+    regenerateLand() {
+      let next = mintSeed()
+      while (next === landSeed) next = mintSeed()
+      landSeed = next
+      notify('land')
+    },
+
     setBindings(next) {
       savedKeys.patch(bindingsPatch(next))
       bindings = bindingsFrom(savedKeys.all())
@@ -481,6 +500,7 @@ export function createSettingsStore(onError: (message: string) => void): Setting
         rules: normalizeRules(rules),
         teams: normalizeTeams(teams),
         land: usePainted && land !== null ? land : null,
+        landSeed: usePainted && land !== null ? null : landSeed,
       }
     },
 

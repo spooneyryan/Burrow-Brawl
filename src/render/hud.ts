@@ -8,7 +8,9 @@
 //                          team whose turn it is wears a ring in its colour.
 //                          With kin (`Rules.kin`) the bar is the playing
 //                          moles' health, and a slimmer one beside it counts
-//                          the team's kin left
+//                          the team's kin left. With a goal that scores
+//                          (Hold the Hill, Truffle hunt) a number beside
+//                          it: hill points of those that win, or truffles
 //   top-centre             one panel: seconds left in the turn (or the
 //                          retreat; blank in free-for-all, which has no
 //                          turns), and under it the wind as a word, an
@@ -39,6 +41,9 @@
 import { mountHud, normalizeHud, type HudDefinition, type HudView } from '@ccllc/arcade/hud'
 import type { Display, Viewport } from '@ccllc/arcade/platform'
 import {
+  GOAL_HILL,
+  GOAL_QUEEN,
+  GOAL_TRUFFLES,
   MAX_TEAMS,
   MODE_FREE,
   PHASE_FREE,
@@ -62,6 +67,7 @@ import { weaponIconUrl } from './weapon-icons.js'
 
 const teamField = (team: number): string => `team-${team}`
 const kinField = (team: number): string => `kin-${team}`
+const scoreField = (team: number): string => `score-${team}`
 /** Set on the HUD's root while the weapon readout is hidden. */
 const NO_WEAPON = 'data-no-weapon'
 /** The weapon shown, by id, for its icon. */
@@ -81,7 +87,12 @@ interface TeamLook {
   light: string
 }
 
-function buildHud(teams: readonly TeamLook[], kin: number): HudDefinition {
+/** The score readout's label for a goal, or '' for a goal with no score. */
+function scoreLabel(goal: number): string {
+  return goal === GOAL_HILL ? 'Hill' : goal === GOAL_TRUFFLES ? 'Truffles' : ''
+}
+
+function buildHud(teams: readonly TeamLook[], kin: number, goal: number): HudDefinition {
   const count = teams.length
   const crowded = count > 2
   const teamCss: string[] = []
@@ -90,7 +101,8 @@ function buildHud(teams: readonly TeamLook[], kin: number): HudDefinition {
     const look = teams[team]!
     const sel = `.hud-field[data-field="${teamField(team)}"]`
     const kinSel = `.hud-field[data-field="${kinField(team)}"]`
-    teamCss.push(`${sel}, ${kinSel} { --hud-accent: ${look.color}; --hud-label-color: ${look.light}; border-radius: 8px; }`)
+    const scoreSel = `.hud-field[data-field="${scoreField(team)}"]`
+    teamCss.push(`${sel}, ${kinSel}, ${scoreSel} { --hud-accent: ${look.color}; --hud-label-color: ${look.light}; border-radius: 8px; }`)
     teamCss.push(`${kinSel} { --hud-bar-width: ${crowded ? 90 : 110}px; --hud-bar-height: ${crowded ? 6 : 8}px; }`)
     // The right-hand side's bars drain toward the screen edge, mirroring the left's.
     if (seatOf(team) === 1) teamCss.push(`${sel} .hud-bar, ${kinSel} .hud-bar { transform: scaleX(-1); }`)
@@ -107,6 +119,16 @@ function buildHud(teams: readonly TeamLook[], kin: number): HudDefinition {
         low: 0.25,
         readout: 'value',
       })
+      if (scoreLabel(goal)) {
+        fields.push({
+          id: scoreField(team),
+          kind: 'text',
+          label: scoreLabel(goal),
+          slot: seat === 0 ? 'top-left' : 'top-right',
+          size: 'small',
+          maxLength: 7,
+        })
+      }
       if (kin > 0) {
         fields.push({
           id: kinField(team),
@@ -223,18 +245,21 @@ export function createGameHud(host: HTMLElement, display: Display): GameHud {
   // The teams the document was built for: how many, and each one's look.
   let looks: TeamLook[] = currentLooks(null, 2)
   let kinBuilt = 0
-  let view: HudView = mountHud(frame, buildHud(looks, kinBuilt))
+  let goalBuilt = 0
+  let view: HudView = mountHud(frame, buildHud(looks, kinBuilt, goalBuilt))
 
   // What each readout last showed, so a frame where nothing moved touches nothing.
   const bars: BarValue[] = []
   const barShown: number[] = []
   const kinBars: BarValue[] = []
   const kinShown: number[] = []
+  const scoreShown: string[] = []
   for (let team = 0; team < MAX_TEAMS; team += 1) {
     bars.push({ value: 0, max: 1 })
     barShown.push(NaN)
     kinBars.push({ value: 0, max: 1 })
     kinShown.push(NaN)
+    scoreShown.push('')
   }
   const windLeft: BarValue = { value: 0, max: WIND_MAX }
   const windRight: BarValue = { value: 0, max: WIND_MAX }
@@ -252,6 +277,7 @@ export function createGameHud(host: HTMLElement, display: Display): GameHud {
   function forget(): void {
     barShown.fill(NaN)
     kinShown.fill(NaN)
+    scoreShown.fill('\u0000')
     timerShown = '\u0000'
     weaponShown = '\u0000'
     ammoShown = '\u0000'
@@ -311,7 +337,8 @@ export function createGameHud(host: HTMLElement, display: Display): GameHud {
       // match may bring more teams or new colours; all of that is part of the
       // document, so any change means a new document.
       const kin = Math.max(0, state.rules.kin | 0)
-      let changed = count !== looks.length || kin !== kinBuilt
+      const goal = state.rules.goal | 0
+      let changed = count !== looks.length || kin !== kinBuilt || goal !== goalBuilt
       for (let team = 0; !changed && team < count; team += 1) {
         const look = looks[team]!
         const theme = teamTheme(team)
@@ -320,14 +347,17 @@ export function createGameHud(host: HTMLElement, display: Display): GameHud {
       if (changed) {
         looks = currentLooks(info, count)
         kinBuilt = kin
-        view.apply(buildHud(looks, kin))
+        goalBuilt = goal
+        view.apply(buildHud(looks, kin, goal))
         forget()
       }
       const root = view.element
 
       // Team health: the living playing moles, against what they started
       // with. And the kin left, against how many there were.
-      const full = Math.max(1, state.rules.health * state.rules.crittersPerTeam)
+      const per = state.rules.crittersPerTeam
+      const full = Math.max(1, goal === GOAL_QUEEN ? state.rules.queenHealth + state.rules.health * (per - 1) : state.rules.health * per)
+      const scoring = scoreLabel(goal) !== ''
       for (let team = 0; team < count; team += 1) {
         let sum = 0
         let kinLeft = 0
@@ -342,6 +372,14 @@ export function createGameHud(host: HTMLElement, display: Display): GameHud {
           bar.max = full
           barShown[team] = sum
           view.set(teamField(team), bar)
+        }
+        if (scoring) {
+          const points = state.score[team] ?? 0
+          const text = goal === GOAL_HILL ? `${points} / ${state.rules.hillPoints}` : String(points)
+          if (text !== scoreShown[team]) {
+            scoreShown[team] = text
+            view.set(scoreField(team), text)
+          }
         }
         if (kin > 0 && kinLeft !== kinShown[team]) {
           const kinBar = kinBars[team]!

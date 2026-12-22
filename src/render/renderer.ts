@@ -42,6 +42,7 @@ import {
   WATER_Y,
   WEAPONS,
   WORLD_W,
+  isQueen,
   seatOf,
   type GameEvent,
   type State,
@@ -53,6 +54,7 @@ import { createCamera, diggerResting, type DesignPoint } from './camera.js'
 import { createCritterPainter, drawPlacing } from './critters.js'
 import { createEffects } from './effects.js'
 import { createGameHud } from './hud.js'
+import { drawHill } from './goals.js'
 import { drawProjectiles } from './projectiles.js'
 import { createScene } from './scene.js'
 import { createSounds } from './sounds.js'
@@ -73,6 +75,7 @@ const SEA_TEXT = 'Sudden death — the sea is rising!'
 const SEA_COLOR = '#7fd3f5'
 const SEA_DARK = '#123a5c'
 /** The floating word over a crate taken: health, or a weapon. */
+const QUEEN_DARK = '#4a3608'
 const COLLECT_HEALTH = '#7ee081'
 const COLLECT_WEAPON = '#ffd166'
 /** Projectile slots remembered for the digger's grit (the list is short; more are drawn, not remembered). */
@@ -244,6 +247,7 @@ export function createRenderer(options: RendererOptions): Renderer {
     if (sw > 0 && sh > 0) ctx.drawImage(terrain.canvas, sx, sy, sw, sh, sx, sy, sw, sh)
     ctx.imageSmoothingEnabled = true
     effects.drawBehind(ctx)
+    drawHill(ctx, state, clock)
     critters.drawBodies(ctx, state, clock)
     drawProjectiles(ctx, state, clock)
     scene.drawWater(ctx, clock, seen, shownSea)
@@ -359,9 +363,28 @@ export function createRenderer(options: RendererOptions): Renderer {
           sounds.hurt()
           break
         }
-        case 'death':
+        case 'death': {
           sounds.death()
+          // Guard the Queen: her team is out, and everybody should know.
+          const critter = state.critters[event.critter]
+          if (critter && isQueen(state, critter)) {
+            effects.banner(`${nameOf(view, critter.team)} has lost its Queen!`, teamTheme(critter.team).color, QUEEN_DARK)
+          }
           break
+        }
+        case 'hill': {
+          const theme = teamTheme(event.team)
+          effects.floater(state.hillX, state.hillY - 70, `${event.score} / ${state.rules.hillPoints}`, theme.color)
+          sounds.chime()
+          break
+        }
+        case 'truffle': {
+          const theme = teamTheme(event.team)
+          effects.floater(event.x, event.y - 30, `Truffle! ${event.score}`, theme.color)
+          effects.shieldPop(event.x, event.y)
+          sounds.chime()
+          break
+        }
         case 'turn': {
           const theme = teamTheme(event.team)
           effects.banner(turnBanner(event.team, event.critter, state, view), theme.color, theme.dark)
@@ -536,9 +559,14 @@ function placeBanner(team: number, critterId: number, state: State, view: ViewIn
   return `Place ${mole}`
 }
 
-function turnBanner(team: number, critterId: number, state: State, view: ViewInfo): string {
+/** A team's name: the shell's, or the theme's. */
+function nameOf(view: ViewInfo, team: number): string {
   const given = view.teamNames[team]
-  const teamName = given && /\S/.test(given) ? given : teamTheme(team).name
+  return given && /\S/.test(given) ? given : teamTheme(team).name
+}
+
+function turnBanner(team: number, critterId: number, state: State, view: ViewInfo): string {
+  const teamName = nameOf(view, team)
   if (view.localSeat === null) {
     const critter = state.critters[critterId]
     return critter ? `${teamName} — ${critterName(team, critter.slot)}` : teamName

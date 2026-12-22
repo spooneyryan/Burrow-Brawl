@@ -20,14 +20,7 @@ needs no bump.
 
 ## Modes and rules
 
-9. **Hold the Hill.** A glowing patch is marked on the land. At the end of
-   each turn a team alone in it scores a point; the first to 5 wins. The
-   patch stays put even when the ground under it is blown away.
-11. **Truffle hunt.** Truffles are buried in the land. Blast or dig one free
-    and walk a mole onto it to claim it; the team with the most wins. Makes
-    the digger worth having, and a match can be won without killing anyone.
-12. **Guard the Queen.** Each team has one Queen mole, with a crown on its
-    hard hat and extra health. Lose her and the team loses.
+All the modes listed here so far are built (see Built).
 
 ## Weapons
 
@@ -253,3 +246,28 @@ Moved out of the list above when they were done.
   matching one marked. Also checked this day: pinch zoom in the 3D views,
   with synthetic two-finger touch (not on a real device): fingers apart
   zoom in, together zoom out. `RULES_VERSION` 12 for all four.
+- **9, 11, 12. Hold the Hill, Truffle hunt, Guard the Queen** (2026-12-22).
+  One rule, `Rules.goal` (GOAL_LAST, GOAL_HILL, GOAL_TRUFFLES,
+  GOAL_QUEEN): "To win" on the home screen's steppers and in Advanced
+  rules, with `hillPoints` (5), `truffles` (5) and `queenHealth` (200).
+  The last team standing always wins too. New state: `score` per team, and
+  `hillX`, `hillY`, all in the snapshot and the fingerprint (and copied
+  in `cloneState`). The hill is marked once at the start on ground near
+  the middle (`hillGround`: no gap of air taller than HILL_GAP under it, so
+  never a floating island) and stays put; a team alone on it (`onHill`)
+  scores as the world settles after each turn (free-for-all: every
+  HILL_FREE_EVERY), and `hillPoints` wins. Truffles are projectiles,
+  PROJ_TRUFFLE, lingering like crates: buried with earth all round them
+  TRUFFLE_BURY out (so no mole reaches one without digging), apart from
+  each other and the moles, in mirrored pairs on mirrored land. One drops
+  when the earth under it goes, sinks in the sea, and is claimed by the
+  first mole of a standing team within TRUFFLE_REACH; with none left, the
+  most claimed wins, or a draw. The Queen is each team's slot 0 (`isQueen`):
+  `teamStands` is false once she is gone. The CPU (src/cpu/judge.ts) counts
+  a point as POINT, a Queen's health QUEEN times a mole's, and is drawn to
+  the hill or to a truffle nearer to it than to any enemy; its long walk
+  (pass 5) heads for the goal. Drawn: the hill's glowing column and flag in
+  the holder's colour (`src/render/goals.ts`, and a box in 3D), truffles
+  with a light that shows through the earth (a halo sprite drawn over the
+  land in 3D), a crown and "Queen" on her label, scores beside the team
+  bars. Three new presets. `RULES_VERSION` 13.

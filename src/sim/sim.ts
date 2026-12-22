@@ -103,6 +103,20 @@ import {
   CRATE_ROUNDS,
   CRATE_HEALTH_SHARE,
   CRATE_DRIFT,
+  GOAL_HILL,
+  GOAL_QUEEN,
+  GOAL_TRUFFLES,
+  HILL_GAP,
+  HILL_DOWN,
+  HILL_FREE_EVERY,
+  HILL_HALF,
+  HILL_UP,
+  PROJ_TRUFFLE,
+  TRUFFLE_BURY,
+  TRUFFLE_FALL,
+  TRUFFLE_REACH,
+  TRUFFLE_R,
+  TRUFFLE_SPACING,
   PROJ_CLUSTER,
   PROJ_DIGBOMB,
   PROJ_DIGGER,
@@ -170,6 +184,7 @@ import {
   circleRing,
   generateForts,
   generateTerrain,
+  growLand,
   towerOf,
   towerSpan,
   isMirrored,
@@ -240,7 +255,12 @@ function fallbackWeapon(state: State, team: number): number {
  * A fresh match. `land`, when given, is a painted map (decodeLand) used in
  * place of growing one from the seed; it is copied, never kept.
  */
-export function createSim(seed: number, rules?: Partial<Rules>, land?: Uint8Array | null): State {
+/**
+ * A fresh match. Painted `land` is played as painted. Otherwise the land is
+ * grown: from `landSeed` when one is given (`growLand`, so a land picked in
+ * the menu's preview is the land played), else from the match's own seed.
+ */
+export function createSim(seed: number, rules?: Partial<Rules>, land?: Uint8Array | null, landSeed?: number | null): State {
   const state: State = {
     tick: 0,
     rngState: seed | 0,
@@ -271,6 +291,9 @@ export function createSim(seed: number, rules?: Partial<Rules>, land?: Uint8Arra
     nextSlot: [],
     prevInput: [],
     winner: WINNER_NONE,
+    score: [],
+    hillX: -1,
+    hillY: -1,
     events: [],
   }
   const teams = state.rules.teams
@@ -285,6 +308,7 @@ export function createSim(seed: number, rules?: Partial<Rules>, land?: Uint8Arra
     state.cooldown.push(0)
     state.aimHold.push(0)
     state.nextSlot.push(0)
+    state.score.push(0)
   }
   for (let seat = 0; seat < SEATS; seat += 1) state.prevInput.push(0)
   const painted = land !== null && land !== undefined && land.length === WORLD_W * WORLD_H
@@ -292,12 +316,20 @@ export function createSim(seed: number, rules?: Partial<Rules>, land?: Uint8Arra
   // and its moles stand in mirrored pairs only if it was painted mirrored.
   const mirrorWanted = state.rules.mirrored === MIRROR_ON
   const forts = !painted && state.rules.forts === FORTS_ON
-  state.terrain = painted ? land.slice() : forts ? generateForts(state, teams, mirrorWanted) : generateTerrain(state, mirrorWanted)
+  const grown = typeof landSeed === 'number'
+  state.terrain = painted
+    ? land.slice()
+    : grown
+      ? growLand(landSeed, teams, forts, mirrorWanted)
+      : forts
+        ? generateForts(state, teams, mirrorWanted)
+        : generateTerrain(state, mirrorWanted)
   const mirrored = mirrorWanted && (!painted || isMirrored(state.terrain))
   // Seeded from what was actually grown, so two machines whose generators
   // disagreed would say so at the first fingerprint rather than much later.
   state.terrainHash = terrainChecksum(state.terrain, FINGERPRINT_SEED)
   placeCritters(state, mirrored, forts)
+  setGoal(state, mirrored)
   if (state.rules.placing === PLACING_TURNS) {
     beginPlacing(state)
   } else if (state.rules.mode === MODE_FREE) {
@@ -764,9 +796,14 @@ function placeForThem(state: State): void {
  * Is the team still in the match? While it has a playing mole, and, when
  * there are kin, a kin too: losing either all of its playing moles or all of
  * its kin puts it out. An out team's kin and moles stay where they are, but
- * it takes no more turns. A zombie counts as gone already: it is.
+ * it takes no more turns. A zombie counts as gone already: it is. With
+ * Guard the Queen, so does a team whose Queen is gone.
  */
 export function teamStands(state: State, team: number): boolean {
+  if (state.rules.goal === GOAL_QUEEN) {
+    const queen = state.critters[team * state.rules.crittersPerTeam]
+    if (!queen || !queen.alive || queen.zombie > 0) return false
+  }
   let playing = false
   let kin = state.rules.kin <= 0
   for (const critter of state.critters) {
@@ -901,6 +938,9 @@ function advancePhase(state: State): void {
     return
   }
 
+  // Once a turn, here: whoever is alone on the hill scores.
+  scoreHill(state)
+
   const teams = state.rules.teams
   let standing = 0
   let last = WINNER_NONE
@@ -912,6 +952,11 @@ function advancePhase(state: State): void {
   }
   if (standing <= 1) {
     finish(state, standing === 1 ? last : WINNER_DRAW)
+    return
+  }
+  const reached = goalWinner(state)
+  if (reached !== WINNER_NONE) {
+    finish(state, reached)
     return
   }
   let team = state.activeTeam
@@ -1054,6 +1099,8 @@ function advanceFree(state: State): void {
     if (!current || !current.alive || current.hp <= 0 || current.zombie > 0) select(state, team, nextMole(state, team, state.selected[team]!))
   }
 
+  if (state.tick % HILL_FREE_EVERY === 0) scoreHill(state)
+
   let standing = 0
   let last = WINNER_NONE
   for (let team = 0; team < teams; team += 1) {
@@ -1064,6 +1111,8 @@ function advanceFree(state: State): void {
   }
   if (standing > 1) {
     state.settleTicks = 0
+    const reached = goalWinner(state)
+    if (reached !== WINNER_NONE) finish(state, reached)
     return
   }
   // One team left (or none): over once nothing is still flying or falling,
@@ -1720,7 +1769,7 @@ function drop(state: State, p: Projectile): void {
 // came in counts); in free-for-all, ticks.
 
 /** Is this something that stays put and is not waited for: a poison cloud, or a flame on the ground? */
-const lingering = (p: Projectile): boolean => p.kind === PROJ_CLOUD || p.kind === PROJ_CRATE || (p.kind === PROJ_FLAME && p.dug > 0)
+const lingering = (p: Projectile): boolean => p.kind === PROJ_CLOUD || p.kind === PROJ_CRATE || p.kind === PROJ_TRUFFLE || (p.kind === PROJ_FLAME && p.dug > 0)
 
 /**
  * A molotov breaks: its flames, thrown up and out from the match's own
@@ -1955,6 +2004,228 @@ function collect(state: State, critter: Critter, crate: Projectile): void {
     }
   }
   state.events.push({ type: 'collect', critter: critter.id, x: crate.x, y: crate.y, health, weapon, rounds })
+}
+
+// -- goals ----------------------------------------------------------------------
+//
+// `Rules.goal`. Whatever it is, the last team standing wins; a goal adds
+// another way. Hold the Hill: a patch marked on the ground near the middle at
+// the start, which stays put whatever happens to the ground; a team alone on
+// it as a turn ends (free-for-all: every HILL_FREE_EVERY ticks) scores, and
+// `hillPoints` wins. Truffle hunt: truffles buried where no mole can reach
+// without digging; a mole that comes near one claims it, and once none are
+// left (claimed, or sunk) the team with the most wins, or it is a draw.
+// Guard the Queen: each team's first mole is its Queen, with
+// `queenHealth`; with her gone the team is out (`teamStands`).
+
+function setGoal(state: State, mirrored: boolean): void {
+  const rules = state.rules
+  if (rules.goal === GOAL_QUEEN) {
+    const per = rules.crittersPerTeam
+    for (let team = 0; team < rules.teams; team += 1) state.critters[team * per]!.hp = rules.queenHealth
+  } else if (rules.goal === GOAL_HILL) {
+    markHill(state)
+  } else if (rules.goal === GOAL_TRUFFLES) {
+    buryTruffles(state, mirrored)
+  }
+}
+
+/** A team's Queen (Guard the Queen). */
+export const isQueen = (state: State, critter: Critter): boolean => state.rules.goal === GOAL_QUEEN && critter.slot === 0
+
+/** The top of the ground in column `x`, above the sea, or -1. */
+function groundTop(state: State, x: number): number {
+  for (let y = 0; y < state.sea; y += 1) if (solidAt(state.terrain, x, y)) return y
+  return -1
+}
+
+/**
+ * Ground in column `x` fit for the hill: the highest a mole can stand on with
+ * no gap of air under it taller than HILL_GAP, so not a floating island
+ * nobody can reach. -1 if there is none.
+ */
+function hillGround(state: State, x: number): number {
+  const terrain = state.terrain
+  const sea = state.sea
+  let y = 0
+  while (y < sea) {
+    while (y < sea && !solidAt(terrain, x, y)) y += 1
+    if (y >= sea) return -1
+    const top = y
+    let gap = 0
+    let widest = 0
+    for (let k = top; k < sea; k += 1) {
+      gap = solidAt(terrain, x, k) ? 0 : gap + 1
+      if (gap > widest) widest = gap
+    }
+    let open = true
+    for (let k = 1; k <= CRITTER_R * 2 + 2 && open; k += 1) if (solidAt(terrain, x, top - k)) open = false
+    if (open && top > HILL_UP && widest <= HILL_GAP) return top
+    while (y < sea && solidAt(terrain, x, y)) y += 1
+  }
+  return -1
+}
+
+/** The hill: on ground nearest the middle (`hillGround`), either side first by chance. */
+function markHill(state: State): void {
+  const middle = WORLD_W >> 1
+  const side = nextInt(state, 2) === 0 ? -1 : 1
+  for (let d = 0; d < middle - HILL_HALF; d += 4) {
+    for (const x of d === 0 ? [middle] : [middle + side * d, middle - side * d]) {
+      const y = hillGround(state, x)
+      if (y >= 0) {
+        state.hillX = x
+        state.hillY = y
+        return
+      }
+    }
+  }
+}
+
+/** Is the critter on the hill? */
+export function onHill(state: State, critter: Critter): boolean {
+  if (state.hillX < 0) return false
+  return Math.abs(critter.x - state.hillX) <= HILL_HALF && critter.y >= state.hillY - HILL_UP && critter.y <= state.hillY + HILL_DOWN
+}
+
+/** Hold the Hill: a point to the team alone on the hill, if one is. */
+function scoreHill(state: State): void {
+  if (state.rules.goal !== GOAL_HILL || state.hillX < 0) return
+  let holder = -1
+  for (const c of state.critters) {
+    if (!c.alive || c.hp <= 0 || c.zombie > 0 || !onHill(state, c) || !teamStands(state, c.team)) continue
+    if (holder < 0) holder = c.team
+    else if (holder !== c.team) return
+  }
+  if (holder < 0) return
+  state.score[holder] = state.score[holder]! + 1
+  state.events.push({ type: 'hill', team: holder, score: state.score[holder]! })
+}
+
+/** Earth all round (x, y), TRUFFLE_BURY out, and clear of the sea. */
+function buried(state: State, x: number, y: number): boolean {
+  if (y + TRUFFLE_BURY >= state.sea - 4) return false
+  const r2 = TRUFFLE_BURY * TRUFFLE_BURY
+  for (let dy = -TRUFFLE_BURY; dy <= TRUFFLE_BURY; dy += 2) {
+    for (let dx = -TRUFFLE_BURY; dx <= TRUFFLE_BURY; dx += 2) {
+      if (dx * dx + dy * dy <= r2 && !solidAt(state.terrain, x + dx, y + dy)) return false
+    }
+  }
+  return true
+}
+
+/** A place to bury a truffle, between columns lo and hi, that `fits`. */
+function truffleSpot(state: State, lo: number, hi: number, fits: (x: number, y: number) => boolean): { x: number; y: number } | null {
+  for (let tries = 0; tries < 80; tries += 1) {
+    const x = lo + nextInt(state, hi - lo + 1)
+    const top = groundTop(state, x)
+    if (top < 0) continue
+    const y = top + TRUFFLE_BURY + 4 + nextInt(state, 90)
+    if (fits(x, y)) return { x, y }
+  }
+  return null
+}
+
+/**
+ * Bury `Rules.truffles`, apart from each other and from the moles. On
+ * mirrored land, in mirrored pairs, and an odd one in the middle if there is
+ * earth there to hold it.
+ */
+function buryTruffles(state: State, mirrored: boolean): void {
+  const spots: { x: number; y: number }[] = []
+  const fits = (x: number, y: number): boolean =>
+    buried(state, x, y) &&
+    spots.every((s) => Math.hypot(s.x - x, s.y - y) >= TRUFFLE_SPACING) &&
+    state.critters.every((c) => Math.hypot(c.x - x, c.y - y) >= 40)
+  const want = state.rules.truffles
+  const edge = TRUFFLE_BURY + 20
+  if (mirrored) {
+    const middle = WORLD_W >> 1
+    if (want % 2 === 1) {
+      const one = truffleSpot(state, middle, middle, fits)
+      if (one) spots.push(one)
+    }
+    for (let k = 0; k < want >> 1; k += 1) {
+      const spot = truffleSpot(state, edge, middle - (TRUFFLE_SPACING >> 1), (x, y) => fits(x, y) && fits(WORLD_W - 1 - x, y))
+      if (!spot) continue
+      spots.push(spot, { x: WORLD_W - 1 - spot.x, y: spot.y })
+    }
+  } else {
+    for (let k = 0; k < want; k += 1) {
+      const spot = truffleSpot(state, edge, WORLD_W - 1 - edge, fits)
+      if (spot) spots.push(spot)
+    }
+  }
+  for (const spot of spots) {
+    const truffle = newProjectile(PROJ_TRUFFLE, spot.x, spot.y, 0, 0, 0, -1)
+    truffle.dug = 1
+    state.projectiles.push(truffle)
+  }
+}
+
+/** One tick of a truffle. False once it is gone: claimed, or sunk. */
+function flyTruffle(state: State, p: Projectile): boolean {
+  p.age += 1
+  const terrain = state.terrain
+  const x = Math.round(p.x)
+  if (!solidAt(terrain, x, Math.round(p.y) + TRUFFLE_R + 1)) {
+    p.dug = 0
+    for (let i = 0; i < TRUFFLE_FALL; i += 1) {
+      if (solidAt(terrain, x, Math.round(p.y) + TRUFFLE_R + 1)) {
+        p.dug = 1
+        state.events.push({ type: 'land', critter: -1, x: p.x, y: p.y + TRUFFLE_R - CRITTER_R })
+        break
+      }
+      p.y += 1
+    }
+  }
+  if (p.y > state.sea) {
+    state.events.push({ type: 'splash', x: p.x, y: state.sea })
+    return false
+  }
+  for (const critter of state.critters) {
+    if (!critter.alive || critter.zombie > 0 || critter.hp <= 0) continue
+    const dx = critter.x - p.x
+    const dy = critter.y - p.y
+    if (dx * dx + dy * dy > TRUFFLE_REACH * TRUFFLE_REACH) continue
+    if (!teamStands(state, critter.team)) continue
+    const team = critter.team
+    state.score[team] = state.score[team]! + 1
+    state.events.push({ type: 'truffle', critter: critter.id, team, x: p.x, y: p.y, score: state.score[team]! })
+    return false
+  }
+  return true
+}
+
+/**
+ * The goal's own way to end the match: a team, WINNER_DRAW, or WINNER_NONE
+ * to play on. Asked once nobody has won by being the last team standing.
+ */
+function goalWinner(state: State): number {
+  const rules = state.rules
+  if (rules.goal === GOAL_HILL) {
+    for (let team = 0; team < rules.teams; team += 1) {
+      if (state.score[team]! >= rules.hillPoints && teamStands(state, team)) return team
+    }
+  } else if (rules.goal === GOAL_TRUFFLES) {
+    for (const p of state.projectiles) if (p.kind === PROJ_TRUFFLE) return WINNER_NONE
+    let best = WINNER_NONE
+    let most = -1
+    let tied = false
+    for (let team = 0; team < rules.teams; team += 1) {
+      if (!teamStands(state, team)) continue
+      const score = state.score[team]!
+      if (score > most) {
+        most = score
+        best = team
+        tied = false
+      } else if (score === most) {
+        tied = true
+      }
+    }
+    return tied ? WINNER_DRAW : best
+  }
+  return WINNER_NONE
 }
 
 // -- the roller ------------------------------------------------------------------
@@ -2225,7 +2496,9 @@ function updateProjectiles(state: State): void {
                 ? flyCloud(state, projectile)
                 : kind === PROJ_CRATE
                   ? flyCrate(state, projectile)
-                  : flyProjectile(state, projectile)
+                  : kind === PROJ_TRUFFLE
+                    ? flyTruffle(state, projectile)
+                    : flyProjectile(state, projectile)
     if (alive) {
       list[kept] = projectile
       kept += 1

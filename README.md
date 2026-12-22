@@ -90,6 +90,10 @@ rest), and **Controls** shows the keys:
   them, so nobody can walk over and it is all aiming. Each tower has a low
   wall at both edges of its roof to duck behind, and a room inside with a
   window toward the enemy; the moles start spread over their own tower.
+  For grown land and Forts, the picture under the choice is the land the
+  next match is played on, mirrored when **Mirrored** is on; **Regenerate**
+  grows a different one until you like it. Play again and a rematch keep
+  it; a new visit grows a new one.
   **Painted**: **Paint…** opens a painter
   with a brush, an eraser, lines, rectangles, ellipses and a fill, a mirror
   for fair maps, and undo. Start from a grown hill, a blank sky, flat
@@ -105,6 +109,25 @@ rest), and **Controls** shows the keys:
   with three, the third team's moles are their own mirror. Painted land is
   played as painted, but a land painted with the painter's mirror gets
   mirrored places too. Moles placed by hand go where they are put.
+- **To win.** Beside the counts on the home screen (and in **Settings,
+  Advanced rules**). Whatever is chosen, the last team with moles left
+  wins.
+  - **Last standing**: that alone.
+  - **Hold the Hill**: a glowing patch with a flag is marked on the ground
+    near the middle at the start, and stays there whatever is blown away
+    under it. A team alone on it as a turn ends scores a point (in
+    free-for-all, every five seconds), and five points win. The flag and
+    the glow take the colour of the team holding it.
+  - **Truffle hunt**: five truffles are buried in the land, deep enough
+    that no mole can reach one without blasting or digging it free. They
+    glow through the earth, so everybody knows where to dig. A mole that
+    reaches one claims it for its team; one whose ground is blown away
+    drops, and the sea takes one that falls in. When none are left, the
+    team with the most wins.
+  - **Guard the Queen**: each team's first mole is its Queen, with a crown
+    and 200 health. Lose her and the team is out, whoever else is left.
+  The number of hill points, truffles and the Queen's health are in
+  Advanced rules; the scores show beside the team bars.
 - **Sudden death.** **Sudden death after** (in **Settings, Advanced
   rules**; off unless set) a number of turns, the sea rises a step (30 px
   to start with) at the end of every turn, and whoever it reaches drowns,
@@ -123,7 +146,7 @@ rest), and **Controls** shows the keys:
 game plays by, from the pause between turns, walking speed and jump height
 to each weapon's rounds, damage and crater size. At its top are
 **presets**, a whole set of rules in one click: Standard, Quick match,
-Forts, Fair fight, Sudden death, Supply drops, Low gravity, Gale, Shotguns
+Forts, Hold the Hill, Truffle hunt, Guard the Queen, Fair fight, Sudden death, Supply drops, Low gravity, Gale, Shotguns
 only and One mole each. A preset is every rule at its default but its own
 few, and keeps the mode, the number of teams and placing; the one the
 rules match now is marked. **Display**: the view

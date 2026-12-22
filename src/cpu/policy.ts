@@ -31,6 +31,7 @@ import {
   PHASE_TURN,
   PROJ_CLOUD,
   PROJ_CRATE,
+  PROJ_TRUFFLE,
   PROJ_DIGBOMB,
   PROJ_DIGGER,
   PROJ_FLAME,
@@ -385,7 +386,7 @@ export function digging(state: State, team: number): boolean {
 /** Nothing flying, falling or rolling. */
 export function still(state: State): boolean {
   for (const p of state.projectiles) {
-    if (p.kind === PROJ_CLOUD || p.kind === PROJ_CRATE) continue
+    if (p.kind === PROJ_CLOUD || p.kind === PROJ_CRATE || p.kind === PROJ_TRUFFLE) continue
     if (p.kind === PROJ_FLAME && p.dug > 0) continue
     if (p.kind === PROJ_DIGGER && p.dug > 0 && p.budget <= 0) continue
     return false

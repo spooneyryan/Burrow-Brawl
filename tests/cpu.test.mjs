@@ -8,6 +8,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  GOAL_HILL,
+  GOAL_QUEEN,
+  GOAL_TRUFFLES,
+  HILL_HALF,
   MODE_FREE,
   PHASE_OVER,
   PHASE_TURN,
@@ -209,4 +213,37 @@ test('hard beats easy', () => {
   }
   assert.equal(state.phase, PHASE_OVER, `no winner after ${state.turnNumber} turns`)
   assert.equal(state.winner, 0, 'easy won')
+})
+
+// -- the goals -----------------------------------------------------------------
+
+test('Hold the Hill: with nobody worth shooting, the CPU walks onto the hill', () => {
+  // A shotgun only, against an enemy with health to spare: the hill is the better plan.
+  const ammo = WEAPONS.map((w) => (w.kind === 'hitscan' ? -1 : 0))
+  const { state, mole } = duel({ gap: 600, enemyHp: 1000, rules: { goal: GOAL_HILL, ammo } })
+  assert.equal(state.hillX, WORLD_W / 2)
+  const pilot = createPilot(() => [CPU_HARD, CPU_HARD], createLocalThinker(dice(), 0), dice(3))
+  playTurn(state, pilot)
+  assert.ok(Math.abs(mole.x - state.hillX) <= HILL_HALF, `it stopped at ${Math.round(mole.x)}, the hill is at ${state.hillX}`)
+})
+
+test('the judge: a truffle or a hill point is worth a lot, and a Queen more than a mole', () => {
+  const { state, mole, enemy } = duel({ rules: { goal: GOAL_TRUFFLES } })
+  const before = measure(state, mole.team)
+  const after = cloneState(state)
+  after.score[mole.team] += 1
+  assert.ok(judge(before, after, mole.team, mole.id) > 60)
+  const theirs = cloneState(state)
+  theirs.score[enemy.team] += 1
+  assert.ok(judge(before, theirs, mole.team, mole.id) < -60)
+
+  const queens = createSim(5, { crittersPerTeam: 2, goal: GOAL_QUEEN, windMax: 0 }, flatLand(600))
+  const team = queens.activeTeam
+  const was = measure(queens, team)
+  const other = 1 - team
+  const hitQueen = cloneState(queens)
+  hitQueen.critters[other * 2].hp -= 30
+  const hitMole = cloneState(queens)
+  hitMole.critters[other * 2 + 1].hp -= 30
+  assert.ok(judge(was, hitQueen, team, -1) > 2 * judge(was, hitMole, team, -1))
 })

@@ -20,6 +20,8 @@ import {
   PROJ_CLOUD,
   PROJ_CLUSTER,
   PROJ_CRATE,
+  PROJ_TRUFFLE,
+  TRUFFLE_R,
   CRATE_HALF,
   PROJ_DIGBOMB,
   PROJ_DIGGER,
@@ -77,6 +79,7 @@ export function drawProjectiles(ctx: CanvasRenderingContext2D, state: State, clo
     else if (p.kind === PROJ_CLUSTER) drawGrenade(ctx, p, '#c2452f', true)
     else if (p.kind === PROJ_BOMBLET) drawBomblet(ctx, p)
     else if (p.kind === PROJ_CRATE) drawCrate(ctx, p, clock)
+    else if (p.kind === PROJ_TRUFFLE) drawTruffle(ctx, p, clock)
   }
   // Fuse countdowns last, on top of every body, in one batch of text state.
   ctx.font = FUSE_FONT
@@ -104,6 +107,60 @@ export function drawProjectiles(ctx: CanvasRenderingContext2D, state: State, clo
  * A supply crate: a wooden box with a red cross (health) or the weapon in it
  * on its face, under a striped parachute while it is coming down.
  */
+/**
+ * A truffle: a knobbly dark lump, seen through the earth it is buried in so
+ * everybody knows where to dig, with a ring that pulses and a glint.
+ */
+function drawTruffle(ctx: CanvasRenderingContext2D, p: Projectile, clock: number): void {
+  const r = TRUFFLE_R
+  const pulse = (clock * 0.8 + p.x * 0.013) % 1
+  ctx.save()
+  ctx.translate(p.x, p.y)
+  // A soft light behind it, so it reads against the earth.
+  const light = ctx.createRadialGradient(0, 0, r * 0.5, 0, 0, r * 2.8)
+  light.addColorStop(0, 'rgba(255, 236, 170, 0.85)')
+  light.addColorStop(1, 'rgba(255, 236, 170, 0)')
+  ctx.fillStyle = light
+  ctx.beginPath()
+  ctx.arc(0, 0, r * 2.8, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.beginPath()
+  ctx.arc(0, 0, r + 3 + pulse * 11, 0, Math.PI * 2)
+  ctx.globalAlpha = 0.8 * (1 - pulse)
+  ctx.lineWidth = 2
+  ctx.strokeStyle = '#ffe9a8'
+  ctx.stroke()
+  ctx.globalAlpha = 1
+  ctx.beginPath()
+  for (let k = 0; k < 9; k += 1) {
+    const a = (k / 9) * Math.PI * 2
+    const bump = r + (k % 2 === 0 ? 1.2 : -0.4)
+    if (k === 0) ctx.moveTo(Math.cos(a) * bump, Math.sin(a) * bump)
+    else ctx.lineTo(Math.cos(a) * bump, Math.sin(a) * bump)
+  }
+  ctx.closePath()
+  ctx.fillStyle = '#3d2a22'
+  ctx.fill()
+  ctx.lineWidth = 1.2
+  ctx.strokeStyle = '#1c120d'
+  ctx.stroke()
+  ctx.fillStyle = '#6b4a3a'
+  for (const [dx, dy] of [[-2, -2], [2, 1], [-1, 2.5], [2.5, -2.5]] as const) {
+    ctx.beginPath()
+    ctx.arc(dx, dy, 0.9, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  const glint = Math.max(0, Math.sin(clock * 2 + p.x))
+  if (glint > 0.6) {
+    ctx.globalAlpha = (glint - 0.6) * 2.5
+    ctx.fillStyle = '#fff6d8'
+    ctx.beginPath()
+    ctx.arc(-2.2, -2.6, 1.4, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.restore()
+}
+
 function drawCrate(ctx: CanvasRenderingContext2D, p: Projectile, clock: number): void {
   const h = CRATE_HALF
   const sway = p.dug > 0 ? 0 : Math.sin(clock * 2.2 + p.x * 0.05) * 0.12

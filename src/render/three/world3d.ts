@@ -38,6 +38,11 @@ import {
   PROJ_CLOUD,
   PROJ_CLUSTER,
   PROJ_CRATE,
+  PROJ_TRUFFLE,
+  HILL_DOWN,
+  HILL_HALF,
+  HILL_UP,
+  TRUFFLE_R,
   PROJ_DIGBOMB,
   PROJ_DIGGER,
   PROJ_FLAME,
@@ -55,6 +60,7 @@ import {
   WORLD_W,
   aimVector,
   isKin,
+  isQueen,
   placeSpot,
   seatOf,
   type Critter,
@@ -64,6 +70,7 @@ import {
 import { critterName, teamTheme } from '../../theme.js'
 import type { ViewInfo } from '../api.js'
 import { FONT_STACK, TEXT_OUTLINE, outlinedText, roundRectPath } from '../canvas-util.js'
+import { hillColor } from '../goals.js'
 import { createMole3d, type Mole3d } from './mole3d.js'
 import { createParticles } from './particles.js'
 import { createRimBuilder } from './rim.js'
@@ -441,6 +448,39 @@ export function createWorld3d(host: HTMLElement, before: HTMLCanvasElement): Wor
     return look
   }
 
+  // -- the goals: the hill's column of light and its flag; truffles, each a
+  // dark lump with a halo that shows through the earth it is buried in
+  const hillGroup = new THREE.Group()
+  const hillGlow = new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide })
+  const hillColumn = new THREE.Mesh(new THREE.BoxGeometry(HILL_HALF * 2, HILL_UP + HILL_DOWN, HALF * 2 + 6), hillGlow)
+  hillColumn.position.y = (HILL_UP - HILL_DOWN) / 2
+  hillColumn.renderOrder = 3
+  const hillPole = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 48, 6), new THREE.MeshLambertMaterial({ color: 0x5b4632 }))
+  hillPole.position.y = 24
+  const hillCloth = new THREE.MeshLambertMaterial({ color: 0xffd166, side: THREE.DoubleSide })
+  const hillFlag = new THREE.Mesh(new THREE.PlaneGeometry(20, 13), hillCloth)
+  hillFlag.position.set(10, 41, 0)
+  hillGroup.add(hillColumn, hillPole, hillFlag)
+  hillGroup.visible = false
+  scene.add(hillGroup)
+  const truffleShape = new THREE.DodecahedronGeometry(TRUFFLE_R + 0.5, 0)
+  const truffleSkin = new THREE.MeshLambertMaterial({ color: 0x3d2a22 })
+  const truffles: { mesh: THREE.Mesh; halo: THREE.Sprite }[] = []
+  function truffleLook(i: number): (typeof truffles)[number] {
+    let look = truffles[i]
+    if (!look) {
+      const mesh = new THREE.Mesh(truffleShape, truffleSkin)
+      const halo = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: disc, color: 0xffe08a, transparent: true, depthTest: false, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }),
+      )
+      halo.renderOrder = 6
+      scene.add(mesh, halo)
+      look = { mesh, halo }
+      truffles[i] = look
+    }
+    return look
+  }
+
   // -- bursts: a flash that swells and fades, shotgun tracers, and the particles
   const particles = createParticles()
   scene.add(particles.object)
@@ -704,7 +744,7 @@ export function createWorld3d(host: HTMLElement, before: HTMLCanvasElement): Wor
         {
           x: critter.x, y: critter.y, facing: critter.facing, grounded: critter.grounded, vx: critter.vx, walking,
           flash: since < HURT_FLASH ? 1 - since / HURT_FLASH : 0,
-          kin: isKin(critter), zombie: critter.zombie > 0, color: hex(teamTheme(critter.team).color),
+          kin: isKin(critter), zombie: critter.zombie > 0, queen: isQueen(state, critter), color: hex(teamTheme(critter.team).color),
           held: holding ? (state.weapon[critter.team] ?? WEAPON_ROCKET) : -1,
           aimX: aim.x, aimY: aim.y, shield: critter.shield > 0, eyes: critter === eyes,
         },
@@ -806,7 +846,7 @@ export function createWorld3d(host: HTMLElement, before: HTMLCanvasElement): Wor
         ghost.update(
           {
             x: spot.x, y: spot.y - Math.abs(Math.sin(clock * 4)) * 3, facing: spot.x < WORLD_W / 2 ? 1 : -1, grounded: true, vx: 0,
-            walking: false, flash: 0.25 + Math.sin(clock * 5) * 0.15, kin: false, zombie: false, color, held: -1, aimX: 1, aimY: 0,
+            walking: false, flash: 0.25 + Math.sin(clock * 5) * 0.15, kin: false, zombie: false, queen: false, color, held: -1, aimX: 1, aimY: 0,
             shield: false, eyes: false,
           },
           clock,
@@ -815,10 +855,35 @@ export function createWorld3d(host: HTMLElement, before: HTMLCanvasElement): Wor
       }
     }
 
+    // -- the goals
+    hillGroup.visible = state.hillX >= 0
+    if (hillGroup.visible) {
+      hillGroup.position.set(state.hillX, -state.hillY, 0)
+      const color = hillColor(state)
+      hillGlow.color.set(color)
+      hillGlow.opacity = 0.12 + Math.sin(clock * 2.4) * 0.05
+      hillCloth.color.set(color)
+      hillFlag.rotation.y = Math.sin(clock * 5) * 0.25
+    }
+
     // -- shots
     let crateCount = 0
+    let truffleCount = 0
     for (let i = 0; i < state.projectiles.length; i += 1) {
       const p = state.projectiles[i]!
+      if (p.kind === PROJ_TRUFFLE) {
+        if (shots[i]) shots[i]!.mesh.visible = false
+        const look = truffleLook(truffleCount)
+        truffleCount += 1
+        look.mesh.visible = look.halo.visible = true
+        look.mesh.position.set(p.x, -p.y, 0)
+        look.mesh.rotation.set(p.x, p.y, 0)
+        const pulse = (clock * 0.8 + p.x * 0.013) % 1
+        look.halo.position.set(p.x, -p.y, 0)
+        look.halo.scale.setScalar(30 + pulse * 16)
+        look.halo.material.opacity = 0.95 - 0.45 * pulse
+        continue
+      }
       if (p.kind === PROJ_CRATE) {
         if (shots[i]) shots[i]!.mesh.visible = false
         const look = crateLook(crateCount)
@@ -882,6 +947,7 @@ export function createWorld3d(host: HTMLElement, before: HTMLCanvasElement): Wor
     }
     for (let i = state.projectiles.length; i < shots.length; i += 1) shots[i]!.mesh.visible = false
     for (let i = crateCount; i < crates.length; i += 1) crates[i]!.group.visible = false
+    for (let i = truffleCount; i < truffles.length; i += 1) truffles[i]!.mesh.visible = truffles[i]!.halo.visible = false
 
     // -- bursts
     for (const flash of flashes) {
@@ -1044,7 +1110,7 @@ export function createWorld3d(host: HTMLElement, before: HTMLCanvasElement): Wor
       ctx.globalAlpha = eyes && !sees(state, eyes, critter) ? 0.4 : 1
       const text = critter.zombie > 0 ? 'Zombie' : String(Math.max(0, Math.round(critter.hp)))
       outlinedText(ctx, text, screen.x, screen.y, critter.zombie > 0 ? '#c9ff8a' : '#ffffff')
-      if (!kin) outlinedText(ctx, critterName(critter.team, critter.slot), screen.x, screen.y - 14, theme.color)
+      if (!kin) outlinedText(ctx, isQueen(state, critter) ? `Queen ${critterName(critter.team, critter.slot)}` : critterName(critter.team, critter.slot), screen.x, screen.y - 14, theme.color)
     }
     ctx.globalAlpha = 1
     if (placing && spot && project(spot.x, spot.y - CRITTER_R - 16)) {
@@ -1150,6 +1216,14 @@ export function createWorld3d(host: HTMLElement, before: HTMLCanvasElement): Wor
             const critter = state.critters[event.critter]
             if (critter) puffAt(critter.x, critter.y, 12, 0.8, 0.9, 1, 70, 3.2, 0, 0.5)
           }
+          break
+        case 'hill':
+          floaters.push({ x: state.hillX, y: state.hillY - 70, text: `${event.score} / ${state.rules.hillPoints}`, color: teamTheme(event.team).color, age: 0 })
+          if (floaters.length > 24) floaters.shift()
+          break
+        case 'truffle':
+          floaters.push({ x: event.x, y: event.y - 30, text: `Truffle! ${event.score}`, color: teamTheme(event.team).color, age: 0 })
+          if (floaters.length > 24) floaters.shift()
           break
         case 'collect': {
           const name = WEAPONS[event.weapon]?.name ?? ''

@@ -47,6 +47,7 @@ import {
   WEAPON_ZOMBIE,
   aimVector,
   isKin,
+  isQueen,
   placeSpot,
   seatOf,
   type Critter,
@@ -258,6 +259,7 @@ export function createCritterPainter(): CritterPainter {
           critter.zombie > 0 && critter.grounded && walking ? Math.sin(clock * 7 + id) * 0.12 : tilt,
           isKin(critter),
           critter.zombie > 0,
+          isQueen(state, critter),
         )
         // The shield crest is held up in front, not along the aim.
         if (held === WEAPON_SHIELD) {
@@ -283,9 +285,12 @@ export function createCritterPainter(): CritterPainter {
         const x = Math.round(critter.x)
         const y = Math.round(critter.y)
         const below = y < LABELS_BELOW_Y
-        outlinedText(ctx, critterName(critter.team, critter.slot), x, below ? y + 38 : y - 30, theme.color)
-        if (critter.zombie > 0) outlinedText(ctx, 'Zombie', x, below ? y + 25 : y - 17, ZOMBIE_EYE)
-        else outlinedText(ctx, healthText(critter), x, below ? y + 25 : y - 17, theme.color)
+        // A Queen's labels sit a little higher, clear of her crown.
+        const queen = isQueen(state, critter)
+        const lift = queen && !below ? 5 : 0
+        outlinedText(ctx, queen ? `Queen ${critterName(critter.team, critter.slot)}` : critterName(critter.team, critter.slot), x, below ? y + 38 : y - 30 - lift, theme.color)
+        if (critter.zombie > 0) outlinedText(ctx, 'Zombie', x, below ? y + 25 : y - 17 - lift, ZOMBIE_EYE)
+        else outlinedText(ctx, healthText(critter), x, below ? y + 25 : y - 17 - lift, theme.color)
       }
 
       // What is left of each shield: a badge of turns, or a draining ring.
@@ -481,6 +486,7 @@ function drawMole(
   tilt: number,
   kin = false,
   zombie = false,
+  queen = false,
 ): void {
   ctx.save()
   ctx.translate(x, y)
@@ -601,8 +607,33 @@ function drawMole(
   ctx.lineWidth = 0.7
   ctx.strokeStyle = '#5e4c16'
   ctx.stroke()
+  if (queen) drawCrown(ctx)
 
   ctx.restore()
+}
+
+/** A Queen's crown, on top of her hard hat: a gold band and three points with jewels. */
+function drawCrown(ctx: CanvasRenderingContext2D): void {
+  ctx.beginPath()
+  ctx.moveTo(-5.6, -11)
+  ctx.lineTo(-6.2, -18)
+  ctx.lineTo(-3, -14.4)
+  ctx.lineTo(-0.4, -19.6)
+  ctx.lineTo(2.2, -14.4)
+  ctx.lineTo(5.4, -18)
+  ctx.lineTo(4.8, -11)
+  ctx.closePath()
+  ctx.fillStyle = '#ffcf3f'
+  ctx.fill()
+  ctx.lineWidth = 0.9
+  ctx.strokeStyle = '#7a5a0e'
+  ctx.stroke()
+  ctx.fillStyle = '#e0503a'
+  for (const [x, y] of [[-6.2, -18], [-0.4, -19.6], [5.4, -18]] as const) {
+    ctx.beginPath()
+    ctx.arc(x, y, 1.1, 0, TAU)
+    ctx.fill()
+  }
 }
 
 /** A kin's knitted cap: a soft dome in the team colour, a ribbed band, a bobble. */

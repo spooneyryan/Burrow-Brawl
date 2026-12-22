@@ -26,6 +26,14 @@ export type Input = number
 export interface Rules {
   /** MODE_TURNS or MODE_FREE. */
   mode: number
+  /** GOAL_LAST, GOAL_HILL, GOAL_TRUFFLES or GOAL_QUEEN: how the match is won. */
+  goal: number
+  /** Hold the Hill: points that win. */
+  hillPoints: number
+  /** Truffle hunt: truffles buried at the start. */
+  truffles: number
+  /** Guard the Queen: each team's Queen (slot 0) starts with this much health. */
+  queenHealth: number
   /** Teams in the match, MIN_TEAMS to MAX_TEAMS. Always 2 in free-for-all. */
   teams: number
   crittersPerTeam: number
@@ -264,6 +272,10 @@ export type GameEvent =
   | { type: 'collect'; critter: number; x: number; y: number; health: number; weapon: number; rounds: number }
   /** A flame or a poison cloud went out (burnt out, drowned, or its time was up). */
   | { type: 'fizzle'; x: number; y: number; cloud: boolean }
+  /** Hold the Hill: `team` was alone on the hill and scored; it now has `score`. */
+  | { type: 'hill'; team: number; score: number }
+  /** Truffle hunt: a mole claimed a truffle for its team, which now has `score`. */
+  | { type: 'truffle'; critter: number; team: number; x: number; y: number; score: number }
   | { type: 'over'; winner: number }
 
 export interface State extends RandomState {
@@ -353,6 +365,14 @@ export interface State extends RandomState {
 
   /** WINNER_NONE while playing, then a team index, or WINNER_DRAW. */
   winner: number
+  /** Per team: hill points (Hold the Hill) or truffles claimed (Truffle hunt). 0 otherwise. */
+  score: number[]
+  /**
+   * Hold the Hill: where the hill was marked, on the ground at the start. It
+   * stays there whatever happens to the ground. -1, -1 for other goals.
+   */
+  hillX: number
+  hillY: number
 
   /** Presentation only. Not in the snapshot, not in the fingerprint. */
   events: GameEvent[]

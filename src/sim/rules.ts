@@ -22,6 +22,8 @@ import {
   MIRROR_ON,
   FORTS_OFF,
   FORTS_ON,
+  GOAL_LAST,
+  GOAL_QUEEN,
   WEAPONS,
 } from './constants.js'
 import type { Rules } from './types.js'
@@ -69,11 +71,26 @@ const field = (f: RuleField): RuleField => f
 export const RULE_FIELDS: readonly RuleField[] = [
   // -- Match
   field({ key: 'mode', label: 'Mode', group: 'Match', unit: 'choice', min: MODE_TURNS, max: MODE_FREE, step: 1, default: MODE_TURNS, choices: ['Take turns', 'Free-for-all'] }),
+  field({
+    key: 'goal',
+    label: 'To win',
+    group: 'Match',
+    unit: 'choice',
+    min: GOAL_LAST,
+    max: GOAL_QUEEN,
+    step: 1,
+    default: GOAL_LAST,
+    choices: ['Last team standing', 'Hold the Hill', 'Truffle hunt', 'Guard the Queen'],
+    help: 'Hold the Hill: a team alone on the glowing patch as a turn ends scores a point. Truffle hunt: dig out buried truffles and walk a mole onto them; when they are all found, the most wins. Guard the Queen: lose your Queen and the team is out. The last team standing always wins.',
+  }),
   field({ key: 'teams', label: 'Teams', group: 'Match', unit: 'count', min: MIN_TEAMS, max: MAX_TEAMS, step: 1, default: 2, help: 'Free-for-all is always two teams. Online, the host plays teams 1 and 3, the joiner 2 and 4.' }),
   field({ key: 'crittersPerTeam', label: 'Moles per team', group: 'Match', unit: 'count', min: 1, max: MAX_CRITTERS_PER_TEAM, step: 1, default: 4 }),
   field({ key: 'placing', label: 'Placing moles', group: 'Match', unit: 'choice', min: PLACING_RANDOM, max: PLACING_TURNS, step: 1, default: PLACING_RANDOM, choices: ['Scattered at random', 'Teams take turns'], help: 'Teams take turns: before the first turn each team places its moles, one at a time in turn, with the arrows and fire or a click. Kin are still scattered.' }),
   field({ key: 'forts', label: 'Grown land', group: 'Match', unit: 'choice', min: FORTS_OFF, max: FORTS_ON, step: 1, default: FORTS_OFF, choices: ['Hills and caves', 'Forts'], help: 'Forts: every team starts on a tower of its own with the sea between them, so nobody can walk over. Painted land is left as painted.' }),
   field({ key: 'mirrored', label: 'Mirrored land', group: 'Match', unit: 'choice', min: MIRROR_OFF, max: MIRROR_ON, step: 1, default: MIRROR_OFF, choices: ['No', 'Yes'], help: 'Mirrored: the right half is the left half turned round, and moles scattered at random stand in mirrored pairs, so every team starts with the same layout. With three teams the third stands in pairs of its own. Painted land is left as painted.' }),
+  field({ key: 'hillPoints', label: 'Hill points to win', group: 'Match', unit: 'count', min: 1, max: 20, step: 1, default: 5, help: 'Hold the Hill. In free-for-all a team alone on it scores every five seconds.' }),
+  field({ key: 'truffles', label: 'Truffles', group: 'Match', unit: 'count', min: 1, max: 15, step: 1, default: 5, help: 'Truffle hunt: how many are buried.' }),
+  field({ key: 'queenHealth', label: 'Queen health', group: 'Match', unit: 'count', min: 10, max: 500, step: 10, default: 200, help: 'Guard the Queen.' }),
   field({ key: 'health', label: 'Health', group: 'Match', unit: 'count', min: 10, max: 500, step: 10, default: 100, help: 'Of the moles that take turns.' }),
   field({ key: 'kin', label: 'Kin per team', group: 'Match', unit: 'count', min: 0, max: MAX_CRITTERS_PER_TEAM, step: 1, default: 0, help: 'Moles of the team scattered over the land that never take a turn. Lose them all and the team is out, as it is when its playing moles are gone. 0: no kin.' }),
   field({ key: 'kinHealth', label: 'Kin health', group: 'Match', unit: 'count', min: 10, max: 500, step: 10, default: 100 }),

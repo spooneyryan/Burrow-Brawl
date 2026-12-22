@@ -10,7 +10,7 @@
 // quietly play different games.
 
 /** Bump whenever the simulation's behaviour changes in any way. */
-export const RULES_VERSION = 12
+export const RULES_VERSION = 13
 
 export const TPS = 60
 
@@ -413,6 +413,20 @@ export const CRATE_DRIFT = 0.04
 export const CRATE_ROUNDS = 1
 /** Percent of crates that hold health rather than a weapon. */
 export const CRATE_HEALTH_SHARE = 40
+/**
+ * A truffle (Truffle hunt): buried at the start, it lies still until the
+ * earth under it goes, then drops. A mole that comes within TRUFFLE_REACH
+ * claims it for its team. `dug` is 1 while it rests on earth.
+ */
+export const PROJ_TRUFFLE = 13
+export const TRUFFLE_R = 6
+export const TRUFFLE_REACH = CRITTER_R + TRUFFLE_R + 2
+/** Buried: earth all round it, this far out, so no mole can reach one without digging. */
+export const TRUFFLE_BURY = 12
+/** Pixels a tick a truffle drops once the earth under it is gone. */
+export const TRUFFLE_FALL = 3
+/** Truffles are buried at least this far apart. */
+export const TRUFFLE_SPACING = 90
 export const PROJECTILE_R = 3
 
 // -- phases ------------------------------------------------------------------
@@ -450,6 +464,23 @@ export const FORTS_ON = 1
 export const SEA_TOP = 160
 /** Free-for-all sudden death: ticks between steps of the sea. */
 export const SEA_FREE_EVERY = 10 * TPS
+
+/** `Rules.goal`: how a match is won. The last team standing always wins, whatever the goal. */
+export const GOAL_LAST = 0
+/** Hold the Hill: a team alone on the hill as a turn ends scores a point; `hillPoints` wins. */
+export const GOAL_HILL = 1
+/** Truffle hunt: claim buried truffles; when none are left, the team with the most wins. */
+export const GOAL_TRUFFLES = 2
+/** Guard the Queen: each team's first mole is its Queen; lose her and the team is out. */
+export const GOAL_QUEEN = 3
+/** The hill: half its width, and how far it reaches above and below the ground it was marked on. */
+export const HILL_HALF = 55
+export const HILL_UP = 70
+export const HILL_DOWN = 45
+/** The hill stands on ground with no gap of air under it taller than this: not on a floating island. */
+export const HILL_GAP = 160
+/** Free-for-all: a team alone on the hill scores every this many ticks. */
+export const HILL_FREE_EVERY = 5 * TPS
 /** Ticks a team has to place a mole; then it goes where it would have been scattered. */
 export const PLACE_TICKS = 20 * TPS
 /**

@@ -48,6 +48,9 @@ export interface Snap {
   cursorX: number
   cursorY: number
   winner: number
+  score: number[]
+  hillX: number
+  hillY: number
   selected: number[]
   charge: number[]
   shotsLeft: number[]
@@ -88,6 +91,7 @@ export function snapshot(state: State, reuse?: Snap): Snap {
       ammo: [],
       fuse: [],
       nextSlot: [],
+      score: [],
       prevInput: [],
       critters: new Float64Array(0),
       projectiles: new Float64Array(0),
@@ -111,6 +115,9 @@ export function snapshot(state: State, reuse?: Snap): Snap {
   snap.cursorX = state.cursorX
   snap.cursorY = state.cursorY
   snap.winner = state.winner
+  snap.hillX = state.hillX
+  snap.hillY = state.hillY
+  copyInto(snap.score, state.score)
   copyInto(snap.selected, state.selected)
   copyInto(snap.charge, state.charge)
   copyInto(snap.shotsLeft, state.shotsLeft)
@@ -191,6 +198,9 @@ export function restore(state: State, snap: Snap): void {
   state.cursorX = snap.cursorX
   state.cursorY = snap.cursorY
   state.winner = snap.winner
+  state.hillX = snap.hillX
+  state.hillY = snap.hillY
+  copyInto(state.score, snap.score)
   copyInto(state.selected, snap.selected)
   copyInto(state.charge, snap.charge)
   copyInto(state.shotsLeft, snap.shotsLeft)
@@ -270,6 +280,9 @@ export function fingerprint(state: State): number {
   h = mixFloat(h, state.cursorX)
   h = mixFloat(h, state.cursorY)
   h = mixInt(h, state.winner)
+  h = mixInt(h, state.hillX)
+  h = mixInt(h, state.hillY)
+  for (const points of state.score) h = mixInt(h, points)
   for (const team of [state.selected, state.charge, state.shotsLeft, state.cooldown, state.aimHold]) {
     for (const value of team) h = mixInt(h, value)
   }

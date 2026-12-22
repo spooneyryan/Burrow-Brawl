@@ -243,6 +243,9 @@
 .game .menu-count { display: flex; align-items: center; justify-content: space-between; gap: 5px; min-height: 31px; }
 .game .menu-count + .menu-count { border-top: 1px solid #a8794b53; padding-top: 4px; }
 .game .menu-count.is-off { opacity: 0.55; }
+/* The goal's names are long: its stepper takes a line of its own under its label. */
+.game .menu-count.menu-count-goal { flex-wrap: wrap; row-gap: 4px; }
+.game .menu-count-goal .menu-stepper { flex: 1 1 100%; grid-template-columns: auto 1fr auto; }
 /* The Teams button sits under the teams count, part of it: no rule between. */
 .game .menu-count.menu-teams { justify-content: flex-end; min-height: 0; border-top: 0; padding-top: 0; }
 .game .menu-teams .menu-small { font-size: clamp(0.6rem, 0.95vw, 0.78rem); }
@@ -275,7 +278,7 @@
 .game .menu-stepper output.bump { animation: menu-tick 0.27s ease-out; }
 @keyframes menu-tick { 42% { scale: 1.22 0.88; color: #8c4819; } }
 
-/* The painted land, small, under the picks: its name, Repaint and Saved. */
+/* The next match's land, small, under the picks: grown (and Regenerate) or painted (its name), Paint and Saved. */
 .game .menu-land .land-row { display: grid; gap: 7px; margin-top: 12px; }
 .game .menu-land .land-thumb {
   width: min(100%, 176px);

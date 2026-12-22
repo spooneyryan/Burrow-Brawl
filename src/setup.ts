@@ -37,8 +37,13 @@ export interface MatchSetup {
   rules: Rules
   /** Always MAX_TEAMS of them; a match uses the first `rules.teams`. */
   teams: TeamSetup[]
-  /** A painted map (encodeLand), or null to grow one from the seed. */
+  /** A painted map (encodeLand), or null to grow one. */
   land: string | null
+  /**
+   * Grown land: the seed it grows from (the menu's preview, Regenerate), or
+   * null to grow it from the match's own seed. Unused with a painted map.
+   */
+  landSeed: number | null
 }
 
 export const DEFAULT_TEAMS: readonly TeamSetup[] = [
@@ -77,14 +82,15 @@ export function normalizeSetup(value: unknown): MatchSetup {
   const v = (value !== null && typeof value === 'object' ? value : {}) as Partial<Record<keyof MatchSetup, unknown>>
   // A land that does not decode is dropped here, on both machines alike.
   const land = typeof v.land === 'string' && decodeLand(v.land) ? v.land : null
-  return { rules: normalizeRules(v.rules), teams: normalizeTeams(v.teams), land }
+  const landSeed = typeof v.landSeed === 'number' && Number.isInteger(v.landSeed) ? v.landSeed | 0 : null
+  return { rules: normalizeRules(v.rules), teams: normalizeTeams(v.teams), land, landSeed: land ? null : landSeed }
 }
 
 export const defaultSetup = (): MatchSetup => normalizeSetup({})
 
-/** A fresh match from a setup: the painted land if there is one, else grown from the seed. */
+/** A fresh match from a setup: the painted land if there is one, else grown (from its land seed, if it has one). */
 export function buildMatch(seed: number, setup: MatchSetup): State {
-  return createSim(seed, setup.rules, setup.land ? decodeLand(setup.land) : null)
+  return createSim(seed, setup.rules, setup.land ? decodeLand(setup.land) : null, setup.landSeed)
 }
 
 /** The teams a match plays with: the first `rules.teams` of the setup's. */
@@ -95,6 +101,7 @@ export function describeSetup(setup: MatchSetup): string {
   const { rules } = setup
   const parts = [
     rules.mode === MODE_FREE ? 'Free-for-all' : 'Taking turns',
+    ['', 'Hold the Hill', 'Truffle hunt', 'Guard the Queen'][rules.goal] ?? '',
     rules.teams > 2 ? `${rules.teams} teams` : '',
     rules.placing === PLACING_TURNS ? 'moles placed in turn' : '',
     setup.land ? 'painted land' : rules.forts === FORTS_ON ? 'forts' : '',

@@ -13,11 +13,12 @@
 //   RULE_FIELDS, WEAPON_RULES every setting, for the settings menu
 //   encodeLand / decodeLand   a painted map to text and back, for the payload
 //   generateLand(seed)        a generated landscape, for the land painter
+//   growLand(seed, ...)       grown land from a land seed: hills or forts, mirrored or not
 
 export * from './constants.js'
 export * from './types.js'
 export * from './input.js'
 export * from './rules.js'
-export { aimVector, createSim, drainEvents, isFinished, isKin, placeSpot, seaLevel, step, teamStands } from './sim.js'
-export { MAX_LAND_TEXT, decodeLand, encodeLand, generateLand, solidAt, towerOf, towerSpan } from './terrain.js'
+export { aimVector, createSim, drainEvents, isFinished, isKin, isQueen, onHill, placeSpot, seaLevel, step, teamStands } from './sim.js'
+export { MAX_LAND_TEXT, decodeLand, encodeLand, generateLand, growLand, solidAt, towerOf, towerSpan } from './terrain.js'
 export { fingerprint, restore, snapshot, type Snap } from './snapshot.js'

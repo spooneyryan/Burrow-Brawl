@@ -320,6 +320,16 @@ export function generateLand(seed: number, mirrored = false): Uint8Array {
   return generateTerrain({ rngState: seed | 0 }, mirrored)
 }
 
+/**
+ * Grown land from a land seed of its own: hills and caves, or a fort for each
+ * of `teams`, mirrored or not. What a match given that land seed plays on
+ * (`createSim`), and what the menu's preview shows.
+ */
+export function growLand(seed: number, teams: number, forts: boolean, mirrored: boolean): Uint8Array {
+  const rng = { rngState: seed | 0 }
+  return forts ? generateForts(rng, teams, mirrored) : generateTerrain(rng, mirrored)
+}
+
 // -- painted land --------------------------------------------------------------
 //
 // A painted map travels in the session payload, which is JSON, so it goes as

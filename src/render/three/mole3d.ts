@@ -79,6 +79,8 @@ export interface MolePose {
   flash: number
   kin: boolean
   zombie: boolean
+  /** A Queen (Guard the Queen): a crown on her hard hat. */
+  queen: boolean
   /** The team's colour, as 0xrrggbb. */
   color: number
   /** The weapon in its paws, or -1 for none. */
@@ -137,6 +139,20 @@ export function createMole3d(seed: number): Mole3d {
   const lamp = ball(p.lamp, 1.5, 6.6, 6.6, 0)
   // Kin wear a knitted cap instead: no brim, no lamp, a bobble on top.
   const bobble = ball(p.paw, 2.3, -0.4, 11.4, 0)
+  // A Queen's crown on top: a gold band and five points.
+  const gold = new THREE.MeshLambertMaterial({ color: 0xffcf3f, emissive: 0x3a2a00 })
+  const bandShape = new THREE.CylinderGeometry(4.4, 3.8, 2.6, 12, 1, true)
+  const pointShape = new THREE.ConeGeometry(1.1, 3.4, 5)
+  const crown = new THREE.Group()
+  crown.add(new THREE.Mesh(bandShape, gold))
+  for (let k = 0; k < 5; k += 1) {
+    const a = (k / 5) * Math.PI * 2
+    const point = new THREE.Mesh(pointShape, gold)
+    point.position.set(Math.cos(a) * 4, 2.8, Math.sin(a) * 4)
+    crown.add(point)
+  }
+  crown.position.set(-0.4, 10.6, 0)
+  body.add(crown)
 
   // What it holds, turned to the aim.
   const arm = new THREE.Group()
@@ -202,6 +218,7 @@ export function createMole3d(seed: number): Mole3d {
       brim.visible = !pose.kin
       lamp.visible = !pose.kin
       bobble.visible = pose.kin
+      crown.visible = pose.queen
       dome.scale.set(7.7, pose.kin ? 7.6 : 6.4, 7.4)
 
       const held = pose.held
@@ -240,6 +257,9 @@ export function createMole3d(seed: number): Mole3d {
       fur.dispose()
       belly.dispose()
       hat.dispose()
+      gold.dispose()
+      bandShape.dispose()
+      pointShape.dispose()
       ;(thrown.material as THREE.Material).dispose()
       ;(bubble.material as THREE.Material).dispose()
     },

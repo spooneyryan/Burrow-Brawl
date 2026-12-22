@@ -26,6 +26,7 @@ export function cloneState(state: State): State {
     cooldown: [...state.cooldown],
     aimHold: [...state.aimHold],
     nextSlot: [...state.nextSlot],
+    score: [...state.score],
     prevInput: [...state.prevInput],
     events: [],
   }

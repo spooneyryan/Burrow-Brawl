@@ -50,7 +50,7 @@ import {
 } from '../sim/index.js'
 import { cloneState } from './clone.js'
 import { guessFlight, guessFuses, guessWorth } from './flight.js'
-import { judge, measure, type Before } from './judge.js'
+import { goalX, judge, measure, type Before } from './judge.js'
 import { levelOf, type Level } from './levels.js'
 import {
   aimAt,
@@ -215,9 +215,12 @@ export function createSearch(base: State, team: number, levelId: number, random:
       for (let round = 0; round < level.refine; round += 1) yield* refine(3)
     }
 
-    // 5. Nothing worth firing at: go a long way toward the enemy, and pass or shoot from there.
-    if (level.origins > 0 && best() <= 5 && !late()) {
-      const toward = nearestEnemyX(base, team, here.x) < here.x ? -1 : 1
+    // 5. Nothing worth firing at, or a hill or a truffle to go for: go a
+    // long way toward it (or the enemy), and pass or shoot from there.
+    const target = goalX(base, here.x)
+    const goalAway = target !== null && Math.abs(target - here.x) > 30
+    if (level.origins > 0 && (best() <= 5 || goalAway) && !late()) {
+      const toward = (goalAway ? target : nearestEnemyX(base, team, here.x)) < here.x ? -1 : 1
       for (const ticks of [420, 700]) {
         const origin = reach(here, walkFor(toward, ticks), `a long walk ${toward < 0 ? 'left' : 'right'}`)
         yield
