@@ -400,8 +400,14 @@ export function createMenu(root: HTMLElement, store: SettingsStore, actions: Men
     landThumb.setAttribute('aria-label', `The grown land for the next match${forts ? ', forts' : ''}${mirror ? ', mirrored' : ''}`)
     const key = `grown:${store.landSeed}:${forts ? rules.teams : 0}:${mirror}`
     if (key === thumbOf) return
-    drawLandThumbnail(landThumb, growLand(store.landSeed, rules.teams, forts, mirror))
+    drawLandThumbnail(landThumb, grownLand())
     thumbOf = key
+  }
+
+  /** The grown land the next match is on, as the rules grow it: what the preview shows. */
+  function grownLand(): Uint8Array {
+    const rules = store.rules
+    return growLand(store.landSeed, rules.teams, rules.forts === FORTS_ON, rules.mirrored === MIRROR_ON)
   }
 
   landRegrow.addEventListener('click', () => store.regenerateLand())
@@ -410,7 +416,8 @@ export function createMenu(root: HTMLElement, store: SettingsStore, actions: Men
 
   function paint(): void {
     if (painter) return
-    const initial = store.land !== null ? decodeLand(store.land) : null
+    // The painted land to repaint, or else the grown land the preview shows.
+    const initial = store.land !== null ? decodeLand(store.land) : grownLand()
     const from = store.land !== null && store.landFrom.name ? { ...store.landFrom } : null
     painter = openLandEditor(doc, {
       initial,

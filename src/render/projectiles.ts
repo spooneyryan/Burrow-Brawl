@@ -104,10 +104,6 @@ export function drawProjectiles(ctx: CanvasRenderingContext2D, state: State, clo
 }
 
 /**
- * A supply crate: a wooden box with a red cross (health) or the weapon in it
- * on its face, under a striped parachute while it is coming down.
- */
-/**
  * A truffle: a knobbly dark lump, seen through the earth it is buried in so
  * everybody knows where to dig, with a ring that pulses and a glint.
  */
@@ -161,6 +157,10 @@ function drawTruffle(ctx: CanvasRenderingContext2D, p: Projectile, clock: number
   ctx.restore()
 }
 
+/**
+ * A supply crate: a wooden box with a red cross (health) or the weapon in it
+ * on its face, under a striped parachute while it is coming down.
+ */
 function drawCrate(ctx: CanvasRenderingContext2D, p: Projectile, clock: number): void {
   const h = CRATE_HALF
   const sway = p.dug > 0 ? 0 : Math.sin(clock * 2.2 + p.x * 0.05) * 0.12

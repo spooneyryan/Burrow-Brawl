@@ -18,6 +18,8 @@
 // Always from scratch, like the painter: the terrain is copy-on-write and a
 // rollback can put a crater back.
 
+import { TURF as PAINTER_TURF } from '../terrain-painter.js'
+
 /** Pixels to a cell. 2: fine enough to stand a 9 px mole on, coarse enough to rebuild every tick a digger digs. */
 export const RIM_CELL = 2
 /** Cells either way that a normal looks at. */
@@ -53,8 +55,8 @@ function hash2(x: number, y: number): number {
 }
 
 // The painter's turf and soil, so the rim meets the faces without a seam.
-const TURF = [108, 174, 58].map(toLinear)
-const TURF_DARK = [74, 128, 41].map(toLinear)
+const TURF = PAINTER_TURF[2]!.map(toLinear)
+const TURF_DARK = PAINTER_TURF[4]!.map(toLinear)
 const SOIL = [146, 101, 60].map(toLinear)
 const UNDER = [78, 52, 32].map(toLinear)
 

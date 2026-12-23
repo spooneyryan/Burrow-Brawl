@@ -18,7 +18,9 @@
 //     snapshotted and rewound with everything else;
 //   - no `Math.sin`/`cos`: aim directions come from GameBase's deterministic
 //     trigonometry, tabulated once below;
-//   - `+ - * /` and `Math.sqrt` otherwise, which ARE exactly specified;
+//   - `+ - * /` and `Math.sqrt` otherwise, which ARE exactly specified (not
+//     `Math.hypot` or `**`, which an engine may approximate: GameBase's
+//     `hypot`, or compare squares);
 //   - critters and projectiles are walked in array order, never by key.
 //
 // THE RULES. Most numbers a match plays by are the host's choice
@@ -29,8 +31,8 @@
 // A change to anything in this folder changes the game: bump RULES_VERSION in
 // constants.ts so an old build and a new one refuse to pair.
 
-import { PI, cos, sin } from '@ccllc/arcade/core'
-import { FINGERPRINT_SEED, nextInt, nextRandom } from '@ccllc/coop/determinism'
+import { PI, cos, hypot, sin } from '@ccllc/arcade/core'
+import { FINGERPRINT_SEED, nextInt, nextRandom, seedRandom } from '@ccllc/coop/determinism'
 import {
   AIM_FAST_STEP,
   AIM_MAX,
@@ -182,9 +184,7 @@ import { normalizeRules } from './rules.js'
 import {
   carve,
   circleRing,
-  generateForts,
-  generateTerrain,
-  growLand,
+  growFrom,
   towerOf,
   towerSpan,
   isMirrored,
@@ -234,15 +234,15 @@ const gravityOf = (rules: Rules): number => (GRAVITY * rules.gravity) / 100
 const craterOf = (rules: Rules, id: number, base: number): number => Math.round((base * rules.blast[id]!) / 100)
 const damageOf = (rules: Rules, id: number, base: number): number => Math.round((base * rules.damage[id]!) / 100)
 
-/**
- * The weapon a team falls back on when its own has run out: the first that
- * still has rounds and can be fired (a shield cannot). The rocket when none.
- */
 /** The fuse a weapon starts a match with: the rules' for the grenade and the cluster, its own for the rest. */
 function startingFuse(rules: Rules, weapon: WeaponDef): number {
   return weapon.id === WEAPON_GRENADE ? rules.grenadeFuse : weapon.id === WEAPON_CLUSTER ? rules.clusterFuse : weapon.fuse
 }
 
+/**
+ * The weapon a team falls back on when its own has run out: the first that
+ * still has rounds and can be fired (a shield cannot). The rocket when none.
+ */
 function fallbackWeapon(state: State, team: number): number {
   const ammo = state.ammo[team]!
   for (const weapon of WEAPONS) if (weapon.kind !== 'shield' && ammo[weapon.id] !== 0) return weapon.id
@@ -252,11 +252,8 @@ function fallbackWeapon(state: State, team: number): number {
 // -- a new match -------------------------------------------------------------
 
 /**
- * A fresh match. `land`, when given, is a painted map (decodeLand) used in
- * place of growing one from the seed; it is copied, never kept.
- */
-/**
- * A fresh match. Painted `land` is played as painted. Otherwise the land is
+ * A fresh match. Painted `land` (decodeLand) is played as painted; it is
+ * copied, never kept. Otherwise the land is
  * grown: from `landSeed` when one is given (`growLand`, so a land picked in
  * the menu's preview is the land played), else from the match's own seed.
  */
@@ -316,14 +313,10 @@ export function createSim(seed: number, rules?: Partial<Rules>, land?: Uint8Arra
   // and its moles stand in mirrored pairs only if it was painted mirrored.
   const mirrorWanted = state.rules.mirrored === MIRROR_ON
   const forts = !painted && state.rules.forts === FORTS_ON
-  const grown = typeof landSeed === 'number'
+  // A land seed grows its own land; without one the match's generator does.
   state.terrain = painted
     ? land.slice()
-    : grown
-      ? growLand(landSeed, teams, forts, mirrorWanted)
-      : forts
-        ? generateForts(state, teams, mirrorWanted)
-        : generateTerrain(state, mirrorWanted)
+    : growFrom(typeof landSeed === 'number' ? seedRandom(landSeed) : state, teams, forts, mirrorWanted)
   const mirrored = mirrorWanted && (!painted || isMirrored(state.terrain))
   // Seeded from what was actually grown, so two machines whose generators
   // disagreed would say so at the first fingerprint rather than much later.
@@ -487,7 +480,7 @@ function fortPlaces(state: State, mirrored: boolean): Place[][] {
       state,
       here.length,
       want,
-      (a, b, gap) => Math.hypot(spots.x[here[a]!]! - spots.x[here[b]!]!, spots.y[here[a]!]! - spots.y[here[b]!]!) >= gap,
+      (a, b, gap) => apart(spots.x[here[a]!]! - spots.x[here[b]!]!, spots.y[here[a]!]! - spots.y[here[b]!]!, gap),
       () => true,
     ).map((k) => here[k]!)
     chosen.sort((a, b) => spots.x[a]! - spots.x[b]! || spots.y[a]! - spots.y[b]!)
@@ -808,7 +801,7 @@ export function teamStands(state: State, team: number): boolean {
   let kin = state.rules.kin <= 0
   for (const critter of state.critters) {
     if (critter.team !== team || !critter.alive || critter.zombie > 0) continue
-    if (critter.slot >= KIN_SLOT) kin = true
+    if (isKin(critter)) kin = true
     else playing = true
     if (playing && kin) return true
   }
@@ -870,9 +863,21 @@ function endTurn(state: State): void {
   state.charge[state.activeTeam] = 0
   state.aimHold[state.activeTeam] = 0
   // After the phase has changed: poison that hurts the mole whose turn it
-  // was must not end the turn a second time.
-  hazardsAtTurnEnd(state)
+  // was must not end the turn a second time. A turn ended by a blast while
+  // the projectiles are being flown waits for the list to be whole again
+  // (`updateProjectiles` compacts it as it goes, so mid-walk it holds a
+  // projectile twice, and a cloud would poison twice).
+  if (flying) hazardsDue = true
+  else hazardsAtTurnEnd(state)
 }
+
+/**
+ * True while `updateProjectiles` walks the list, and whether a turn ended
+ * meanwhile. Both are set and cleared inside one call, so they are never
+ * part of the state between ticks and need no snapshot.
+ */
+let flying = false
+let hazardsDue = false
 
 /**
  * Is a projectile something the turn must wait for? Everything in flight is.
@@ -881,6 +886,17 @@ function endTurn(state: State): void {
  * can settle round it.
  */
 const restless = (p: Projectile): boolean => !lingering(p) && (p.kind !== PROJ_DIGGER || p.dug === 0 || p.budget > 0)
+
+/**
+ * Taking turns, is the world lying still: nothing in flight the turn must
+ * wait for, every living mole on the ground and no zombie walking? What the
+ * settling after a turn waits for, and what the CPU waits for in a rehearsal.
+ */
+export function worldStill(state: State): boolean {
+  for (const p of state.projectiles) if (restless(p)) return false
+  for (const critter of state.critters) if (critter.alive && (!critter.grounded || critter.zombie > 0)) return false
+  return true
+}
 
 function advancePhase(state: State): void {
   if (state.phase === PHASE_PLACE) {
@@ -899,22 +915,7 @@ function advancePhase(state: State): void {
   }
   if (state.phase !== PHASE_SETTLE) return
 
-  let still = true
-  for (const p of state.projectiles) {
-    if (restless(p)) {
-      still = false
-      break
-    }
-  }
-  if (still) {
-    for (const critter of state.critters) {
-      if (critter.alive && (!critter.grounded || critter.zombie > 0)) {
-        still = false
-        break
-      }
-    }
-  }
-  if (!still) {
+  if (!worldStill(state)) {
     state.settleTicks = 0
     return
   }
@@ -1407,7 +1408,7 @@ function explode(
     const strength = 1 - Math.max(0, distance - BLAST_TOUCH) / (reach - BLAST_TOUCH)
     const force = 1 - distance / reach
     if (throwing > 0) {
-      const before = Math.hypot(critter.vx, critter.vy)
+      const before = hypot(critter.vx, critter.vy)
       let ux = 0
       let uy = -1
       if (distance > 0.01) {
@@ -1421,7 +1422,7 @@ function explode(
       critter.vy += uy * push - 1.4 * force * (state.rules.knockback / 100)
       critter.grounded = false
       const limit = Math.max(before, (THROW_SPEED_MAX * state.rules.knockback) / 100)
-      const speed = Math.hypot(critter.vx, critter.vy)
+      const speed = hypot(critter.vx, critter.vy)
       if (speed > limit) {
         critter.vx *= limit / speed
         critter.vy *= limit / speed
@@ -1768,7 +1769,7 @@ function drop(state: State, p: Projectile): void {
 // Taking turns, `fuse` counts the turn ends they have left (the turn they
 // came in counts); in free-for-all, ticks.
 
-/** Is this something that stays put and is not waited for: a poison cloud, or a flame on the ground? */
+/** Is this something that stays put and is not waited for: a poison cloud, a crate, a truffle, or a flame on the ground? */
 const lingering = (p: Projectile): boolean => p.kind === PROJ_CLOUD || p.kind === PROJ_CRATE || p.kind === PROJ_TRUFFLE || (p.kind === PROJ_FLAME && p.dug > 0)
 
 /**
@@ -1890,8 +1891,8 @@ function poison(state: State, p: Projectile): void {
 /**
  * A turn ends, taking turns: every poison cloud takes its toll, and every
  * cloud and flame has a turn fewer. Those with none left go out on their next
- * tick (this can run in the middle of moving the projectiles, which must not
- * change their list).
+ * tick. A turn ended while the projectiles are flown runs this once they all
+ * have (see `endTurn`).
  */
 function hazardsAtTurnEnd(state: State): void {
   for (const p of state.projectiles) {
@@ -2126,6 +2127,9 @@ function truffleSpot(state: State, lo: number, hi: number, fits: (x: number, y: 
   return null
 }
 
+/** At least `gap` apart, by squares (exact, where `Math.hypot` is not). */
+const apart = (dx: number, dy: number, gap: number): boolean => dx * dx + dy * dy >= gap * gap
+
 /**
  * Bury `Rules.truffles`, apart from each other and from the moles. On
  * mirrored land, in mirrored pairs, and an odd one in the middle if there is
@@ -2135,8 +2139,8 @@ function buryTruffles(state: State, mirrored: boolean): void {
   const spots: { x: number; y: number }[] = []
   const fits = (x: number, y: number): boolean =>
     buried(state, x, y) &&
-    spots.every((s) => Math.hypot(s.x - x, s.y - y) >= TRUFFLE_SPACING) &&
-    state.critters.every((c) => Math.hypot(c.x - x, c.y - y) >= 40)
+    spots.every((s) => apart(s.x - x, s.y - y, TRUFFLE_SPACING)) &&
+    state.critters.every((c) => apart(c.x - x, c.y - y, 40))
   const want = state.rules.truffles
   const edge = TRUFFLE_BURY + 20
   if (mirrored) {
@@ -2475,6 +2479,21 @@ function walkDistance(state: State, z: Critter, dir: number, reach: number): num
 // -- projectiles -------------------------------------------------------------
 
 function updateProjectiles(state: State): void {
+  flying = true
+  hazardsDue = false
+  try {
+    flyAll(state)
+  } finally {
+    flying = false
+  }
+  if (hazardsDue) {
+    hazardsDue = false
+    hazardsAtTurnEnd(state)
+  }
+}
+
+/** Fly each projectile once, dropping the spent ones in place. */
+function flyAll(state: State): void {
   const list = state.projectiles
   // Bomblets born this tick sit past `count` and wait for the next one.
   const count = list.length

@@ -1,7 +1,7 @@
 // The whole server-side integration: static files and a relay.
 //
-// It is the same eight lines whatever the game is, because the relay never
-// looks inside a frame.
+// The relay part is the same whatever the game is, because the relay never
+// looks inside a frame; the rest is serving the built files well.
 
 using CCLLC.Coop;
 

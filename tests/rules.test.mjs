@@ -45,7 +45,7 @@ import {
   step,
 } from '../dist/sim/index.js'
 import { buildMatch, normalizeSetup } from '../dist/setup.js'
-import { FREE_RULES, TEST_RULES, scriptedInput } from './script.mjs'
+import { FREE_RULES, TEST_RULES, flatLand, scriptedInput } from './script.mjs'
 
 const press = (fields) =>
   packInput({ left: false, right: false, up: false, down: false, jump: false, flip: false, fire: false, weapon: -1, ...fields })
@@ -54,11 +54,6 @@ const press = (fields) =>
 const forActive = (state, input) => (seatOf(state.activeTeam) === 0 ? [input, 0] : [0, input])
 
 /** Earth from `top` down, edge to edge: a flat field where every distance is easy to read. */
-function flatLand(top = 600) {
-  const land = new Uint8Array(WORLD_W * WORLD_H)
-  land.fill(1, top * WORLD_W)
-  return land
-}
 
 function run(state, ticks, inputs = () => [0, 0]) {
   const events = []

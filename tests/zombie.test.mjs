@@ -24,8 +24,8 @@ import {
   snapshot,
   step,
 } from '../dist/sim/index.js'
+import { FLOOR } from './script.mjs'
 
-const FLOOR = 600
 const STAND = FLOOR - CRITTER_R - 1
 
 function flatLand(walls = []) {

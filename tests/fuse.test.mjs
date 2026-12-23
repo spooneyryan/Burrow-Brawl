@@ -31,15 +31,10 @@ import {
 } from '../dist/controls.js'
 import { createSearch } from '../dist/cpu/index.js'
 import { rehearse, shoot, shotPlan } from '../dist/cpu/policy.js'
+import { flatLand } from './script.mjs'
 
 const press = (fields) =>
   packInput({ left: false, right: false, up: false, down: false, jump: false, flip: false, fire: false, weapon: -1, ...fields })
-
-function flatLand(top = 600) {
-  const land = new Uint8Array(WORLD_W * WORLD_H)
-  land.fill(1, top * WORLD_W)
-  return land
-}
 
 /** One mole a side on flat ground, at the first turn. */
 function duel(rules = {}) {

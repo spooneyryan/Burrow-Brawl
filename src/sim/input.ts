@@ -60,8 +60,6 @@ export interface Controls {
   place?: { x: number; y: number } | null
 }
 
-export const NO_INPUT: Input = 0
-
 export function packInput(c: Controls): Input {
   const select = c.weapon >= 0 && c.weapon < WEAPON_MASK ? c.weapon + 1 : 0
   return (

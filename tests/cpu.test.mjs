@@ -29,16 +29,11 @@ import { judge, measure } from '../dist/cpu/judge.js'
 import { threatAfter } from '../dist/cpu/threat.js'
 import { cloneState } from '../dist/cpu/clone.js'
 import { buildMatch, normalizeSetup } from '../dist/setup.js'
+import { flatLand } from './script.mjs'
 
 function dice(seed = 7) {
   let s = seed >>> 0
   return () => (s = (Math.imul(s, 1103515245) + 12345) >>> 0) / 4294967296
-}
-
-function flatLand(top = 600) {
-  const land = new Uint8Array(WORLD_W * WORLD_H)
-  land.fill(1, top * WORLD_W)
-  return land
 }
 
 /** One mole a side on flat ground, `gap` apart, no wind, at the first turn. */
@@ -85,10 +80,8 @@ test('the CPU finishes off a hurt enemy in the open, unharmed', () => {
 })
 
 test('what the CPU rehearsed is exactly what happened', () => {
-  const { state, mole } = duel({ gap: 380 })
-  const team = mole.team
+  const { state } = duel({ gap: 380 })
   const pilot = createPilot(() => [CPU_HARD, CPU_HARD], createLocalThinker(dice(), 0), dice(3))
-  const before = measure(state, team)
   playTurn(state, pilot)
   assert.ok(pilot.last, 'no plan was made')
   assert.ok(pilot.last.score > 0, `it found nothing worth doing (${pilot.last.score})`)
@@ -100,7 +93,6 @@ test('what the CPU rehearsed is exactly what happened', () => {
   playTurn(exact.state, steady)
   const real = judge(was, exact.state, exact.mole.team, exact.mole.id)
   assert.ok(Math.abs(real - steady.last.raw) < 1e-9, `rehearsed ${steady.last.raw}, happened ${real}`)
-  void before
 })
 
 test('a turn that leaves the match going, getting away included, is exactly what was rehearsed', () => {

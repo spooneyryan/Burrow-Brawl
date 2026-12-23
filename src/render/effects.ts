@@ -213,8 +213,7 @@ export interface Effects {
   explosion(x: number, y: number, radius: number): void
   /** A mole turned into a zombie. */
   turn(x: number, y: number): void
-  /** Something went into the sea at `x`. Drawn on the surface, wherever the event put it. */
-  /** At (x, y), y the sea's surface. */
+  /** Something went into the sea at (x, y), y the sea's surface. */
   splash(x: number, y: number): void
   dust(x: number, y: number, size: number): void
   muzzle(x: number, y: number, shotgun: boolean): void

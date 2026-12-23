@@ -50,6 +50,7 @@ import {
   PHASE_PLACE,
   PHASE_RETREAT,
   PHASE_TURN,
+  RULE_FIELDS,
   TPS,
   WEAPONS,
   WIND_MAX,
@@ -60,7 +61,7 @@ import {
   settableFuse,
   type State,
 } from '../sim/index.js'
-import { teamTheme } from '../theme.js'
+import { shownTeamName, teamTheme } from '../theme.js'
 import type { ViewInfo } from './api.js'
 import { FONT_STACK } from './canvas-util.js'
 import { weaponIconUrl } from './weapon-icons.js'
@@ -78,8 +79,8 @@ const NO_FUSE = 'data-no-fuse'
 const EMPTY_ATTR = 'data-empty'
 /** The team whose turn it is, for its ring. */
 const ACTIVE_ATTR = 'data-active'
-/** The strongest wind any rules allow (RULE_FIELDS windMax). */
-const WIND_LIMIT = 20
+/** The strongest wind any rules allow. */
+const WIND_LIMIT = RULE_FIELDS.find((f) => f.key === 'windMax')!.max
 
 interface TeamLook {
   name: string
@@ -485,10 +486,7 @@ function localTeamOf(localSeat: number | null, count: number): number {
 }
 
 /** A team's display name: the shell's, or the theme's when the shell gives none. */
-function teamName(info: ViewInfo | null, team: number): string {
-  const given = info?.teamNames[team]
-  return given && /\S/.test(given) ? given : teamTheme(team).name
-}
+const teamName = (info: ViewInfo | null, team: number): string => shownTeamName(info?.teamNames[team], team)
 
 function currentLooks(info: ViewInfo | null, count: number): TeamLook[] {
   const looks: TeamLook[] = []

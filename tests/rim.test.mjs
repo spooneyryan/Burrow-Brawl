@@ -8,15 +8,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { WORLD_H, WORLD_W, createSim } from '../dist/sim/index.js'
 import { RIM_CELL, createRimBuilder } from '../dist/render/three/rim.js'
+import { FLOOR, flatLand } from './script.mjs'
 
 const HALF = 60
-const FLOOR = 600
-
-function flatLand() {
-  const land = new Uint8Array(WORLD_W * WORLD_H)
-  land.fill(1, FLOOR * WORLD_W)
-  return land
-}
 
 /** The quads of a mesh: for each, its corner extents and its first vertex's normal and colour. */
 function quads(mesh) {

@@ -33,8 +33,8 @@ import {
 } from '../sim/index.js'
 import type { CameraControl, ViewInfo } from './api.js'
 
-export const MIN_ZOOM = 1
-export const MAX_ZOOM = 4
+const MIN_ZOOM = 1
+const MAX_ZOOM = 4
 
 /** How quickly the view catches up with what it follows, per second. */
 const FOLLOW_RATE_MOLE = 3.2

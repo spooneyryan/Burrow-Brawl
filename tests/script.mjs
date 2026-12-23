@@ -6,7 +6,17 @@
 // only ever held one key would prove the simulation agrees with itself about
 // standing still, which is not the claim.
 
-import { BIT_SWITCH, packInput } from '../dist/sim/index.js'
+import { BIT_SWITCH, WORLD_H, WORLD_W, packInput } from '../dist/sim/index.js'
+
+/** The ground's top in the tests' flat land. */
+export const FLOOR = 600
+
+/** Flat land: earth from `top` down, sky above. */
+export function flatLand(top = FLOOR) {
+  const land = new Uint8Array(WORLD_W * WORLD_H)
+  land.fill(1, top * WORLD_W)
+  return land
+}
 
 const CYCLE = 420
 

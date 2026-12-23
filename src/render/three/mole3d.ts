@@ -23,8 +23,8 @@ const ZOMBIE_SNOUT = 0xb9b0a2
 
 /** What a thrown weapon looks like in the paws, by weapon id; the tubes are their own. */
 const BALL: Record<number, number> = {
-  1: 0x3f7a3a, // grenade
-  2: 0xd07030, // cluster
+  1: 0x4a7a3a, // grenade, as in 2D
+  2: 0xc2452f, // cluster, as in 2D
   6: 0x8a5ad0, // roller
   7: 0xc8a050, // molotov
   8: 0x6ac040, // poison

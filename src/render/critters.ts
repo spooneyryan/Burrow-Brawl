@@ -53,6 +53,7 @@ import {
   type Critter,
   type State,
 } from '../sim/index.js'
+import { CROSSHAIR_AT, POWER_DOTS, POWER_FROM, POWER_STEP, mayAct, powerCss } from './aim.js'
 import { critterName, teamTheme, type TeamTheme } from '../theme.js'
 import { FONT_STACK, TEXT_OUTLINE, clamp, outlinedText, roundRectPath, withAlpha } from './canvas-util.js'
 import { drawWeaponIcon } from './weapon-icons.js'
@@ -90,22 +91,12 @@ const TEAM_SLOTS = 8
 /** Seconds after the last step that a mole still counts as walking. */
 const WALK_LINGER = 0.15
 
-/** Where the crosshair sits along the aim, and the power meter's dots before it. */
-const CROSSHAIR_AT = 76
-const POWER_DOTS = 14
-const POWER_FROM = 15
-const POWER_STEP = 3.4
 /** Yellow through orange to red, one colour per dot. */
-const POWER_COLOURS: readonly string[] = Array.from({ length: POWER_DOTS }, (_, k) => {
-  const t = k / (POWER_DOTS - 1)
-  const g = Math.round(222 - 170 * t)
-  const b = Math.round(80 - 50 * t)
-  return `rgb(255, ${g}, ${b})`
-})
+const POWER_COLOURS: readonly string[] = Array.from({ length: POWER_DOTS }, (_, k) => powerCss(k / (POWER_DOTS - 1)))
 const DOTTED: number[] = [2, 5]
 const SOLID: number[] = []
 
-/** More than any rules allow (four teams of six); ids past it are drawn but not remembered. */
+/** More than any rules allow (four teams of six, and as many kin); ids past it are drawn but not remembered. */
 const MAX_IDS = 64
 
 /** The shield bubble: its radius, and where its centre sits above the mole's. */
@@ -154,10 +145,6 @@ function selectedOf(state: State, team: number): number {
   return selected ? (selected[team] ?? -1) : -1
 }
 
-/** May `team` aim and fire right now? */
-function mayAct(state: State, team: number): boolean {
-  return state.phase === PHASE_FREE || (state.phase === PHASE_TURN && team === state.activeTeam)
-}
 
 /** A per-team number from a field that is an array per team. */
 function perTeam(values: readonly number[] | undefined, team: number): number {

@@ -531,19 +531,6 @@ body.game {
 
 /* Rules: radio groups drawn as pills. Real radios underneath, so arrow keys
    move within a group and Tab moves between groups, as a keyboard expects. */
-.game .seg {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 6px 0;
-}
-
-.game .seg-label {
-  flex: 0 0 7.2rem;
-  color: var(--muted);
-  font-size: 0.88rem;
-}
-
 .game .seg-options {
   display: flex;
   gap: 3px;

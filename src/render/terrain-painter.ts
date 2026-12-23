@@ -44,7 +44,7 @@ function pack(r: number, g: number, b: number): number {
 
 const clampByte = (v: number): number => (v < 0 ? 0 : v > 255 ? 255 : Math.round(v))
 
-type Rgb = readonly [number, number, number]
+export type Rgb = readonly [number, number, number]
 
 const scale = (c: Rgb, f: number): Rgb => [c[0] * f, c[1] * f, c[2] * f]
 const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
@@ -52,27 +52,27 @@ const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] 
 // -- the palette -------------------------------------------------------------
 
 /** Four soil strata. Close in value on purpose: banding should be felt, not seen as stripes. */
-const SOIL: readonly Rgb[] = [
+export const SOIL: readonly Rgb[] = [
   [150, 104, 62],
   [139, 94, 56],
   [160, 114, 70],
   [129, 88, 53],
 ]
 /** A pebble: grey-tan, so it reads as stone rather than as lighter dirt. */
-const PEBBLE: Rgb = [170, 150, 122]
+export const PEBBLE: Rgb = [170, 150, 122]
 
 /** Turf from the air down: a dark edge against the sky, a bright crown, then the roots. */
-const TURF: readonly Rgb[] = [
+export const TURF: readonly Rgb[] = [
   [44, 88, 30],
   [128, 194, 70],
   [108, 174, 58],
   [93, 156, 49],
   [74, 128, 41],
 ]
-const ROOTS: Rgb = [92, 84, 44]
+export const ROOTS: Rgb = [92, 84, 44]
 
 /** Speckle multipliers by speckle index: plain, lighter, darker (3 is a pebble). */
-const SPECKLE = [1, 1.1, 0.87, 1]
+export const SPECKLE = [1, 1.1, 0.87, 1]
 
 // Rows of the lookup table. A pixel's row says how it relates to the air.
 const TURF_ROWS = TURF.length // runs 1..5 are turf
@@ -176,7 +176,7 @@ export function createTerrainTexture(): TerrainTexture {
  * RGBA word per pixel; air is left fully transparent so the sky shows through
  * craters and caves.
  */
-export function paintTerrainPixels(terrain: Uint8Array, out: Uint32Array, texture: TerrainTexture): void {
+function paintTerrainPixels(terrain: Uint8Array, out: Uint32Array, texture: TerrainTexture): void {
   const { tone, lut, soilBase, run } = texture
   const W = WORLD_W
   const H = WORLD_H

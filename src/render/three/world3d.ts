@@ -67,6 +67,7 @@ import {
   type GameEvent,
   type State,
 } from '../../sim/index.js'
+import { CROSSHAIR_AT, POWER_DOTS, POWER_FROM, POWER_STEP, mayAct, powerCss, powerRgb } from '../aim.js'
 import { critterName, teamTheme } from '../../theme.js'
 import type { ViewInfo } from '../api.js'
 import { FONT_STACK, TEXT_OUTLINE, outlinedText, roundRectPath } from '../canvas-util.js'
@@ -97,10 +98,6 @@ const LABEL_FONT = `700 12px ${FONT_STACK}`
 const FLOAT_FONT = `800 17px ${FONT_STACK}`
 const HURT_FLASH = 0.35
 const WALK_LINGER = 0.15
-const CROSSHAIR_AT = 76
-const POWER_DOTS = 14
-const POWER_FROM = 15
-const POWER_STEP = 3.4
 
 export type Mode3d = 'third' | 'first'
 
@@ -205,8 +202,8 @@ function speckleTexture(): THREE.CanvasTexture {
 /** What a shot looks like: a shape, a size and a colour, by PROJ_ kind. */
 const SHOT: Record<number, { shape: 'ball' | 'rocket' | 'drill'; r: number; color: number; glow?: boolean }> = {
   [PROJ_ROCKET]: { shape: 'rocket', r: 2.6, color: 0xd9dde2 },
-  [PROJ_GRENADE]: { shape: 'ball', r: 3.4, color: 0x3f7a3a },
-  [PROJ_CLUSTER]: { shape: 'ball', r: 3.6, color: 0xd07030 },
+  [PROJ_GRENADE]: { shape: 'ball', r: 3.4, color: 0x4a7a3a },
+  [PROJ_CLUSTER]: { shape: 'ball', r: 3.6, color: 0xc2452f },
   [PROJ_BOMBLET]: { shape: 'ball', r: 2.2, color: 0xe08a3a },
   [PROJ_DIGGER]: { shape: 'drill', r: 3.2, color: 0x8b95a1 },
   [PROJ_ROLLER]: { shape: 'ball', r: 4.2, color: 0x8a5ad0 },
@@ -385,7 +382,7 @@ export function createWorld3d(host: HTMLElement, before: HTMLCanvasElement): Wor
       const t = k / (POWER_DOTS - 1)
       const dot = new THREE.Mesh(
         unit,
-        new THREE.MeshBasicMaterial({ color: new THREE.Color(1, (222 - 170 * t) / 255, (80 - 50 * t) / 255), depthTest: false, transparent: true }),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(...powerRgb(t)), depthTest: false, transparent: true }),
       )
       dot.renderOrder = 8
       dot.scale.setScalar(1.5 + t * 0.9)
@@ -680,10 +677,6 @@ export function createWorld3d(host: HTMLElement, before: HTMLCanvasElement): Wor
     screen.x = (scratch.x * 0.5 + 0.5) * width
     screen.y = (-scratch.y * 0.5 + 0.5) * height
     return true
-  }
-
-  function mayAct(state: State, team: number): boolean {
-    return state.phase === PHASE_FREE || (state.phase === PHASE_TURN && team === state.activeTeam)
   }
 
   function draw(frame: Frame3d): void {
@@ -1151,7 +1144,7 @@ export function createWorld3d(host: HTMLElement, before: HTMLCanvasElement): Wor
           ctx.fillStyle = 'rgba(14, 10, 8, 0.7)'
           ctx.fill()
           roundRectPath(ctx, cx - w / 2 + 2, cy + 36, Math.max(6, (w - 4) * charge), 6, 3)
-          ctx.fillStyle = `rgb(255, ${Math.round(222 - 170 * charge)}, ${Math.round(80 - 50 * charge)})`
+          ctx.fillStyle = powerCss(charge)
           ctx.fill()
         }
       }

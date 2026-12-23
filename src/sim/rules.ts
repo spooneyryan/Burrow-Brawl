@@ -24,7 +24,16 @@ import {
   FORTS_ON,
   GOAL_LAST,
   GOAL_QUEEN,
+  BOMBLET_COUNT,
+  CHARGE_TICKS,
+  FREE_RELOAD_TICKS,
   WEAPONS,
+  WEAPON_CLUSTER,
+  WEAPON_GRENADE,
+  WEAPON_ROLLER,
+  WEAPON_SHOTGUN,
+  WIND_CHANGE_TICKS,
+  WIND_MAX,
 } from './constants.js'
 import type { Rules } from './types.js'
 
@@ -96,7 +105,7 @@ export const RULE_FIELDS: readonly RuleField[] = [
   field({ key: 'kinHealth', label: 'Kin health', group: 'Match', unit: 'count', min: 10, max: 500, step: 10, default: 100 }),
   field({ key: 'deathBlast', label: 'Bang when a mole falls', group: 'Match', unit: 'percent', min: 0, max: 300, step: 10, default: 100, help: '0 turns it off.' }),
   field({ key: 'fallDamage', label: 'Fall damage', group: 'Match', unit: 'percent', min: 0, max: 300, step: 10, default: 100, help: '0: falls never hurt.' }),
-  field({ key: 'windMax', label: 'Strongest wind', group: 'Match', unit: 'count', min: 0, max: 20, step: 1, default: 10, help: '0: no wind at all.' }),
+  field({ key: 'windMax', label: 'Strongest wind', group: 'Match', unit: 'count', min: 0, max: 20, step: 1, default: WIND_MAX, help: '0: no wind at all.' }),
 
   // -- Turns
   field({ key: 'turnSeconds', label: 'Turn length', group: 'Turns', unit: 'seconds', min: 5, max: 120, step: 5, default: 45 }),
@@ -111,7 +120,7 @@ export const RULE_FIELDS: readonly RuleField[] = [
   field({ key: 'gravity', label: 'Gravity', group: 'Moving', unit: 'percent', min: 40, max: 250, step: 5, default: 100, help: 'For moles and everything thrown.' }),
 
   // -- Weapons
-  field({ key: 'chargeTicks', label: 'Time to full power', group: 'Weapons', unit: 'ticks', min: 20, max: 240, step: 10, default: 80 }),
+  field({ key: 'chargeTicks', label: 'Time to full power', group: 'Weapons', unit: 'ticks', min: 20, max: 240, step: 10, default: CHARGE_TICKS }),
   field({ key: 'launchPower', label: 'Throwing power', group: 'Weapons', unit: 'percent', min: 50, max: 200, step: 5, default: 100 }),
   field({ key: 'knockback', label: 'Knockback', group: 'Weapons', unit: 'percent', min: 0, max: 300, step: 10, default: 100 }),
   field({
@@ -125,10 +134,10 @@ export const RULE_FIELDS: readonly RuleField[] = [
     default: 125,
     help: 'The damage a shot does to the mole it bursts against, as a share of its blast. Moles beside it take the blast as usual.',
   }),
-  field({ key: 'shotgunShots', label: 'Shotgun shots per turn', group: 'Weapons', unit: 'count', min: 1, max: 6, step: 1, default: 2 }),
-  field({ key: 'grenadeFuse', label: 'Grenade fuse', group: 'Weapons', unit: 'ticks', min: 30, max: 600, step: 30, default: 180, help: 'What it starts at. In a match the number keys set it to 1 to 5 seconds.' }),
-  field({ key: 'clusterFuse', label: 'Cluster fuse', group: 'Weapons', unit: 'ticks', min: 30, max: 600, step: 30, default: 150, help: 'What it starts at. In a match the number keys set it to 1 to 5 seconds.' }),
-  field({ key: 'bomblets', label: 'Cluster bomblets', group: 'Weapons', unit: 'count', min: 0, max: 12, step: 1, default: 5 }),
+  field({ key: 'shotgunShots', label: 'Shotgun shots per turn', group: 'Weapons', unit: 'count', min: 1, max: 6, step: 1, default: WEAPONS[WEAPON_SHOTGUN]!.shots }),
+  field({ key: 'grenadeFuse', label: 'Grenade fuse', group: 'Weapons', unit: 'ticks', min: 30, max: 600, step: 30, default: WEAPONS[WEAPON_GRENADE]!.fuse, help: 'What it starts at. In a match the number keys set it to 1 to 5 seconds.' }),
+  field({ key: 'clusterFuse', label: 'Cluster fuse', group: 'Weapons', unit: 'ticks', min: 30, max: 600, step: 30, default: WEAPONS[WEAPON_CLUSTER]!.fuse, help: 'What it starts at. In a match the number keys set it to 1 to 5 seconds.' }),
+  field({ key: 'bomblets', label: 'Cluster bomblets', group: 'Weapons', unit: 'count', min: 0, max: 12, step: 1, default: BOMBLET_COUNT }),
 
   // -- Shield, digger and roller
   field({ key: 'shieldTurns', label: 'Shield lasts', group: 'Shield, digger and roller', unit: 'turns', min: 1, max: 10, step: 1, default: 3, help: "Its own team's turns, the one it goes up in included." }),
@@ -140,7 +149,7 @@ export const RULE_FIELDS: readonly RuleField[] = [
   field({ key: 'diggerBomblets', label: 'Digger bomblets', group: 'Shield, digger and roller', unit: 'count', min: 0, max: 12, step: 1, default: 4, help: 'Scattered when it goes off.' }),
   field({ key: 'diggerAfter', label: 'Digger digs on after breaking out', group: 'Shield, digger and roller', unit: 'ticks', min: 0, max: 600, step: 15, default: 90, help: 'It drops through the open, then digs on where it lands for this long before it goes off. A fall that would hurt a mole sets it off as it lands.' }),
   field({ key: 'rollerSpeed', label: 'Roller speed', group: 'Shield, digger and roller', unit: 'pxps', min: 10, max: 240, step: 5, default: 60 }),
-  field({ key: 'rollerFuse', label: 'Roller goes off by itself after', group: 'Shield, digger and roller', unit: 'ticks', min: 60, max: 1800, step: 60, default: 600, help: 'Unless fire is pressed again first.' }),
+  field({ key: 'rollerFuse', label: 'Roller goes off by itself after', group: 'Shield, digger and roller', unit: 'ticks', min: 60, max: 1800, step: 60, default: WEAPONS[WEAPON_ROLLER]!.fuse, help: 'Unless fire is pressed again first.' }),
   // -- Fire and poison
   field({ key: 'fireTurns', label: 'Fire burns for', group: 'Fire and poison', unit: 'turns', min: 1, max: 10, step: 1, default: 3, help: 'The turn it is thrown in included. Each flame scorches a mole at most once a turn.' }),
   field({ key: 'fireFlames', label: 'Flames from a molotov', group: 'Fire and poison', unit: 'count', min: 1, max: 24, step: 1, default: 14 }),
@@ -156,8 +165,8 @@ export const RULE_FIELDS: readonly RuleField[] = [
   field({ key: 'crateHealth', label: 'Health in a crate', group: 'Sudden death and supply drops', unit: 'count', min: 5, max: 100, step: 5, default: 25 }),
 
   // -- Free-for-all
-  field({ key: 'freeReload', label: 'Reload', group: 'Free-for-all', unit: 'ticks', min: 0, max: 600, step: 15, default: 90 }),
-  field({ key: 'windChange', label: 'Wind changes every', group: 'Free-for-all', unit: 'ticks', min: 300, max: 7200, step: 300, default: 1200 }),
+  field({ key: 'freeReload', label: 'Reload', group: 'Free-for-all', unit: 'ticks', min: 0, max: 600, step: 15, default: FREE_RELOAD_TICKS }),
+  field({ key: 'windChange', label: 'Wind changes every', group: 'Free-for-all', unit: 'ticks', min: 300, max: 7200, step: 300, default: WIND_CHANGE_TICKS }),
 ]
 
 export interface WeaponRuleColumn {

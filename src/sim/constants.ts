@@ -10,7 +10,7 @@
 // quietly play different games.
 
 /** Bump whenever the simulation's behaviour changes in any way. */
-export const RULES_VERSION = 13
+export const RULES_VERSION = 14
 
 export const TPS = 60
 
@@ -340,7 +340,7 @@ export const ZOMBIE_LIFE = 15 * TPS
 /** Ticks between a zombie's looks for the nearest mole it can walk to. */
 export const ZOMBIE_LOOK_EVERY = 30
 
-/** What a cluster grenade scatters. */
+/** What a cluster grenade scatters: by default (`Rules.bomblets`), and each one. */
 export const BOMBLET_COUNT = 5
 export const BOMBLET_BLAST = 22
 export const BOMBLET_DAMAGE = 20

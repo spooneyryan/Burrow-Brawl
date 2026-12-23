@@ -38,7 +38,7 @@ const shade = (hex: string, amount: number): string => toHex(parse(hex).map((c) 
 /** Toward white by `amount` (0 to 1). */
 const tint = (hex: string, amount: number): string => toHex(parse(hex).map((c) => c + (255 - c) * amount))
 
-export function themeOf(team: TeamSetup): TeamTheme {
+function themeOf(team: TeamSetup): TeamTheme {
   return { name: team.name, color: team.color, dark: shade(team.color, 0.32), light: tint(team.color, 0.62), moles: team.moles }
 }
 
@@ -53,6 +53,10 @@ export function setTeams(teams: readonly TeamSetup[]): void {
 export const teamThemes = (): readonly TeamTheme[] => themes
 
 export const teamTheme = (team: number): TeamTheme => themes[team] ?? themes[0]!
+
+/** A team's name as shown: the one the players gave it (`given`), or its theme's when that is blank. */
+export const shownTeamName = (given: string | undefined, team: number): string =>
+  given && /\S/.test(given) ? given : teamTheme(team).name
 
 /** A playing mole's name, or "Kin 1", "Kin 2"... for kin (slots from KIN_SLOT). */
 export const critterName = (team: number, slot: number): string =>

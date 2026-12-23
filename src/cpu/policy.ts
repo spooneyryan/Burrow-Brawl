@@ -29,12 +29,8 @@ import {
   PHASE_OVER,
   PHASE_RETREAT,
   PHASE_TURN,
-  PROJ_CLOUD,
-  PROJ_CRATE,
-  PROJ_TRUFFLE,
   PROJ_DIGBOMB,
   PROJ_DIGGER,
-  PROJ_FLAME,
   PROJ_ROLLER,
   TPS,
   WEAPONS,
@@ -43,13 +39,14 @@ import {
   seatOf,
   settableFuse,
   step,
+  worldStill,
   type Critter,
   type Input,
   type State,
 } from '../sim/index.js'
 
 /** A policy returns this when it has nothing more to press. */
-export const DONE = -1
+const DONE = -1
 
 /** One tick of a plan: the input to send, or DONE. */
 export type Policy = (state: State) => Input | typeof DONE
@@ -384,13 +381,4 @@ export function digging(state: State, team: number): boolean {
 }
 
 /** Nothing flying, falling or rolling. */
-export function still(state: State): boolean {
-  for (const p of state.projectiles) {
-    if (p.kind === PROJ_CLOUD || p.kind === PROJ_CRATE || p.kind === PROJ_TRUFFLE) continue
-    if (p.kind === PROJ_FLAME && p.dug > 0) continue
-    if (p.kind === PROJ_DIGGER && p.dug > 0 && p.budget <= 0) continue
-    return false
-  }
-  for (const c of state.critters) if (c.alive && (!c.grounded || c.zombie > 0)) return false
-  return true
-}
+const still = worldStill

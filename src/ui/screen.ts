@@ -11,6 +11,8 @@
 //
 // The corner button does the same as F11, for a mouse or a touch screen.
 
+import { isTextEntry } from '@ccllc/arcade/editor'
+
 export interface ScreenControls {
   /** Count one drawn frame. Call from every animation frame. */
   frame(now: number): void
@@ -44,12 +46,6 @@ function storeFps(on: boolean): void {
   } catch {
     // Private windows may refuse storage; the counter just will not be remembered.
   }
-}
-
-function isTextField(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false
-  const tag = target.tagName
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable
 }
 
 export function createScreen(
@@ -96,7 +92,7 @@ export function createScreen(
   }
 
   const onKey = (event: KeyboardEvent): void => {
-    if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || isTextField(event.target)) return
+    if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || isTextEntry(event.target)) return
     if (event.code === 'F11') {
       event.preventDefault()
       toggleFullscreen()

@@ -28,15 +28,9 @@ import {
   step,
 } from '../dist/sim/index.js'
 import { createLocalThinker, createPilot, CPU_NORMAL, CPU_PERSON } from '../dist/cpu/index.js'
+import { FLOOR, flatLand } from './script.mjs'
 
-const FLOOR = 600
 const STAND = FLOOR - CRITTER_R - 1
-
-function flatLand() {
-  const land = new Uint8Array(WORLD_W * WORLD_H)
-  land.fill(1, FLOOR * WORLD_W)
-  return land
-}
 
 const RULES = { placing: PLACING_TURNS, crittersPerTeam: 2, windMax: 0, turnSeconds: 30 }
 const NONE = { left: false, right: false, up: false, down: false, jump: false, flip: false, fire: false, weapon: -1 }

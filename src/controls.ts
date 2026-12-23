@@ -37,6 +37,7 @@
 // choices and mole switches are the same latch, sent on one tick only, because the
 // simulation reads them as "do this now" rather than as a held button.
 
+import { isTextEntry } from '@ccllc/arcade/editor'
 import { defineSettings, type SettingsField, type SettingsStore } from '@ccllc/arcade/core'
 import { createInput, type ActionSpec } from '@ccllc/arcade/platform'
 import { FUSE_CHOICES, WEAPONS, packInput, type Input } from './sim/index.js'
@@ -123,7 +124,7 @@ export function fuseAction(seconds: number): `fuse${number}` {
 }
 
 /** The top letter row, Q to P: the weapons, in order. */
-const LETTER_ROW = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyP']
+export const LETTER_ROW = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyP']
 
 const digit = (n: number): string => `Digit${n}`
 const numpad = (n: number): string => `Numpad${n}`
@@ -506,12 +507,6 @@ export interface GameControls {
   destroy(): void
 }
 
-/** The text-entry test createInput uses by default, kept for while a match is live. */
-function isTextField(target: unknown): boolean {
-  if (!(target instanceof HTMLElement)) return false
-  const tag = target.tagName
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable
-}
 
 /** What one player has pressed since the last sample. */
 interface Latches {
@@ -556,7 +551,7 @@ export function createControls(options: ControlsOptions): GameControls {
       actions,
       // Named for text fields, but it is the one question createInput asks
       // before it takes a key: "does this keypress belong to the page?"
-      isTextEntry: (target: unknown) => !options.live() || isTextField(target),
+      isTextEntry: (target: unknown) => !options.live() || isTextEntry(target),
     })
 
     latches = players.map(() => ({ tapped: new Set<Held>(), weapon: -1, fuse: 0, switchMole: false, place: null }))

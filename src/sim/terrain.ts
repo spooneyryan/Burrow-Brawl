@@ -10,7 +10,7 @@
 // noise below is value noise over a hashed integer lattice: no `Math.sin`, no
 // `Math.random`, nothing an engine is allowed to approximate.
 
-import { mixInt, nextInt, nextRandom, type RandomState } from '@ccllc/coop/determinism'
+import { mixInt, nextInt, nextRandom, seedRandom, type RandomState } from '@ccllc/coop/determinism'
 import { WATER_Y, WORLD_H, WORLD_W } from './constants.js'
 import type { State } from './types.js'
 
@@ -299,7 +299,7 @@ export function generateForts(rng: RandomState, towers: number, mirrored = false
  * pixels wide, so the halves meet between two columns and neither side has
  * a column the other lacks.
  */
-export function mirrorTerrain(terrain: Uint8Array): void {
+function mirrorTerrain(terrain: Uint8Array): void {
   for (let y = 0; y < WORLD_H; y += 1) {
     const row = y * WORLD_W
     for (let x = 0; x < WORLD_W / 2; x += 1) terrain[row + WORLD_W - 1 - x] = terrain[row + x]!
@@ -317,7 +317,7 @@ export function isMirrored(terrain: Uint8Array): boolean {
 
 /** A generated landscape on its own, for the land painter to start from. */
 export function generateLand(seed: number, mirrored = false): Uint8Array {
-  return generateTerrain({ rngState: seed | 0 }, mirrored)
+  return growLand(seed, 0, false, mirrored)
 }
 
 /**
@@ -326,7 +326,11 @@ export function generateLand(seed: number, mirrored = false): Uint8Array {
  * (`createSim`), and what the menu's preview shows.
  */
 export function growLand(seed: number, teams: number, forts: boolean, mirrored: boolean): Uint8Array {
-  const rng = { rngState: seed | 0 }
+  return growFrom(seedRandom(seed), teams, forts, mirrored)
+}
+
+/** Grown land, drawing on `rng`: a match's own generator, or a land seed's. */
+export function growFrom(rng: RandomState, teams: number, forts: boolean, mirrored: boolean): Uint8Array {
   return forts ? generateForts(rng, teams, mirrored) : generateTerrain(rng, mirrored)
 }
 

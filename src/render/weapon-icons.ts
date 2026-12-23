@@ -22,7 +22,7 @@ import {
   WEAPON_ZOMBIE,
 } from '../sim/index.js'
 
-export const ICON_SIZE = 20
+const ICON_SIZE = 20
 const OUTLINE = '#1a1512'
 
 interface Part {

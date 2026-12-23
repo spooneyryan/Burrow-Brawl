@@ -25,7 +25,6 @@ export const CPU_EASY = 1
 export const CPU_NORMAL = 2
 export const CPU_HARD = 3
 export const CPU_FORMIDABLE = 4
-export const CPU_LEVELS = [CPU_EASY, CPU_NORMAL, CPU_HARD, CPU_FORMIDABLE] as const
 
 export const PLAYER_NAMES: readonly string[] = ['Person', 'CPU, easy', 'CPU, normal', 'CPU, hard', 'CPU, formidable']
 

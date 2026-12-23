@@ -18,15 +18,9 @@ import {
   drainEvents,
   step,
 } from '../dist/sim/index.js'
+import { FLOOR, flatLand } from './script.mjs'
 
-const FLOOR = 600
 const STAND = FLOOR - CRITTER_R - 1
-
-function flatLand() {
-  const land = new Uint8Array(WORLD_W * WORLD_H)
-  land.fill(1, FLOOR * WORLD_W)
-  return land
-}
 
 /** Two moles far apart on flat land; mole 1 at x 900 is the target. */
 function setup(rules = {}) {

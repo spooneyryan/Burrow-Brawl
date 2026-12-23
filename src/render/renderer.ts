@@ -47,7 +47,7 @@ import {
   type GameEvent,
   type State,
 } from '../sim/index.js'
-import { critterName, teamTheme } from '../theme.js'
+import { critterName, shownTeamName, teamTheme } from '../theme.js'
 import type { Renderer, RendererOptions, ViewInfo, ViewMode } from './api.js'
 import type { World3d } from './three/world3d.js'
 import { createCamera, diggerResting, type DesignPoint } from './camera.js'
@@ -544,14 +544,9 @@ function isMine(view: ViewInfo, team: number): boolean {
   return view.localSeat === null || seatOf(team) === view.localSeat
 }
 
-/**
- * Who is up: by team and mole on a shared keyboard, from this player's side
- * online. A player with two teams (three or four in the match) is told which.
- */
 /** Who is to place which mole, as the banner says it. */
 function placeBanner(team: number, critterId: number, state: State, view: ViewInfo): string {
-  const given = view.teamNames[team]
-  const teamName = given && /\S/.test(given) ? given : teamTheme(team).name
+  const teamName = nameOf(view, team)
   const critter = state.critters[critterId]
   const mole = critter ? critterName(team, critter.slot) : 'a mole'
   if (view.localSeat === null) return `${teamName}: place ${mole}`
@@ -560,11 +555,12 @@ function placeBanner(team: number, critterId: number, state: State, view: ViewIn
 }
 
 /** A team's name: the shell's, or the theme's. */
-function nameOf(view: ViewInfo, team: number): string {
-  const given = view.teamNames[team]
-  return given && /\S/.test(given) ? given : teamTheme(team).name
-}
+const nameOf = (view: ViewInfo, team: number): string => shownTeamName(view.teamNames[team], team)
 
+/**
+ * Who is up: by team and mole on a shared keyboard, from this player's side
+ * online. A player with two teams (three or four in the match) is told which.
+ */
 function turnBanner(team: number, critterId: number, state: State, view: ViewInfo): string {
   const teamName = nameOf(view, team)
   if (view.localSeat === null) {

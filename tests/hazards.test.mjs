@@ -9,7 +9,9 @@ import {
   FORTS_ON,
   MIRROR_ON,
   MODE_FREE,
+  PROJ_CLOUD,
   PROJ_CRATE,
+  PROJ_ROCKET,
   SEA_FREE_EVERY,
   TPS,
   WATER_Y,
@@ -26,15 +28,7 @@ import {
   towerSpan,
 } from '../dist/sim/index.js'
 import { RULE_PRESETS, isPreset, presetRules } from '../dist/ui/presets.js'
-import { TEST_RULES } from './script.mjs'
-
-const FLOOR = 600
-
-function flatLand(top = FLOOR) {
-  const land = new Uint8Array(WORLD_W * WORLD_H)
-  land.fill(1, top * WORLD_W)
-  return land
-}
+import { FLOOR, TEST_RULES, flatLand } from './script.mjs'
 
 function run(state, ticks) {
   const events = []
@@ -266,4 +260,36 @@ test('every preset plays: a few turns of each run without trouble', () => {
     for (let i = 0; i < 3 && state.phase !== 3; i += 1) toNextTurn(state)
     assert.ok(state.turnNumber >= 2 || state.phase === 3, preset.name)
   }
+})
+
+// -- turn-end hazards ---------------------------------------------------------------
+
+test('a turn ended by a blast takes each cloud\'s toll once, whatever else died that tick', () => {
+  const projectile = (kind, x, y, fuse, team) => ({ kind, x, y, vx: 0, vy: 0, fuse, age: 0, team, dx: 0, dy: 0, dug: 0, budget: 0 })
+  /** A rocket bursts on the mole whose turn it is, ending the turn; a cloud sits on a mole far off. */
+  function play(withSinker) {
+    const state = createSim(3, { ...TEST_RULES, health: 100 }, flatLand())
+    assert.equal(state.phase, 0)
+    const active = state.critters[state.activeCritter]
+    const far = state.critters.find((c) => c.team !== active.team)
+    active.x = 200
+    active.y = FLOOR - CRITTER_R
+    far.x = 1300
+    far.y = FLOOR - CRITTER_R
+    state.projectiles.length = 0
+    // Spent this very tick, before the others fly: the list is compacted round it.
+    if (withSinker) state.projectiles.push(projectile(PROJ_ROCKET, 700, WATER_Y + 40, 0, 0))
+    state.projectiles.push(projectile(PROJ_CLOUD, far.x, far.y - 6, 3, active.team))
+    // Armed already (a fresh shot cannot hit for its first few ticks).
+    state.projectiles.push({ ...projectile(PROJ_ROCKET, active.x, active.y, 0, far.team), age: TPS })
+    step(state, [0, 0])
+    drainEvents(state)
+    const cloud = state.projectiles.find((p) => p.kind === PROJ_CLOUD)
+    return { phase: state.phase, hp: far.hp, fuse: cloud.fuse }
+  }
+  const plain = play(false)
+  assert.equal(plain.phase, 2, 'the blast ended the turn')
+  assert.ok(plain.hp < 100, 'the cloud took its toll')
+  assert.equal(plain.fuse, 2)
+  assert.deepEqual(play(true), plain)
 })

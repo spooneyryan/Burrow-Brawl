@@ -6,9 +6,8 @@
 // settings dialog's Controls tab.
 
 import { WEAPONS } from '../sim/index.js'
-import { FUSE_SECONDS, fuseAction, keyLabel, weaponAction, type KeyBindings, type PlayerKeys } from '../controls.js'
+import { FUSE_SECONDS, LETTER_ROW, fuseAction, keyLabel, weaponAction, type KeyBindings, type PlayerKeys } from '../controls.js'
 
-const LETTERS = 'QWERTYUIOP'
 
 type Doc = Document
 
@@ -81,7 +80,7 @@ function firsts(doc: Doc, keys: Record<string, readonly string[]>, actions: read
 function runOf(doc: Doc, firsts: readonly string[]): (Node | string)[] {
   const out: (Node | string)[] = []
   const run = (prefix: string): boolean => firsts.every((code, i) => code === `${prefix}${i + 1}`)
-  const letters = firsts.every((code, i) => code === `Key${LETTERS[i]}`)
+  const letters = firsts.every((code, i) => code === LETTER_ROW[i])
   if (firsts.length > 1 && (run('Digit') || run('Numpad') || letters)) {
     out.push(kbd(doc, firsts[0]!), '–', kbd(doc, firsts[firsts.length - 1]!))
   } else {

@@ -86,9 +86,6 @@ export interface LandShelf {
   nameTaken(name: string, exceptId?: string | null): boolean
   /** The shelf holds SHELF_LIMIT lands: a new one would push the oldest off. */
   full(): boolean
-  /** Say a change happened, so open views of the shelf redraw. */
-  changed(): void
-  subscribe(listener: () => void): () => void
 }
 
 let shelf: LandShelf | null = null
@@ -96,7 +93,6 @@ let shelf: LandShelf | null = null
 /** The one shelf, made on first use. */
 export function landShelf(): LandShelf {
   if (shelf) return shelf
-  const listeners = new Set<() => void>()
   const format = defineFormat<LandDocument>({
     format: LAND_FORMAT,
     version: 1,
@@ -123,13 +119,6 @@ export function landShelf(): LandShelf {
     },
     full() {
       return library.list().length >= SHELF_LIMIT
-    },
-    changed() {
-      for (const listener of listeners) listener()
-    },
-    subscribe(listener) {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
     },
   }
   return shelf

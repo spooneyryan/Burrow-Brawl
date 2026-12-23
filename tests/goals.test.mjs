@@ -29,16 +29,9 @@ import {
   step,
   teamStands,
 } from '../dist/sim/index.js'
-import { TEST_RULES } from './script.mjs'
+import { FLOOR, TEST_RULES, flatLand } from './script.mjs'
 
-const FLOOR = 600
 const STAND = FLOOR - CRITTER_R - 1
-
-function flatLand(top = FLOOR) {
-  const land = new Uint8Array(WORLD_W * WORLD_H)
-  land.fill(1, top * WORLD_W)
-  return land
-}
 
 function run(state, ticks) {
   const events = []

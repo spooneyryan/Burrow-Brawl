@@ -28,11 +28,13 @@ import {
   WIND_ACCEL,
   WORLD_H,
   WORLD_W,
+  circleRing,
+  ringHits,
+  surfaceNormal,
   teamStands,
   type Critter,
   type State,
 } from '../sim/index.js'
-import { circleRing, ringHits, surfaceNormal } from '../sim/terrain.js'
 import { COVER, COVER_REACH, OWN_KILL, SELF, worthOf } from './judge.js'
 
 const RING = circleRing(PROJECTILE_R)

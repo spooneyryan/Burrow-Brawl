@@ -23,7 +23,7 @@
 
 import './land-editor.css'
 import { MAX_LAND_TEXT, WATER_Y, WORLD_H, WORLD_W, decodeLand, encodeLand, generateLand } from '../sim/index.js'
-import { createTerrainTexture } from '../render/terrain-painter.js'
+import { PEBBLE, ROOTS, SOIL, SPECKLE, TURF, createTerrainTexture, type Rgb } from '../render/terrain-painter.js'
 import { trapTab } from './dom.js'
 import {
   MAX_LAND_NAME,
@@ -45,7 +45,7 @@ export interface SavedLandRef {
 }
 
 export interface LandEditorOptions {
-  /** The land to start from: the last painted one, or null for a freshly generated hill. */
+  /** The land to start from: the last painted one, the grown land the menu shows, or null for a freshly generated hill. */
   initial: Uint8Array | null
   /** The saved land `initial` is, if it is one: the painter opens it under its name. */
   saved?: SavedLandRef | null
@@ -127,11 +127,9 @@ const isShape = (tool: Tool): boolean => tool === 'line' || tool === 'rect' || t
 
 // -- colour ------------------------------------------------------------------
 //
-// Close to the game's own ground (src/render/terrain-painter.ts) and sky
-// (src/render/scene.ts), using the painter's per-pixel tone so the strata and
-// speckle sit where the match will show them.
-
-type Rgb = readonly [number, number, number]
+// The game's own ground colours (src/render/terrain-painter.ts) and close to
+// its sky (src/render/scene.ts), using the painter's per-pixel tone so the
+// strata and speckle sit where the match will show them.
 
 const LITTLE_ENDIAN = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1
 const clampByte = (v: number): number => (v < 0 ? 0 : v > 255 ? 255 : Math.round(v))
@@ -143,23 +141,6 @@ function pack(c: Rgb): number {
 }
 const scale = (c: Rgb, f: number): Rgb => [c[0] * f, c[1] * f, c[2] * f]
 const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
-
-const SOIL: readonly Rgb[] = [
-  [150, 104, 62],
-  [139, 94, 56],
-  [160, 114, 70],
-  [129, 88, 53],
-]
-const PEBBLE: Rgb = [170, 150, 122]
-const TURF: readonly Rgb[] = [
-  [44, 88, 30],
-  [128, 194, 70],
-  [108, 174, 58],
-  [93, 156, 49],
-  [74, 128, 41],
-]
-const ROOTS: Rgb = [92, 84, 44]
-const SPECKLE = [1, 1.1, 0.87, 1]
 
 const SKY_STOPS: readonly (readonly [number, Rgb])[] = [
   [0, [75, 143, 198]],
@@ -620,7 +601,8 @@ export function openLandEditor(doc: Document, options: LandEditorOptions): { clo
   startList.append(grownButton, blankButton, flatButton, savedStartButton)
   const startNote = el('p', 'le-note', 'Replaces the picture. Undo brings it back.')
   startGroup.append(startList, startNote)
-  on(grownButton, 'click', () => replaceLand(generateLand(randomSeed())))
+  // Mirrored when the painter's mirror is on, so the halves start out equal.
+  on(grownButton, 'click', () => replaceLand(generateLand(randomSeed(), mirror)))
   on(blankButton, 'click', () => replaceLand(null))
   on(flatButton, 'click', () => {
     const flat = new Uint8Array(N)
@@ -1198,7 +1180,6 @@ export function openLandEditor(doc: Document, options: LandEditorOptions): { clo
         return
       }
       cleanDepth = undo.length
-      shelf.changed()
       say(`Saved ${quoted(entry.name)}.`)
       checkKept()
       renderShelf()
@@ -1219,7 +1200,6 @@ export function openLandEditor(doc: Document, options: LandEditorOptions): { clo
       const entry = session.save()
       if (!entry) return 'This browser would not keep the land: its storage may be full.'
       cleanDepth = undo.length
-      shelf.changed()
       say(`Saved ${quoted(entry.name)}.`)
       checkKept()
       renderShelf()
@@ -1389,7 +1369,6 @@ export function openLandEditor(doc: Document, options: LandEditorOptions): { clo
               if (!session.renameEntry(entry.id, name)) {
                 say('This browser would not keep the new name.', 'error')
               } else {
-                shelf.changed()
                 say(`Renamed to ${quoted(name)}.`)
               }
             } catch (error) {
@@ -1444,7 +1423,6 @@ export function openLandEditor(doc: Document, options: LandEditorOptions): { clo
           say('This browser would not keep the copy: its storage may be full.', 'error')
           return
         }
-        shelf.changed()
         say(`Copied to ${quoted(copy.name)}.`)
         renderShelf({ id: copy.id, action: 'rename' })
       } catch (error) {
@@ -1456,7 +1434,6 @@ export function openLandEditor(doc: Document, options: LandEditorOptions): { clo
         say(`Could not delete ${quoted(entry.name)}.`, 'error')
         return
       }
-      shelf.changed()
       lastDeleted = entry.name
       undoText.textContent = `Deleted ${quoted(entry.name)}.`
       notice = null
@@ -1541,7 +1518,6 @@ export function openLandEditor(doc: Document, options: LandEditorOptions): { clo
   on(sheetClose, 'click', () => closeSheet())
   on(undoRemoveButton, 'click', () => {
     if (session.undoRemove()) {
-      shelf.changed()
       say(`Put back ${quoted(lastDeleted)}.`)
     }
     renderShelf()

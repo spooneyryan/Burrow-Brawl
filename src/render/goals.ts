@@ -8,7 +8,7 @@ import { teamTheme } from '../theme.js'
 const HILL_GOLD = '#ffd166'
 
 /** The team alone on the hill right now, or -1. What the flag flies. */
-export function hillHolder(state: State): number {
+function hillHolder(state: State): number {
   let holder = -1
   for (const c of state.critters) {
     if (!c.alive || c.hp <= 0 || c.zombie > 0 || !onHill(state, c) || !teamStands(state, c.team)) continue
