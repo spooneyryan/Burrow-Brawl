@@ -141,7 +141,8 @@ rest), and **Controls** shows the keys:
   a crate; a blast that takes the ground from under one lets it drift down
   again.
 
-**Settings** has three pages. **Controls**: click any key to change it.
+**Settings** has three pages. **Controls**: a controller's buttons, then
+every key; click one to change it.
 **Advanced rules**: nearly every number the
 game plays by, from the pause between turns, walking speed and jump height
 to each weapon's rounds, damage and crater size. At its top are
@@ -190,6 +191,28 @@ give it a key in Settings → Controls.
 The letter row is the left player's walking and aiming here, so the
 weapons stay on the numbers, and the fuse keys are free to give in
 Settings → Controls.
+
+With a controller (a gamepad, or a handheld's own buttons):
+
+| | |
+|---|---|
+| D-pad or left stick | walk, aim |
+| A or right trigger | fire (hold to wind up) |
+| B, Y | jump, backflip |
+| X | next mole |
+| LB, RB | previous, next weapon |
+| right stick up, down | zoom |
+| Select | change view |
+| Start | pause, resume |
+
+Every one but Start can be changed in Settings → Controls: choose a cell,
+then press the button or push the stick that should do it. What you choose
+is kept per controller. The first controller to press a button is
+Controller 1 and the next Controller 2: taking turns and online either
+plays, and in a free-for-all on one screen they are the left and right
+players. The menus work by controller too: the d-pad moves, A presses, B
+goes back. Picking a weapon by its own key and setting a fuse are the
+keyboard's.
 
 For everyone, in any mode:
 
@@ -340,7 +363,7 @@ game on the relay.
 | `src/sim/rules.ts` | every setting, with its range and default; the Advanced rules page is built from it |
 | `src/cpu/` | the CPU player: it rehearses shots in a copy of the match (the simulation being deterministic, a rehearsal is exactly what will happen), scores each, and plays the best. It thinks in a worker (`src/cpu-worker.ts`) |
 | `src/setup.ts` | what one match is built from — rules, teams, land — and what travels to the other player |
-| `src/main.ts`, `src/ui/`, `src/controls.ts` | the page, menus, settings, land painter, lobby and keyboard |
+| `src/main.ts`, `src/ui/`, `src/controls.ts`, `src/pad.ts` | the page, menus, settings, land painter, lobby, keyboard and controllers |
 | `host/` | the relay server, compiled from the GameBase clone |
 | `tests/` | the simulation against itself, the CPU, and two players over simulated bad links |
 | `demos/` | the GameBase feature demos this project started with, still runnable |

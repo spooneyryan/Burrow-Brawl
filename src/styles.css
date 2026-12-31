@@ -1230,3 +1230,48 @@ body:not(.game) pre { overflow: auto; padding: 1rem; border-radius: .75rem; colo
 body:not(.game) code { font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace; }
 body:not(.game) .status { color: #65d6c3; font-weight: 700; }
 @media (max-width: 680px) { body:not(.game) .control-deck { grid-template-columns: 1fr; } }
+
+/* Settings, Controls: a controller's buttons (src/ui/settingsPads.ts). The
+   table is GameBase's controls screen, dressed as the key tables above. */
+.game .pads-grid {
+  margin-bottom: 18px;
+}
+
+.game .pads-set .controls-screen {
+  --controls-accent: var(--warn);
+  --controls-line: var(--soil-600);
+  --controls-fill: var(--soil-900);
+  --controls-ink: var(--cream);
+  font-size: 0.86rem;
+}
+
+.game .pads-set .controls-screen__table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.game .pads-set .controls-screen__table th {
+  padding: 2px 8px 2px 0;
+  color: var(--muted);
+  font-weight: 500;
+  text-align: left;
+}
+
+.game .pads-set .controls-screen__table tbody tr + tr th,
+.game .pads-set .controls-screen__table tbody tr + tr td {
+  border-top: 1px solid rgba(125, 93, 64, 0.22);
+}
+
+.game .pads-set .controls-screen__bind {
+  min-width: 4.6rem;
+  padding: 0.16em 0.5em;
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  font: 700 0.78rem/1.25 ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+}
+
+.game .pads-set .controls-screen__status,
+.game .pads-set .controls-screen__foot {
+  color: var(--muted);
+  font-size: 0.8rem;
+}

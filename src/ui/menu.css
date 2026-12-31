@@ -524,6 +524,8 @@
 .game .menu-dialog .legend .legend-head { color: #8c4819; }
 .game .menu-dialog .legend-more summary { color: #6b4a33; }
 .game .menu-dialog .legend-more summary:hover { color: var(--clay-ink); }
+.game .legend-pad { margin: 10px 0 0; font-size: 0.86rem; }
+.game .menu-dialog .legend-pad { color: #6b4a33; }
 .game .menu-dialog .legend-unbound { color: #8a6a50; }
 .game .menu-dialog kbd {
   border: 0;

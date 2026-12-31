@@ -163,5 +163,12 @@ export function renderLegend(root: HTMLElement, bindings: KeyBindings): void {
   // Keep the details open or shut across a redraw.
   const wasOpen = root.querySelector<HTMLDetailsElement>('details.legend-more')?.open ?? false
   more.open = wasOpen
-  root.replaceChildren(main, more)
+
+  // Controllers are not drawn from the bindings: what one plays with is its
+  // own to change, and Settings shows it.
+  const pad = doc.createElement('p')
+  pad.className = 'legend-pad'
+  pad.textContent =
+    'Controller: d-pad or stick to walk and aim, A to fire, B to jump, LB and RB for weapons, Start to pause. Change them in Settings.'
+  root.replaceChildren(main, more, pad)
 }

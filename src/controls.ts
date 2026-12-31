@@ -1,4 +1,5 @@
-// THE KEYBOARD, at the browser edge.
+// THE KEYBOARD, at the browser edge. (Controllers are src/pad.ts, folded in
+// here: see `sample`.)
 //
 // Keys become named actions (GameBase's createInput), and actions become one
 // packed `Input` per tick per player (src/sim/input.ts). Nothing past this file
@@ -41,6 +42,7 @@ import { isTextEntry } from '@ccllc/arcade/editor'
 import { defineSettings, type SettingsField, type SettingsStore } from '@ccllc/arcade/core'
 import { createInput, type ActionSpec } from '@ccllc/arcade/platform'
 import { FUSE_CHOICES, WEAPONS, packInput, type Input } from './sim/index.js'
+import type { Pads } from './pad.js'
 
 /** What the weapon-cycling keys step from: the weapon on screen, and what is left of each. */
 export interface WeaponSelection {
@@ -472,6 +474,8 @@ export interface ControlsOptions {
   live(): boolean
   /** The keys to start with. Default: DEFAULT_BINDINGS. */
   bindings?: KeyBindings
+  /** The controllers, if the page has them: they play what the keys play. */
+  pads?: Pads
   /**
    * The selection a player's weapon keys step from, or null when there is no
    * match. `player` is 0 in the shared layout, and 0 or 1 (left, right) split.
@@ -627,6 +631,20 @@ export function createControls(options: ControlsOptions): GameControls {
 
     sample(): readonly Input[] {
       keys.poll()
+      // One set of controls is every controller's; two sets are one each.
+      const pads = options.pads?.sample(options.live()) ?? []
+      pads.forEach((pad, seat) => {
+        if (pad.pressed.has('zoomIn')) options.onZoom(1)
+        if (pad.pressed.has('zoomOut')) options.onZoom(-1)
+        if (pad.pressed.has('view')) options.onView()
+        const p = layout === 'split' ? seat : 0
+        const latch = latches[p]
+        if (!latch) return
+        for (const name of pad.held) latch.tapped.add(name)
+        if (pad.pressed.has('switchMole')) latch.switchMole = true
+        if (pad.pressed.has('prevWeapon')) cycle(p, -1)
+        if (pad.pressed.has('nextWeapon')) cycle(p, 1)
+      })
       players.forEach((_, p) => {
         const latch = latches[p]!
         const down = (name: Held): boolean => keys.isDown(`${p}.${name}`) || latch.tapped.has(name)
@@ -658,6 +676,7 @@ export function createControls(options: ControlsOptions): GameControls {
 
     release(): void {
       keys.releaseAll()
+      options.pads?.release()
       for (const latch of latches) {
         latch.tapped.clear()
         latch.weapon = -1

@@ -28,5 +28,5 @@
   // arrays in and out and imports nothing (the rest of src/render/three is
   // three.js and the browser's). And the rule presets, which are rules and
   // nothing else.
-  "include": ["src/sim", "src/cpu", "src/setup.ts", "src/controls.ts", "src/render/three/rim.ts", "src/ui/presets.ts"]
+  "include": ["src/sim", "src/cpu", "src/setup.ts", "src/controls.ts", "src/pad.ts", "src/render/three/rim.ts", "src/ui/presets.ts"]
 }

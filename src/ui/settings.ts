@@ -17,6 +17,8 @@
 import { part, trapTab } from './dom.js'
 import { createDisplayPanel } from './settingsDisplay.js'
 import { createKeysPanel } from './settingsKeys.js'
+import { createPadsPanel } from './settingsPads.js'
+import type { Pads } from '../pad.js'
 import { createRulesPanel } from './settingsRules.js'
 import { createTeamsPanel } from './settingsTeams.js'
 import type { SettingsStore } from './store.js'
@@ -34,6 +36,8 @@ export interface SettingsShowOptions {
 
 export interface SettingsDialog {
   readonly open: boolean
+  /** A controller cell is waiting for its button: the pad is not working the menus. */
+  readonly capturingPad: boolean
   /** Open it; `opener` gets focus back when it closes. */
   show(opener: HTMLElement | null, options?: SettingsShowOptions): void
   /** Close it. `refocus` false leaves focus where it is (the caller moves it). */
@@ -45,7 +49,7 @@ export interface SettingsDialog {
 
 const TABS: readonly SettingsTab[] = ['controls', 'rules', 'display']
 
-export function createSettings(root: HTMLElement, store: SettingsStore): SettingsDialog {
+export function createSettings(root: HTMLElement, store: SettingsStore, pads: Pads): SettingsDialog {
   const doc = root.ownerDocument
   const win = doc.defaultView ?? window
   const card = part(root, '.settings-card', HTMLElement)
@@ -72,6 +76,8 @@ export function createSettings(root: HTMLElement, store: SettingsStore): Setting
     statusLine.classList.toggle('is-error', error)
   }
 
+  // Controllers first: two short tables, and a controller has to walk the page to reach them.
+  const padsPanel = createPadsPanel(panels.controls, pads)
   const keys = createKeysPanel(panels.controls, store, status)
   const teams = createTeamsPanel(teamsPanel, store, (text) => status(text))
   const rules = createRulesPanel(panels.rules, store, (text) => status(text))
@@ -92,6 +98,7 @@ export function createSettings(root: HTMLElement, store: SettingsStore): Setting
     card.classList.toggle('is-teams', on)
     if (on) {
       keys.cancel()
+      padsPanel.close()
       for (const name of TABS) panels[name].hidden = true
       teamsPanel.scrollTop = 0
     }
@@ -112,6 +119,9 @@ export function createSettings(root: HTMLElement, store: SettingsStore): Setting
       panels[name].hidden = !on
     }
     panels[tab].scrollTop = 0
+    // The controller tables listen only while they can be seen.
+    if (tab === 'controls' && !root.hidden) padsPanel.open()
+    else padsPanel.close()
     if (focus) tabs[tab].focus()
   }
 
@@ -159,6 +169,7 @@ export function createSettings(root: HTMLElement, store: SettingsStore): Setting
   function hide(refocus = true): void {
     if (root.hidden) return
     keys.cancel()
+    padsPanel.close()
     root.hidden = true
     status('')
     const back = opener
@@ -171,6 +182,10 @@ export function createSettings(root: HTMLElement, store: SettingsStore): Setting
   return {
     get open() {
       return !root.hidden
+    },
+
+    get capturingPad() {
+      return padsPanel.capturing
     },
 
     show(from, options = {}) {
@@ -199,6 +214,7 @@ export function createSettings(root: HTMLElement, store: SettingsStore): Setting
     status,
 
     destroy() {
+      padsPanel.close()
       unsubscribe()
       win.removeEventListener('keydown', onKeyDown, true)
       win.removeEventListener('keyup', onKeyUp, true)

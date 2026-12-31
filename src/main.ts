@@ -25,9 +25,10 @@
 // (src/theme.ts setTeams) before anything of it is drawn.
 
 import { createLoop } from '@ccllc/arcade/core'
-import { createFrameCap } from '@ccllc/arcade/platform'
+import { createFrameCap, createPadNav } from '@ccllc/arcade/platform'
 import { mintSeed } from '@ccllc/coop/determinism'
 import { createControls, keyLabel, weaponAction, type WeaponSelection } from './controls.js'
+import { createPads } from './pad.js'
 import { CPU_PERSON, createPilot } from './cpu/index.js'
 import { createSession } from './net/session.js'
 import { VIEW_MODES, type ViewInfo } from './render/api.js'
@@ -169,7 +170,9 @@ function startGame(doc: Document): void {
     },
   )
 
-  const settings = createSettings(settingsRoot, store)
+  // Controllers: what they play with is theirs to change, in Settings.
+  const pads = createPads({ target: win })
+  const settings = createSettings(settingsRoot, store, pads)
 
   /** A setting could not be kept: say so wherever the player is looking. */
   function reportError(message: string): void {
@@ -182,6 +185,7 @@ function startGame(doc: Document): void {
     target: win,
     live: () => mode !== 'menu' && !overlays.blocking && !settings.open,
     bindings: store.bindings,
+    pads,
     selection: (player): WeaponSelection | null => {
       if (mode === 'menu') return null
       // Online the keys always act for this seat. At one keyboard, for the
@@ -209,6 +213,24 @@ function startGame(doc: Document): void {
       overlays.toast(VIEW_LABELS[next])
     },
   })
+
+  // The screens by controller, which is GameBase's createPadNav: the d-pad
+  // or stick moves, A presses, B goes back, Start is Esc (pause, resume).
+  // Whatever is on top is the screen; in a match with nothing over it there
+  // is none, and the controller is the match's (src/pad.ts).
+  createPadNav({
+    screen: () => {
+      if (!settingsRoot.hidden) return settingsRoot
+      const modal = doc.querySelector('dialog[open]')
+      if (modal) return modal
+      for (const root of [noticeRoot, overRoot, pauseRoot, titleRoot, menuRoot]) if (!root.hidden) return root
+      return null
+    },
+    // The title screen has one thing to do, and it listens for Enter.
+    ownKeys: (screen) => screen === titleRoot,
+    // A controller cell in Settings is asking for a button: it is not a click.
+    suspended: () => settings.capturingPad,
+  }).start()
 
   /** The team a player's keys act for: see `selection` above. -1 for nobody. */
   function keysFor(player: number): number {
